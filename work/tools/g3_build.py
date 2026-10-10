@@ -1,0 +1,131 @@
+# Build a G3 test disc end to end: assemble files, lay out the appended sectors, patch sources (G1 + G3), build in WSL (re-patching overlay sizes until stable), build + verify the disc.
+#   python g3_build.py <disc name> [--evo-item-test]      (run from the dw12 root on Windows; needs WSL Ubuntu-24.04)
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+DW1 = ROOT / "work/dw1"
+TOOLS = ROOT / "work/tools"
+SPECIES = ROOT / "work/species/species.json"
+SPECIES_BUILD = ROOT / "work/out/species"
+G1_MODS = ROOT / "work/out/mods/g1"
+MODS = ROOT / "work/out/mods/g3"
+BUILD_DIR = "build/us_g3/psx/mwcc"
+FIRST_FREE = 0x27978            # first sector after the retail files (where G1 put ALLTIMX.TIM)
+OVERLAYS = {"EVL_REL.BIN": 0x9030, "TRN_REL.BIN": 0x6CFC, "TRN2_REL.BIN": 0x5590}   # G1 sizes; re-measured each build
+WSL = ["wsl", "-d", "Ubuntu-24.04", "--"]
+
+
+def wsl_path(p):
+    p = Path(p).resolve()
+    return "/mnt/" + p.drive[0].lower() + p.as_posix()[2:]
+
+
+def run(cmd, log=None):
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if log:
+        Path(log).write_text(r.stdout + r.stderr, encoding="utf-8")
+    if r.returncode:
+        sys.exit(f"failed ({r.returncode}): {' '.join(map(str, cmd))}\n{(r.stdout + r.stderr)[-3000:]}")
+    return r.stdout
+
+
+def sectors(size):
+    return (size + 2047) // 2048
+
+
+def main():
+    a = sys.argv[1:]
+    if not a:
+        sys.exit("usage: g3_build.py <disc name> [--evo-item-test]")
+    name, test = a[0], "--evo-item-test" in a
+    cfg = json.loads(SPECIES.read_text(encoding="utf-8"))
+    stems = [sp["stem"] for sp in cfg["species"]]
+
+    # 1. files: ALLTIM grows by one slot per species (slot index = type); every new MMD (G1's VEED + the species)
+    # goes into one sector-aligned container, DW12.BIN, because each extra root entry would overflow the root
+    # directory sector and shift the whole disc. The game finds MMDs through FILE_OFFSET_TABLE only.
+    MODS.mkdir(parents=True, exist_ok=True)
+    alltim = G1_MODS.joinpath("ALLTIM.TIM").read_bytes() + b"".join((SPECIES_BUILD / s / f"{s}.TIM").read_bytes() for s in stems)
+    (MODS / "ALLTIM.TIM").write_bytes(alltim)
+    members = [("VEED", G1_MODS / "VEED.MMD")] + [(s, SPECIES_BUILD / s / f"{s}.MMD") for s in stems]
+    box, offsets = bytearray(), {}
+    for stem, path in members:
+        data = path.read_bytes()
+        offsets[stem] = (len(box) // 2048, len(data), data)
+        box += data + bytes(-len(data) % 2048)
+    (MODS / "DW12.BIN").write_bytes(box)
+    added = [("ALLTIMX.TIM", MODS / "ALLTIM.TIM"), ("DW12.BIN", MODS / "DW12.BIN")]
+
+    # 2. layout: additions are appended in argument order from FIRST_FREE, then the moved VS overlay and exe
+    lba, pos = {}, FIRST_FREE
+    for fname, path in added:
+        lba[fname] = (pos, path.stat().st_size)
+        pos += sectors(path.stat().st_size)
+    for stem, (sec, size, _) in offsets.items():
+        lba[f"{stem}.MMD"] = (lba["DW12.BIN"][0] + sec, size)
+    vs_sector = pos
+
+    out_dir = DW1 / BUILD_DIR
+    sizes, vs_size = dict(OVERLAYS), 0x20804
+    for attempt in range(3):
+        # 3. sources: clean tree, G1 (no test flags), G3
+        run(["git", "-C", str(DW1), "checkout", "--", "src", "include", "text"])
+        g1 = [sys.executable, "-I", str(TOOLS / "g1_patch_sources.py"), str(DW1),
+              "--veed", "0x%x:0x%x" % lba["VEED.MMD"], "--alltim", "0x%x:0x%x" % lba["ALLTIMX.TIM"],
+              "--file", f"VS_REL.BIN={vs_sector}:0x{vs_size:x}"]
+        for ovl, size in sizes.items():
+            g1 += ["--size", f"{ovl}=0x{size:x}"]
+        run(g1)
+        g3 = [sys.executable, "-I", str(TOOLS / "g3_patch_sources.py"), str(DW1), str(SPECIES), str(SPECIES_BUILD)]
+        for s in stems:
+            g3 += ["--mmd", f"{s}=0x%x:0x%x" % lba[f"{s}.MMD"]]
+        print(run(g3 + (["--evo-item-test"] if test else [])).strip())
+        # 4. build
+        run(WSL + ["bash", wsl_path(TOOLS / "wsl_make_dw1.sh"), f"BUILD_DIR={BUILD_DIR}"], log=MODS / "exe_build.log")
+        got = {ovl: (out_dir / ovl).stat().st_size for ovl in sizes}
+        got_vs = (out_dir / "VS_REL.BIN").stat().st_size
+        if got == sizes and got_vs == vs_size:
+            break
+        print(f"overlay sizes changed {sizes} / VS 0x{vs_size:x} -> {got} / VS 0x{got_vs:x}; re-patching")
+        sizes, vs_size = got, got_vs
+    else:
+        sys.exit("overlay sizes did not settle")
+    for p in DW1.joinpath("src").rglob(".tmp*.c"):
+        p.unlink()
+    diff = run(["git", "-C", str(DW1), "diff", "--", "src", "include", "text"])
+    (ROOT / "work/patches" / f"{name}.diff").write_text(diff, encoding="utf-8")
+    run(["git", "-C", str(DW1), "checkout", "--", "src", "include", "text"])  # the tools read the clean tables
+    exe = (out_dir / "SLUS_010.32").stat().st_size
+    print(f"exe {exe} B ({sectors(exe)} sectors); overlays {', '.join(f'{k} 0x{v:x}' for k, v in sizes.items())}; VS 0x{vs_size:x}")
+
+    # 5. disc
+    b = wsl_path(out_dir)
+    reps = [f"{p.name}={b}/{p.name}" for p in sorted(out_dir.glob("*_REL.BIN")) if p.name != "VS_REL.BIN"]
+    reps += [f"+{fname}={wsl_path(path)}" for fname, path in added]
+    reps += [f"MOVE:VS_REL.BIN={b}/VS_REL.BIN", f"MOVE:SLUS_010.32={b}/SLUS_010.32"]
+    log = run(WSL + ["bash", wsl_path(TOOLS / "wsl_build_disc.sh"), name] + reps)
+    disc_log = ROOT / "work/out" / name / "build_disc.log"
+    disc_log.write_text(log, encoding="utf-8")
+    print("\n".join(line for line in log.splitlines() if "FILE_OFFSET_TABLE" in line or "problems" in line or line.startswith("  ")))
+    image = ROOT / "work/out" / name / f"{name}.bin"
+    with open(image, "rb") as f:  # each MMD must read back from the image at its table sector
+        for stem, (_, size, data) in offsets.items():
+            sec, got = lba[f"{stem}.MMD"][0], b""
+            for k in range(sectors(size)):
+                f.seek((sec + k) * 2352 + 24)
+                got += f.read(2048)
+            if got[:size] != data:
+                sys.exit(f"{stem}.MMD does not read back at sector {sec}")
+    print(f"all {len(offsets)} MMDs read back from {image.name} at their table sectors")
+
+    # 6. symbols for the test helpers
+    nm = run(WSL + ["bash", "-c", f"cd {wsl_path(DW1)} && mipsel-linux-gnu-nm {BUILD_DIR}/SLUS_010.32.elf | grep -E ' (INVENTORY)$'"])
+    print("INVENTORY", nm.split()[0] if nm.strip() else "not found")
+
+
+if __name__ == "__main__":
+    main()

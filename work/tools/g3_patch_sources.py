@@ -1,0 +1,180 @@
+# Apply the G3 source changes on top of G1: one new partner type per built species (181+, own skeleton/MMD/texture slot), cloned from its template type.
+#   python g3_patch_sources.py <dw1 root> <species.json> <species build dir> --mmd STEM=SECTOR:SIZE ... [--evo-item-test]
+import json
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+import dw1_src_edit as G  # noqa: E402
+
+FIRST_TYPE = 0xB5    # 181; 180 is G1's Veedramon
+G1_TYPES = 181       # NUM_DIGIMON after G1
+G1_FILES = 820       # FILE_OFFSET_TABLE size after G1
+
+root, species_json, build = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+opts = sys.argv[4:]
+G.root = root
+cfg = json.loads(species_json.read_text(encoding="utf-8"))
+metas = [json.loads((build / sp["stem"] / f"{sp['stem']}.json").read_text()) for sp in cfg["species"]]
+n = len(metas)
+types = [FIRST_TYPE + i for i in range(n)]
+mmd = {}
+for k, v in enumerate(opts):
+    if v == "--mmd":
+        stem, val = opts[k + 1].split("=")
+        mmd[stem] = tuple(int(x, 0) for x in val.split(":"))
+missing = [m["stem"] for m in metas if m["stem"] not in mmd]
+if missing:
+    raise SystemExit(f"no --mmd STEM=SECTOR:SIZE for {missing}")
+
+
+def cname(m):
+    """C identifier for the name macro / skeleton: the DW2 name in capitals."""
+    return re.sub(r"[^A-Z0-9]", "", m["name"].upper())
+
+
+# --- counts
+G.edit("include/dw/params.h", lambda s: G.rep(s, f"#define NUM_DIGIMON\t\t{G1_TYPES} ", f"#define NUM_DIGIMON\t\t{G1_TYPES + n} "))
+G.edit("src/main/file_table_us.c", lambda s: G.rep(s, f"FileEntry FILE_OFFSET_TABLE[{G1_FILES}] = {{",
+                                                     f"FileEntry FILE_OFFSET_TABLE[{G1_FILES + n}] = {{"))
+
+
+# --- DIGIMON_DATA: the template's row with its own name, bone count, size and the standard tech list
+def digimon_data(s):
+    decl = r"DigimonPara DIGIMON_DATA\[NUM_DIGIMON\] = \{"
+    a, b = G.array_body(s, decl)
+    tmpl_rows = G.groups(s[a:b])
+    rows = []
+    for t, m in zip(types, metas):
+        row = tmpl_rows[m["template"]]
+        row = G.rsub(row, r"DIGIMON_PARA_NAME\(\w+\)(\s*)0x[0-9a-f]{8},(\s*)0x[0-9a-f]{4},(\s*)0x[0-9a-f]{4},",
+                     lambda x: f"DIGIMON_PARA_NAME({cname(m)}){x.group(1)}0x{m['bone_count']:08x},{x.group(2)}"
+                               f"0x{m['radius']:04x},{x.group(3)}0x{m['height']:04x},", 1)
+        moves_block = next(g for g in G.groups(row[1:-1]) if len(G.flat(g[1:-1])) == 16)
+        moves = G.flat(moves_block[1:-1])
+        mine = [moves[p] for p in m["tech_positions"]]
+        mine += ["0xff"] * (16 - len(mine))
+        new_block = "{\n\t\t\t" + ", ".join(mine[:8]) + ",\n\t\t\t" + ", ".join(mine[8:]) + ",\n\t\t}"
+        rows.append(f"/* dw12 type {t}: {m['name']} (template type {m['template']}) */ " + row.replace(moves_block, new_block))
+    return G.append_rows(s, decl, rows)
+
+
+G.edit("src/main/main.c", digimon_data)
+
+
+# --- skeletons, file names
+def model_tables(s):
+    arrays = ""
+    for m in metas:
+        bones = "".join(f"\t{{ 0x{o & 0xff:02x}, 0x{p & 0xff:02x} }},\n" for o, p in m["skeleton"])
+        arrays += f"SkeletonBone SKELETON_DW12_{cname(m)}[{m['bone_count']}] = {{\n{bones}}};\n\n"
+    names = "".join(f'char STR_DIGIMON_FILE_NAME_{m["stem"]}[] = "{m["stem"]}";\n' for m in metas)
+    s = G.rep(s, "SkeletonBone *DIGIMON_SKELETONS[NUM_DIGIMON] = {", arrays + "SkeletonBone *DIGIMON_SKELETONS[NUM_DIGIMON] = {")
+    s = G.rep(s, "char *PTR_DIGIMON_FILE_NAMES[NUM_DIGIMON] = {", names + "\nchar *PTR_DIGIMON_FILE_NAMES[NUM_DIGIMON] = {")
+    s = G.append_rows(s, r"SkeletonBone \*DIGIMON_SKELETONS\[NUM_DIGIMON\] = \{", [f"SKELETON_DW12_{cname(m)}" for m in metas])
+    return G.append_rows(s, r"char \*PTR_DIGIMON_FILE_NAMES\[NUM_DIGIMON\] = \{", [f"STR_DIGIMON_FILE_NAME_{m['stem']}" for m in metas])
+
+
+G.edit("src/main/model.c", model_tables)
+
+
+# --- template types; status-bubble anchors: new skeletons get their own row (bone 0, above the head)
+def map_c(s):
+    s = G.append_rows(s, r"int16_t ORIGINAL_DIGIMON_TYPES\[NUM_DIGIMON\] = \{", [f"0x{m['template']:04x}" for m in metas])
+    decl = r"SVECTOR CONDITION_FX_OFFSETS\[177\] = \{"
+    a, b = G.array_body(s, decl)
+    filler = G.groups(s[a:b])[0]
+    fx = [f"{{ 0x{c & 0xffff:04x}, 0x{d & 0xffff:04x}, 0x{e & 0xffff:04x}, 0x{f & 0xffff:04x} }}" for c, d, e, f in
+          (m["condition_fx"] for m in metas)]
+    s = G.append_rows(s, decl, [filler + " /* dw12: 177..180 unused (180 uses its template's) */"] * 4 + fx)
+    s = G.rep(s, "SVECTOR CONDITION_FX_OFFSETS[177] = {", "SVECTOR CONDITION_FX_OFFSETS[NUM_DIGIMON] = {")
+    return G.rep(s, "\toffset = &CONDITION_FX_OFFSETS[getOriginalType(entity->type)];",
+                 "\t/* dw12: types > 180 have their own skeleton, so their own anchor row */\n"
+                 "\toffset = &CONDITION_FX_OFFSETS[entity->type > NUM_ORIGINAL_DIGIMON ? entity->type : getOriginalType(entity->type)];")
+
+
+G.edit("src/main/map.c", map_c)
+
+
+# --- partner rows (care data, voice banks, requirements, stat gains) copied from each template
+def partner_rows(s):
+    a, b = G.array_body(s, r"RaiseData RAISE_DATA\[NUM_PARTNER_ROWS\] = \{")
+    raise_rows = G.groups(s[a:b])
+    s = G.append_rows(s, r"RaiseData RAISE_DATA\[NUM_PARTNER_ROWS\] = \{", [raise_rows[m["template"]] for m in metas])
+    a, b = G.array_body(s, r"int8_t ITEM_TAKE_DISTANCE\[NUM_PARTNER_ROWS\] = \{")
+    dist = G.flat(s[a:b])
+    return G.append_rows(s, r"int8_t ITEM_TAKE_DISTANCE\[NUM_PARTNER_ROWS\] = \{", [dist[m["template"]] for m in metas])
+
+
+G.edit("src/main/partner_impl.c", partner_rows)
+
+
+def sound_rows(s):
+    for decl in (r"uint8_t DIGIMON_VLALL_SOUND_ID\[NUM_PARTNER_ROWS\] = \{", r"uint8_t DIGIMON_VBALL_SOUND_ID\[NUM_DIGIMON\] = \{"):
+        a, b = G.array_body(s, decl)
+        vals = G.flat(s[a:b])
+        s = G.append_rows(s, decl, [f"{vals[m['template']]}\t/* dw12: {m['name']} */" for m in metas])
+    return s
+
+
+G.edit("src/main/sound.c", sound_rows)
+
+
+def evo_rows(s):
+    a, b = G.array_body(s, r"EvoRequirements EVOLUTION_REQS\[NUM_PARTNER_ROWS\] = \{")
+    reqs = G.groups(s[a:b])
+    s = G.append_rows(s, r"EvoRequirements EVOLUTION_REQS\[NUM_PARTNER_ROWS\] = \{", [reqs[m["template"]] for m in metas])
+    a, b = G.array_body(s, r"EvoStatsGains EVOLUTION_STATS_GAINS\[NUM_PARTNER_ROWS\] = \{")
+    gains = G.groups(s[a:b])
+    s = G.append_rows(s, r"EvoStatsGains EVOLUTION_STATS_GAINS\[NUM_PARTNER_ROWS\] = \{",
+                      [re.sub(r"0x[0-9a-f]{4}(\s*\})$", f"0x{t:04x}\\1", gains[m["template"]]) for t, m in zip(types, metas)])
+    none5, none6 = ", ".join(["0xff"] * 5), ", ".join(["0xff"] * 6)
+    filler = f"{{\n\t\t{{ {none5} }},\n\t\t{{ {none6} }},\n\t}}"  # no evolution graph yet (G4)
+    return G.append_rows(s, r"EvolutionPath EVOLUTION_PATHS\[NUM_PARTNER_ROWS - 1\] = \{", [filler] * n)
+
+
+G.edit("src/main/evolution.c", evo_rows)
+
+
+# --- files
+def ftable(s):
+    lines = "".join(f'\t{{ 0x{mmd[m["stem"]][0]:08x}, 0x{mmd[m["stem"]][1]:08x}, "{m["stem"]}.MMD" }}, /* dw12 type {t} */\n'
+                    for t, m in zip(types, metas))
+    return G.rep(s, '\t{ 0x00000000, 0x00000000, "NULL" },', lines + '\t{ 0x00000000, 0x00000000, "NULL" },')
+
+
+G.edit("src/main/file_table_us.c", ftable)
+
+# --- names
+G.edit("text/main/main.yaml", lambda s: s.rstrip("\n") + "\n" + "".join(
+    f"    - name: {cname(m)}\n      ja: {sp.get('ja', m['name'])}\n      en_us: {m['name']}\n" for m, sp in zip(metas, cfg["species"])))
+
+# --- optional test: evolution items 0x47.. turn any partner into type 180, 181, ... (no level check for new types)
+if "--evo-item-test" in opts:
+    targets = [0xB4] + types
+
+    def items(s):
+        a, b = G.array_body(s, r"uint8_t EVOLUTION_ITEM_TARGET\[44\] = \{")
+        vals = G.flat(s[a:b])
+        vals[:len(targets)] = [f"0x{t:02x}" for t in targets]
+        body = "\n" + "".join("\t" + ", ".join(vals[i:i + 8]) + ",\n" for i in range(0, len(vals), 8))
+        s = s[:a] + body + s[b:]
+        return G.rep(s, "\t\tif (level != DIGIMON_DATA[ENTITY_TABLE[1]->type].level) {",
+                     "\t\tif (level != DIGIMON_DATA[ENTITY_TABLE[1]->type].level && EVOLUTION_ITEM_TARGET[item - 0x47] < NUM_ORIGINAL_DIGIMON) {")
+    G.edit("src/main/item.c", items)
+    # the partner also refuses an evolution item whose target is the same level, +2 or -1 (partnerRefusesItem-style
+    # check before the item is used); let new types through so any partner can take any test item
+    G.edit("src/main/partner_impl.c", lambda s: G.rep(
+        s, "		} else if ((DIGIMON_DATA[PARTNER_ENTITY.digimonEntity.entity.type].level ==
+",
+        "		} else if (ITEM_EVOLUTION_TARGET(item) < NUM_ORIGINAL_DIGIMON && (DIGIMON_DATA[PARTNER_ENTITY.digimonEntity.entity.type].level ==
+"))
+    G.edit("src/main/partner_impl.c", lambda s: G.rep(
+        s, "			    DIGIMON_DATA[ITEM_EVOLUTION_TARGET(item)].level)) {
+			return 1;",
+        "			    DIGIMON_DATA[ITEM_EVOLUTION_TARGET(item)].level))) {
+			return 1;"))
+
+print(f"G3 source changes applied: types {types[0]}..{types[-1]} ({', '.join(m['stem'] for m in metas)})"
+      + (f"; evolution items 0x47..0x{0x47 + n:02x} -> types 180..{types[-1]}" if "--evo-item-test" in opts else ""))

@@ -1,0 +1,53 @@
+# Upstream decomp clones: separate git repos, read-only reference, never commit.
+/games/
+
+# Proprietary toolchains (CodeWarrior) and anything unpacked from them.
+*.7z
+*.zip
+/work/vendor/
+
+# Build copy of the DW1 decomp (own git repo; holds disc-derived asm/build output).
+/work/dw1/
+
+# Anything extracted from or built for a disc. Game assets must never be committed.
+/work/extracted/
+/work/out/
+/work/build/
+/work/disc/
+dumps/
+disks/
+
+# Disc images and packs
+*.bin
+*.cue
+*.iso
+*.img
+*.ccd
+*.sub
+*.chd
+*.pak
+
+# Raw PS1 asset formats (DW1 and DW2)
+*.tim
+*.TIM
+*.mmd
+*.MMD
+*.tmd
+*.TMD
+*.mtn
+*.MTN
+*.exe
+*.EXE
+SLUS_*
+
+# Asset previews and emulator state made from game data
+/work/**/*.png
+/work/**/*.obj
+/work/**/*.mtl
+*.sstate
+*.mcd
+*.mcr
+
+# Python
+__pycache__/
+.venv/

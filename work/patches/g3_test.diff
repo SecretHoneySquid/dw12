@@ -1,0 +1,2472 @@
+diff --git a/include/dw/evl.h b/include/dw/evl.h
+index d714fae..75e6c05 100644
+--- a/include/dw/evl.h
++++ b/include/dw/evl.h
+@@ -38,8 +38,8 @@ typedef struct {
+ } EvoStatsGains;
+ 
+ typedef struct {
+-	int8_t from[5];
+-	int8_t to[6];
++	uint8_t from[5];
++	uint8_t to[6];
+ } EvolutionPath;
+ 
+ typedef struct {
+@@ -79,8 +79,8 @@ extern EvlSpark EVL_D_80068F84[];
+ extern EvoSequenceData EVO_SEQUENCE_DATA;
+ 
+ extern EvoStatsGains EVOLUTION_STATS_GAINS[];
+-extern EvolutionPath EVOLUTION_PATHS[62];
+-extern EvoRequirements EVOLUTION_REQS[63];
++extern EvolutionPath EVOLUTION_PATHS[NUM_PARTNER_ROWS - 1];
++extern EvoRequirements EVOLUTION_REQS[NUM_PARTNER_ROWS];
+ 
+ extern int8_t MAIN_D_801349F4;
+ 
+diff --git a/include/dw/params.h b/include/dw/params.h
+index 2744ff4..18ac9ea 100644
+--- a/include/dw/params.h
++++ b/include/dw/params.h
+@@ -4,8 +4,17 @@
+ #include <dw/types.h>
+ #include <dw/version.h>
+ 
+-#define NUM_DIGIMON		180
++#define NUM_DIGIMON		197 /* dw12: 180 original types + new types */
+ #define NUM_PARTNER_DIGIMON	66
++#define NUM_ORIGINAL_DIGIMON	180
++/* dw12: partner tables keep their 66 original rows, then one row per new type (types >= 180) */
++#define NUM_PARTNER_ROWS	(NUM_PARTNER_DIGIMON + NUM_DIGIMON - NUM_ORIGINAL_DIGIMON)
++#define PARTNER_ROW(type)	((type) < NUM_ORIGINAL_DIGIMON ? (type) : (type) - NUM_ORIGINAL_DIGIMON + NUM_PARTNER_DIGIMON)
++#define EVO_PATH_NONE		0xFF
++/* dw12: a new type borrows cosmetic per-type data (bubble anchor, tech effects, training anims, VS icon)
++   from its template original type, stored in ORIGINAL_DIGIMON_TYPES (map.c) */
++extern int16_t ORIGINAL_DIGIMON_TYPES[];
++#define TEMPLATE_TYPE(type)	((type) < NUM_ORIGINAL_DIGIMON ? (type) : ORIGINAL_DIGIMON_TYPES[type])
+ 
+ #define CONDITION_SLEEPY	(1 << 0)
+ #define CONDITION_TIRED		(1 << 1)
+diff --git a/include/dw/partner.h b/include/dw/partner.h
+index 409cb25..eb8209f 100644
+--- a/include/dw/partner.h
++++ b/include/dw/partner.h
+@@ -1,6 +1,7 @@
+ #ifndef DW_PARTNER_H
+ #define DW_PARTNER_H
+ 
++#include <dw/params.h>
+ #include <dw/types.h>
+ 
+ typedef struct {
+@@ -28,7 +29,7 @@ typedef struct {
+ 	int8_t size;
+ } PoopPile;
+ 
+-extern RaiseData RAISE_DATA[66];
++extern RaiseData RAISE_DATA[NUM_PARTNER_ROWS];
+ extern PoopPile WORLD_POOP[];
+ 
+ void partnerTick(int32_t instanceId);
+diff --git a/src/evl/evl.c b/src/evl/evl.c
+index e6270fe..5a1e13a 100644
+--- a/src/evl/evl.c
++++ b/src/evl/evl.c
+@@ -1300,7 +1300,7 @@ void EVL_applyEvolution(Entity *entity, Stats *stats, PartnerPara *para, int16_t
+ 	uint8_t special;
+ 	EvoStatsGains *gains;
+ 
+-	gains = &EVOLUTION_STATS_GAINS[digimonId];
++	gains = &EVOLUTION_STATS_GAINS[PARTNER_ROW(digimonId)];
+ 	newId = gains->targetDigimon;
+ 	oldLevel = DIGIMON_DATA[PARTNER_ENTITY.digimonEntity.entity.type].level;
+ 	level = DIGIMON_DATA[digimonId].level;
+@@ -1358,7 +1358,7 @@ void EVL_applyEvolution(Entity *entity, Stats *stats, PartnerPara *para, int16_t
+ 		}
+ 		newId = gains->targetDigimon;
+ 	}
+-	para->weight = RAISE_DATA[newId].defaultWeight;
++	para->weight = RAISE_DATA[PARTNER_ROW(newId)].defaultWeight;
+ 	para->careMistakes = 0;
+ 	para->battles = 0;
+ 	level = DIGIMON_DATA[newId].level;
+diff --git a/src/main/evl.c b/src/main/evl.c
+index 3d9141c..f4aa5c6 100644
+--- a/src/main/evl.c
++++ b/src/main/evl.c
+@@ -88,7 +88,7 @@ int16_t isInitialized;
+ 	data->partner = partner;
+ 	data->unk_0x8 = 0;
+ 	data->state = 0;
+-	data->digimonId = EVOLUTION_STATS_GAINS[target].targetDigimon;
++	data->digimonId = EVOLUTION_STATS_GAINS[PARTNER_ROW(target)].targetDigimon;
+ 	data->para = para;
+ 	data->evoTarget = target;
+ 	data->heightFactor = (DIGIMON_DATA[data->digimonId].height << 12) /
+diff --git a/src/main/evolution.c b/src/main/evolution.c
+index afdc8f6..a0ad5d9 100644
+--- a/src/main/evolution.c
++++ b/src/main/evolution.c
+@@ -21,13 +21,13 @@ extern int32_t NANIMON_TRIGGER;
+ 
+ extern Stats DEATH_STATS;
+ 
+-int8_t calculateRequirementScore(int32_t current, int8_t target,
++int8_t calculateRequirementScore(int32_t current, int32_t target,
+                                  int8_t isMaxCM, int8_t isMaxBattles,
+-                                 int8_t currentBest);
++                                 int32_t currentBest);
+ int8_t getNumMasteredMoves(void);
+ 
+ // clang-format off
+-EvoRequirements EVOLUTION_REQS[63] = {
++EvoRequirements EVOLUTION_REQS[NUM_PARTNER_ROWS] = {
+ 	{
+ 		0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
+ 		0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0x00,
+@@ -343,9 +343,109 @@ EvoRequirements EVOLUTION_REQS[63] = {
+ 		0x0003, 0x001e, 0xffff, 0xffff, 0x0000, 0x0031, 0x11,
+ 		0x00,
+ 	},
++	{
++		0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
++		0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0x00,
++		0x00,
++	},
++	{
++		0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
++		0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0x00,
++		0x00,
++	},
++	{
++		0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
++		0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0x00,
++		0x00,
++	},
++	{
++		0xffff, 0xffff, 0xffff, 0x0064, 0x0064, 0x0064, 0x0064,
++		0x0001, 0x001e, 0x005a, 0xffff, 0xffff, 0x0023, 0x10,
++		0x00,
++	},
++	{
++		0x0002, 0x0001, 0x0001, 0x0001, 0xffff, 0xffff, 0xffff,
++		0x0000, 0x000f, 0xffff, 0xffff, 0xffff, 0xffff, 0x00,
++		0x00,
++	},
++	{
++		0x0002, 0xffff, 0xffff, 0xffff, 0x0001, 0x0001, 0x0001,
++		0x0000, 0x000f, 0xffff, 0xffff, 0xfffe, 0x0000, 0x00,
++		0x00,
++	},
++	{
++		0x002c, 0x0001, 0x0001, 0xffff, 0x0001, 0xffff, 0xffff,
++		0x0000, 0x000f, 0xffff, 0xffff, 0xfffe, 0x0000, 0x00,
++		0x00,
++	},
++	{
++		0xffff, 0x0064, 0xffff, 0xffff, 0x0064, 0xffff, 0xffff,
++		0x0005, 0x001e, 0xffff, 0xffff, 0x0005, 0x001c, 0x11,
++		0x00,
++	},
++	{
++		0xffff, 0xffff, 0x0064, 0xffff, 0xffff, 0x0064, 0xffff,
++		0x0001, 0x001e, 0x005a, 0xffff, 0xffff, 0x001c, 0x10,
++		0x00,
++	},
++	{
++		0x0010, 0xffff, 0x0001, 0xffff, 0x0001, 0xffff, 0x0001,
++		0x0000, 0x000f, 0xffff, 0xffff, 0xfffe, 0x0000, 0x00,
++		0x00,
++	},
++	{
++		0x001e, 0xffff, 0x0001, 0xffff, 0x0001, 0x0001, 0xffff,
++		0x0000, 0x000f, 0xffff, 0xffff, 0xfffe, 0x0000, 0x00,
++		0x00,
++	},
++	{
++		0x002c, 0xffff, 0x0001, 0xffff, 0xffff, 0x0001, 0x0001,
++		0x0000, 0x000f, 0xffff, 0xffff, 0xfffe, 0x0000, 0x00,
++		0x00,
++	},
++	{
++		0x002c, 0x0001, 0x0001, 0xffff, 0x0001, 0xffff, 0xffff,
++		0x0000, 0x000f, 0xffff, 0xffff, 0xfffe, 0x0000, 0x00,
++		0x00,
++	},
++	{
++		0x002d, 0x0064, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
++		0x0003, 0x001e, 0xffff, 0xffff, 0xffff, 0x001c, 0x00,
++		0x00,
++	},
++	{
++		0xffff, 0x0064, 0xffff, 0xffff, 0x0064, 0xffff, 0x0064,
++		0x0003, 0x0028, 0xffff, 0xffff, 0x0005, 0x0023, 0x11,
++		0x00,
++	},
++	{
++		0x0010, 0x0001, 0xffff, 0x0001, 0xffff, 0x0001, 0xffff,
++		0x0000, 0x000f, 0xffff, 0xffff, 0xfffe, 0x0000, 0x00,
++		0x00,
++	},
++	{
++		0xffff, 0x0064, 0xffff, 0x0064, 0xffff, 0xffff, 0xffff,
++		0x0005, 0x001e, 0xffff, 0xffff, 0x000f, 0x0023, 0x00,
++		0x00,
++	},
++	{
++		0xffff, 0x0064, 0xffff, 0xffff, 0xffff, 0xffff, 0x0064,
++		0x0005, 0x0028, 0x003c, 0xffff, 0xffff, 0x001c, 0x10,
++		0x00,
++	},
++	{
++		0x001e, 0x0001, 0xffff, 0x0001, 0xffff, 0xffff, 0x0001,
++		0x0000, 0x000f, 0xffff, 0xffff, 0xfffe, 0x0000, 0x00,
++		0x00,
++	},
++	{
++		0x002c, 0xffff, 0x0001, 0xffff, 0xffff, 0x0001, 0x0001,
++		0x0000, 0x000f, 0xffff, 0xffff, 0xfffe, 0x0000, 0x00,
++		0x00,
++	},
+ };
+ 
+-EvoStatsGains EVOLUTION_STATS_GAINS[66] = {
++EvoStatsGains EVOLUTION_STATS_GAINS[NUM_PARTNER_ROWS] = {
+ 	{ 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x000a, 0x0000 },
+ 	{ 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x000a, 0x0001 },
+ 	{ 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x000a, 0x0002 },
+@@ -412,9 +512,26 @@ EvoStatsGains EVOLUTION_STATS_GAINS[66] = {
+ 	{ 0x08ca, 0x08ca, 0x0177, 0x00e1, 0x012c, 0x012c, 0x003f },
+ 	{ 0x2328, 0x2328, 0x0384, 0x02ee, 0x0384, 0x02ee, 0x0040 },
+ 	{ 0x1770, 0x1d4c, 0x0384, 0x02bc, 0x0384, 0x02ee, 0x0041 },
++	{ 0x07d0, 0x05dc, 0x00c8, 0x00c8, 0x00c8, 0x00c8, 0x00b4 },
++	{ 0x03e8, 0x01f4, 0x0064, 0x0032, 0x0032, 0x0032, 0x00b5 },
++	{ 0x01f4, 0x01f4, 0x0032, 0x0064, 0x0064, 0x0032, 0x00b6 },
++	{ 0x03e8, 0x01f4, 0x0032, 0x0064, 0x0032, 0x0032, 0x00b7 },
++	{ 0x07d0, 0x05dc, 0x0096, 0x00c8, 0x0096, 0x0096, 0x00b8 },
++	{ 0x05dc, 0x05dc, 0x0096, 0x00c8, 0x0096, 0x0096, 0x00b9 },
++	{ 0x01f4, 0x01f4, 0x0032, 0x0064, 0x0032, 0x0064, 0x00ba },
++	{ 0x01f4, 0x03e8, 0x0032, 0x0032, 0x0064, 0x0032, 0x00bb },
++	{ 0x01f4, 0x03e8, 0x0032, 0x0032, 0x0032, 0x0064, 0x00bc },
++	{ 0x03e8, 0x01f4, 0x0032, 0x0064, 0x0032, 0x0032, 0x00bd },
++	{ 0x09c4, 0x05dc, 0x0064, 0x0096, 0x0096, 0x0096, 0x00be },
++	{ 0x07d0, 0x05dc, 0x0096, 0x00fa, 0x0096, 0x00c8, 0x00bf },
++	{ 0x01f4, 0x01f4, 0x0064, 0x0032, 0x0064, 0x0032, 0x00c0 },
++	{ 0x09c4, 0x03e8, 0x00fa, 0x0096, 0x0096, 0x0064, 0x00c1 },
++	{ 0x09c4, 0x05dc, 0x0064, 0x0096, 0x0064, 0x00c8, 0x00c2 },
++	{ 0x01f4, 0x01f4, 0x0064, 0x0032, 0x0032, 0x0064, 0x00c3 },
++	{ 0x01f4, 0x03e8, 0x0032, 0x0032, 0x0032, 0x0064, 0x00c4 },
+ };
+ 
+-EvolutionPath EVOLUTION_PATHS[62] = {
++EvolutionPath EVOLUTION_PATHS[NUM_PARTNER_ROWS - 1] = {
+ 	{
+ 		{ 0xff, 0xff, 0xff, 0xff, 0xff },
+ 		{ 0xff, 0xff, 0x02, 0xff, 0xff, 0xff },
+@@ -429,7 +546,7 @@ EvolutionPath EVOLUTION_PATHS[62] = {
+ 	},
+ 	{
+ 		{ 0xff, 0xff, 0x2c, 0xff, 0xff },
+-		{ 0xff, 0x0a, 0x18, 0x23, 0x31, 0xff },
++		{ 0xb4, 0x0a, 0x18, 0x23, 0x31, 0xff },
+ 	},
+ 	{
+ 		{ 0xff, 0xff, 0x03, 0xff, 0xff },
+@@ -663,6 +780,86 @@ EvolutionPath EVOLUTION_PATHS[62] = {
+ 		{ 0x30, 0x16, 0x17, 0x34, 0xff },
+ 		{ 0xff, 0xff, 0xff, 0xff, 0xff, 0xff },
+ 	},
++	{
++		{ 0xff, 0xff, 0xff, 0xff, 0xff },
++		{ 0xff, 0xff, 0xff, 0xff, 0xff, 0xff },
++	},
++	{
++		{ 0xff, 0xff, 0xff, 0xff, 0xff },
++		{ 0xff, 0xff, 0xff, 0xff, 0xff, 0xff },
++	},
++	{
++		{ 0xff, 0xff, 0xff, 0xff, 0xff },
++		{ 0xff, 0xff, 0xff, 0xff, 0xff, 0xff },
++	},
++	{
++		{ 0x04, 0xff, 0xff, 0xff, 0xff },
++		{ 0xff, 0xff, 0xff, 0xff, 0xff, 0xff },
++	},
++	{
++		{ 0xff, 0xff, 0xff, 0xff, 0xff },
++		{ 0xff, 0xff, 0xff, 0xff, 0xff, 0xff },
++	},
++	{
++		{ 0xff, 0xff, 0xff, 0xff, 0xff },
++		{ 0xff, 0xff, 0xff, 0xff, 0xff, 0xff },
++	},
++	{
++		{ 0xff, 0xff, 0xff, 0xff, 0xff },
++		{ 0xff, 0xff, 0xff, 0xff, 0xff, 0xff },
++	},
++	{
++		{ 0xff, 0xff, 0xff, 0xff, 0xff },
++		{ 0xff, 0xff, 0xff, 0xff, 0xff, 0xff },
++	},
++	{
++		{ 0xff, 0xff, 0xff, 0xff, 0xff },
++		{ 0xff, 0xff, 0xff, 0xff, 0xff, 0xff },
++	},
++	{
++		{ 0xff, 0xff, 0xff, 0xff, 0xff },
++		{ 0xff, 0xff, 0xff, 0xff, 0xff, 0xff },
++	},
++	{
++		{ 0xff, 0xff, 0xff, 0xff, 0xff },
++		{ 0xff, 0xff, 0xff, 0xff, 0xff, 0xff },
++	},
++	{
++		{ 0xff, 0xff, 0xff, 0xff, 0xff },
++		{ 0xff, 0xff, 0xff, 0xff, 0xff, 0xff },
++	},
++	{
++		{ 0xff, 0xff, 0xff, 0xff, 0xff },
++		{ 0xff, 0xff, 0xff, 0xff, 0xff, 0xff },
++	},
++	{
++		{ 0xff, 0xff, 0xff, 0xff, 0xff },
++		{ 0xff, 0xff, 0xff, 0xff, 0xff, 0xff },
++	},
++	{
++		{ 0xff, 0xff, 0xff, 0xff, 0xff },
++		{ 0xff, 0xff, 0xff, 0xff, 0xff, 0xff },
++	},
++	{
++		{ 0xff, 0xff, 0xff, 0xff, 0xff },
++		{ 0xff, 0xff, 0xff, 0xff, 0xff, 0xff },
++	},
++	{
++		{ 0xff, 0xff, 0xff, 0xff, 0xff },
++		{ 0xff, 0xff, 0xff, 0xff, 0xff, 0xff },
++	},
++	{
++		{ 0xff, 0xff, 0xff, 0xff, 0xff },
++		{ 0xff, 0xff, 0xff, 0xff, 0xff, 0xff },
++	},
++	{
++		{ 0xff, 0xff, 0xff, 0xff, 0xff },
++		{ 0xff, 0xff, 0xff, 0xff, 0xff, 0xff },
++	},
++	{
++		{ 0xff, 0xff, 0xff, 0xff, 0xff },
++		{ 0xff, 0xff, 0xff, 0xff, 0xff, 0xff },
++	},
+ };
+ // clang-format on
+ 
+@@ -688,7 +885,7 @@ int16_t getFreshEvolutionTarget(int32_t currentDigimon) {
+ }
+ 
+ int16_t getInTrainingEvolutionTarget(int32_t currentDigimon) {
+-  int8_t *targetPtr;
++  uint8_t *targetPtr;
+   int8_t requirementScore;
+   int32_t currentBest;
+   int32_t i;
+@@ -698,16 +895,16 @@ int16_t getInTrainingEvolutionTarget(int32_t currentDigimon) {
+ 
+   currentBest = -1;
+   bestScore = 0;
+-  targetPtr = EVOLUTION_PATHS[currentDigimon - 1].to;
++  targetPtr = EVOLUTION_PATHS[PARTNER_ROW(currentDigimon) - 1].to;
+ 
+   for (i = 0; i < 6; i++) {
+-    if (*targetPtr == -1) {
++    if (*targetPtr == EVO_PATH_NONE) {
+       targetPtr++;
+       continue;
+     }
+ 
+-    isMaxCM = (EVOLUTION_REQS[*targetPtr].flags & 0x10) >> 4;
+-    isMaxBattles = EVOLUTION_REQS[*targetPtr].flags & 1;
++    isMaxCM = (EVOLUTION_REQS[PARTNER_ROW(*targetPtr)].flags & 0x10) >> 4;
++    isMaxBattles = EVOLUTION_REQS[PARTNER_ROW(*targetPtr)].flags & 1;
+     requirementScore = calculateRequirementScore(
+         currentDigimon, *targetPtr, isMaxCM, isMaxBattles, currentBest);
+ 
+@@ -722,7 +919,7 @@ int16_t getInTrainingEvolutionTarget(int32_t currentDigimon) {
+ }
+ 
+ int16_t getRookieEvolutionTarget(int32_t currentDigimon) {
+-  int8_t *targetPtr;
++  uint8_t *targetPtr;
+   int32_t currentBestDigimon;
+   int32_t i;
+   int16_t bestScore;
+@@ -731,41 +928,41 @@ int16_t getRookieEvolutionTarget(int32_t currentDigimon) {
+   int8_t isMaxCM;
+   int8_t isMaxBattles;
+ 
+-  targetPtr = EVOLUTION_PATHS[currentDigimon - 1].to;
++  targetPtr = EVOLUTION_PATHS[PARTNER_ROW(currentDigimon) - 1].to;
+   currentBestDigimon = -1;
+   bestScore = statTotal = statCount = 0U;
+ 
+   for (i = 0; i < 6; i++) {
+-    if (*targetPtr == -1) {
++    if (*targetPtr == EVO_PATH_NONE) {
+       targetPtr++;
+       continue;
+     }
+ 
+-    isMaxCM = (EVOLUTION_REQS[*targetPtr].flags & 0x10) >> 4;
+-    isMaxBattles = EVOLUTION_REQS[*targetPtr].flags & 1;
++    isMaxCM = (EVOLUTION_REQS[PARTNER_ROW(*targetPtr)].flags & 0x10) >> 4;
++    isMaxBattles = EVOLUTION_REQS[PARTNER_ROW(*targetPtr)].flags & 1;
+     if (calculateRequirementScore(currentDigimon, *targetPtr, isMaxCM,
+                                   isMaxBattles, currentBestDigimon) >= 3) {
+-      if (EVOLUTION_REQS[(int32_t)*targetPtr].hp != -1) {
++      if (EVOLUTION_REQS[PARTNER_ROW((int32_t)*targetPtr)].hp != -1) {
+         statTotal += PARTNER_ENTITY.digimonEntity.stats.base.hp / 10;
+         statCount++;
+       }
+-      if (EVOLUTION_REQS[(int32_t)*targetPtr].mp != -1) {
++      if (EVOLUTION_REQS[PARTNER_ROW((int32_t)*targetPtr)].mp != -1) {
+         statTotal += PARTNER_ENTITY.digimonEntity.stats.base.mp / 10;
+         statCount++;
+       }
+-      if (EVOLUTION_REQS[(int32_t)*targetPtr].offense != -1) {
++      if (EVOLUTION_REQS[PARTNER_ROW((int32_t)*targetPtr)].offense != -1) {
+         statTotal += PARTNER_ENTITY.digimonEntity.stats.base.off;
+         statCount++;
+       }
+-      if (EVOLUTION_REQS[(int32_t)*targetPtr].defense != -1) {
++      if (EVOLUTION_REQS[PARTNER_ROW((int32_t)*targetPtr)].defense != -1) {
+         statTotal += PARTNER_ENTITY.digimonEntity.stats.base.def;
+         statCount++;
+       }
+-      if (EVOLUTION_REQS[(int32_t)*targetPtr].speed != -1) {
++      if (EVOLUTION_REQS[PARTNER_ROW((int32_t)*targetPtr)].speed != -1) {
+         statTotal += PARTNER_ENTITY.digimonEntity.stats.base.speed;
+         statCount++;
+       }
+-      if (EVOLUTION_REQS[(int32_t)*targetPtr].brain != -1) {
++      if (EVOLUTION_REQS[PARTNER_ROW((int32_t)*targetPtr)].brain != -1) {
+         statTotal += PARTNER_ENTITY.digimonEntity.stats.base.brain;
+         statCount++;
+       }
+@@ -787,7 +984,7 @@ int16_t getRookieEvolutionTarget(int32_t currentDigimon) {
+ }
+ 
+ int16_t getChampionEvolutionTarget(int32_t currentDigimon) {
+-  int8_t *targetPtr;
++  uint8_t *targetPtr;
+   int32_t currentBestDigimon;
+   int32_t i;
+   int16_t bestScore;
+@@ -796,41 +993,41 @@ int16_t getChampionEvolutionTarget(int32_t currentDigimon) {
+   int8_t isMaxCM;
+   int8_t isMaxBattles;
+ 
+-  targetPtr = EVOLUTION_PATHS[currentDigimon - 1].to;
++  targetPtr = EVOLUTION_PATHS[PARTNER_ROW(currentDigimon) - 1].to;
+   currentBestDigimon = -1;
+   bestScore = statTotal = statCount = 0U;
+ 
+   for (i = 0; i < 6; i++) {
+-    if (*targetPtr == -1) {
++    if (*targetPtr == EVO_PATH_NONE) {
+       targetPtr++;
+       continue;
+     }
+ 
+-    isMaxCM = (EVOLUTION_REQS[*targetPtr].flags & 0x10) >> 4;
+-    isMaxBattles = EVOLUTION_REQS[*targetPtr].flags & 1;
++    isMaxCM = (EVOLUTION_REQS[PARTNER_ROW(*targetPtr)].flags & 0x10) >> 4;
++    isMaxBattles = EVOLUTION_REQS[PARTNER_ROW(*targetPtr)].flags & 1;
+     if (calculateRequirementScore(currentDigimon, *targetPtr, isMaxCM,
+                                   isMaxBattles, currentBestDigimon) >= 3) {
+-      if (EVOLUTION_REQS[(int32_t)*targetPtr].hp != -1) {
++      if (EVOLUTION_REQS[PARTNER_ROW((int32_t)*targetPtr)].hp != -1) {
+         statTotal += PARTNER_ENTITY.digimonEntity.stats.base.hp / 10;
+         statCount++;
+       }
+-      if (EVOLUTION_REQS[(int32_t)*targetPtr].mp != -1) {
++      if (EVOLUTION_REQS[PARTNER_ROW((int32_t)*targetPtr)].mp != -1) {
+         statTotal += PARTNER_ENTITY.digimonEntity.stats.base.mp / 10;
+         statCount++;
+       }
+-      if (EVOLUTION_REQS[(int32_t)*targetPtr].offense != -1) {
++      if (EVOLUTION_REQS[PARTNER_ROW((int32_t)*targetPtr)].offense != -1) {
+         statTotal += PARTNER_ENTITY.digimonEntity.stats.base.off;
+         statCount++;
+       }
+-      if (EVOLUTION_REQS[(int32_t)*targetPtr].defense != -1) {
++      if (EVOLUTION_REQS[PARTNER_ROW((int32_t)*targetPtr)].defense != -1) {
+         statTotal += PARTNER_ENTITY.digimonEntity.stats.base.def;
+         statCount++;
+       }
+-      if (EVOLUTION_REQS[(int32_t)*targetPtr].speed != -1) {
++      if (EVOLUTION_REQS[PARTNER_ROW((int32_t)*targetPtr)].speed != -1) {
+         statTotal += PARTNER_ENTITY.digimonEntity.stats.base.speed;
+         statCount++;
+       }
+-      if (EVOLUTION_REQS[(int32_t)*targetPtr].brain != -1) {
++      if (EVOLUTION_REQS[PARTNER_ROW((int32_t)*targetPtr)].brain != -1) {
+         statTotal += PARTNER_ENTITY.digimonEntity.stats.base.brain;
+         statCount++;
+       }
+@@ -925,9 +1122,9 @@ int32_t handleSpecialEvolutions(mode, entity)
+   return evoTarget;
+ }
+ 
+-int8_t calculateRequirementScore(int32_t current, int8_t target,
++int8_t calculateRequirementScore(int32_t current, int32_t target,
+                                  int8_t isMaxCM, int8_t isMaxBattles,
+-                                 int8_t currentBest) {
++                                 int32_t currentBest) {
+   EvoRequirements *reqs;
+   BaseStats *partnerEntity;
+   PartnerPara *partner;
+@@ -944,7 +1141,7 @@ int8_t calculateRequirementScore(int32_t current, int8_t target,
+   int8_t numMoves;
+   int8_t isBonusFulfilled;
+ 
+-  reqs = &EVOLUTION_REQS[target];
++  reqs = &EVOLUTION_REQS[PARTNER_ROW(target)];
+   partnerEntity = &PARTNER_ENTITY.digimonEntity.stats.base;
+   partner = &PARTNER_PARA;
+   reqPoints = 0;
+@@ -1021,9 +1218,9 @@ int8_t calculateRequirementScore(int32_t current, int8_t target,
+   reqPoints += isBonusFulfilled;
+ 
+   if (reqPoints >= 3 && currentBest != -1) {
+-    isTargetRaised = hasDigimonRaised(EVOLUTION_STATS_GAINS[target].targetDigimon);
++    isTargetRaised = hasDigimonRaised(EVOLUTION_STATS_GAINS[PARTNER_ROW(target)].targetDigimon);
+     isCurrentBestRaised =
+-        hasDigimonRaised(EVOLUTION_STATS_GAINS[currentBest].targetDigimon);
++        hasDigimonRaised(EVOLUTION_STATS_GAINS[PARTNER_ROW(currentBest)].targetDigimon);
+ 
+     if (isTargetRaised == 1 && isCurrentBestRaised == 0)
+       reqPoints = 0;
+@@ -1063,7 +1260,7 @@ void reincarnatePartner(unused, stats, partner, digimonId)
+   int32_t previousId;
+ 
+   DEATH_STATS = *stats;
+-  ptr = &EVOLUTION_STATS_GAINS[digimonId];
++  ptr = &EVOLUTION_STATS_GAINS[PARTNER_ROW(digimonId)];
+   id = ptr->targetDigimon;
+ 
+   PARTNER_ENTITY.digimonEntity.stats.base.moves[0] = 0x2e;
+diff --git a/src/main/file_table_us.c b/src/main/file_table_us.c
+index 603d839..7084246 100644
+--- a/src/main/file_table_us.c
++++ b/src/main/file_table_us.c
+@@ -3,10 +3,10 @@
+ #include <dw/atan_lookup_table.h>
+ 
+ // clang-format off
+-FileEntry FILE_OFFSET_TABLE[819] = {
++FileEntry FILE_OFFSET_TABLE[836] = {
+ 	{ 0x00000017, 0x00000044, "SYSTEM.CNF" },
+ 	{ 0x00000019, 0x001ce000, "CARD.ALL" },
+-	{ 0x000003b6, 0x0032a000, "ALLTIM.TIM" },
++	{ 0x00027978, 0x00376800, "ALLTIM.TIM" },
+ 	{ 0x00000a0b, 0x0001194c, "AGUM.MMD" },
+ 	{ 0x00000a2f, 0x000116f0, "AIRD.MMD" },
+ 	{ 0x00000a52, 0x000164c0, "ANGE.MMD" },
+@@ -810,18 +810,35 @@ FileEntry FILE_OFFSET_TABLE[819] = {
+ 	{ 0x00024158, 0x000078ac, "DOOA_REL.BIN" },
+ 	{ 0x00024168, 0x00002054, "EAB_REL.BIN" },
+ 	{ 0x0002416d, 0x00001534, "ENDI_REL.BIN" },
+-	{ 0x00024170, 0x00009008, "EVL_REL.BIN" },
++	{ 0x00024170, 0x00009030, "EVL_REL.BIN" },
+ 	{ 0x00024183, 0x0000d96c, "FISH_REL.BIN" },
+ 	{ 0x0002419f, 0x000101ec, "KAR_REL.BIN" },
+ 	{ 0x000241c0, 0x00073428, "MOV_REL.BIN" },
+ 	{ 0x000242a7, 0x00002960, "MURD_REL.BIN" },
+ 	{ 0x000242ad, 0x00007e10, "SHOP_REL.BIN" },
+ 	{ 0x000242bd, 0x0002d3e8, "STD_REL.BIN" },
+-	{ 0x00024318, 0x00006bd4, "TRN_REL.BIN" },
+-	{ 0x00024326, 0x000054c0, "TRN2_REL.BIN" },
+-	{ 0x00024331, 0x00020788, "VS_REL.BIN" },
++	{ 0x00024318, 0x00006cfc, "TRN_REL.BIN" },
++	{ 0x00024326, 0x00005590, "TRN2_REL.BIN" },
++	{ 0x000282a0, 0x00020804, "VS_REL.BIN" },
+ 	{ 0x00024372, 0x000a5000, "PSX.EXE" },
+ 	{ 0x000244bc, 0x01a5e000, "MMM.DAT" },
++	{ 0x00028065, 0x00017900, "VEED.MMD" }, /* dw12 type 180 */
++	{ 0x00028095, 0x00015728, "VEEM.MMD" }, /* dw12 type 181 */
++	{ 0x000280c0, 0x00014c56, "GAZI.MMD" }, /* dw12 type 182 */
++	{ 0x000280ea, 0x00012108, "GIZA.MMD" }, /* dw12 type 183 */
++	{ 0x0002810f, 0x000127fc, "FLAM.MMD" }, /* dw12 type 184 */
++	{ 0x00028134, 0x00015678, "RAID.MMD" }, /* dw12 type 185 */
++	{ 0x0002815f, 0x0000c5dc, "GOMA.MMD" }, /* dw12 type 186 */
++	{ 0x00028178, 0x0000b0b2, "CAND.MMD" }, /* dw12 type 187 */
++	{ 0x0002818f, 0x0000d22e, "FLOR.MMD" }, /* dw12 type 188 */
++	{ 0x000281aa, 0x0000d078, "CRAB.MMD" }, /* dw12 type 189 */
++	{ 0x000281c5, 0x0000e336, "KIWI.MMD" }, /* dw12 type 190 */
++	{ 0x000281e2, 0x000136d4, "TRIC.MMD" }, /* dw12 type 191 */
++	{ 0x00028209, 0x0000db84, "TAPI.MMD" }, /* dw12 type 192 */
++	{ 0x00028225, 0x0000d484, "APEM.MMD" }, /* dw12 type 193 */
++	{ 0x00028240, 0x0000fc68, "DOLP.MMD" }, /* dw12 type 194 */
++	{ 0x00028260, 0x00013d22, "DEMI.MMD" }, /* dw12 type 195 */
++	{ 0x00028288, 0x0000bdee, "MUSH.MMD" }, /* dw12 type 196 */
+ 	{ 0x00000000, 0x00000000, "NULL" },
+ };
+ // clang-format on
+diff --git a/src/main/game_menu.c b/src/main/game_menu.c
+index d2dc8ec..2a0d7fb 100644
+--- a/src/main/game_menu.c
++++ b/src/main/game_menu.c
+@@ -26,6 +26,9 @@
+ #include <dw/version.h>
+ #include <text/main/game_menu.h>
+ 
++/* dw12: the chart has boxes for types 1..62 only */
++#define EVO_CHART_ID_OK(id) ((id) > 0 && (id) <= 0x3e)
++
+ /* Colors of the two button glyphs in the medal and card view footers */
+ #if !VERSION_IS(US)
+ #define FOOTER_GLYPH1_COLOR 0xe
+@@ -2280,11 +2283,11 @@ void renderDigimonStatsView(void)
+ 		if (DIGIMON_DATA[ENTITY_TABLE[1]->type].type != 0) {
+ 			renderRectPolyFT4(0x3b, -0x33, 0xc, 0xc, (DIGIMON_DATA[ENTITY_TABLE[1]->type].type - 1) * 0xc, 0x80, 5, 0x7a06, 5, 0);
+ 		}
+-		if (RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].sleepCycle == 5) {
++		if (RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].sleepCycle == 5) {
+ 			renderString(0, 0x55, -0x33, 0x30, 0xc, 0xcc, 0x30, 5, 0);
+ 		}
+-		if (RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].sleepCycle < 5) {
+-			renderString(0, 0x55, -0x33, 0x30, 0xc, RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].sleepCycle * 0x30, 0x18, 5, 0);
++		if (RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].sleepCycle < 5) {
++			renderString(0, 0x55, -0x33, 0x30, 0xc, RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].sleepCycle * 0x30, 0x18, 5, 0);
+ 		}
+ 		for (i = 0; i < 3; i++) {
+ 			if (i < PARTNER_ENTITY.lives) {
+@@ -3000,12 +3003,12 @@ void renderEvoChartDetail(void)
+ 	drawEvoChartStrings((int8_t)CHART_SELECTED_DIGIMON);
+ 	count1 = (count2 = 0);
+ 	for (i = 0; i < 5; i++) {
+-		if (EVOLUTION_PATHS[CHART_SELECTED_DIGIMON - 1].from[i] != -1) {
++		if (EVO_CHART_ID_OK(EVOLUTION_PATHS[CHART_SELECTED_DIGIMON - 1].from[i])) {
+ 			count1++;
+ 		}
+ 	}
+ 	for (i = 0; i < 6; i++) {
+-		if (EVOLUTION_PATHS[CHART_SELECTED_DIGIMON - 1].to[i] != -1) {
++		if (EVO_CHART_ID_OK(EVOLUTION_PATHS[CHART_SELECTED_DIGIMON - 1].to[i])) {
+ 			count2++;
+ 		}
+ 	}
+@@ -3030,7 +3033,7 @@ void renderEvoChartDetail(void)
+ 	}
+ 
+ 	for (j = 0; j < fromCount; j++) {
+-		if (EVOLUTION_PATHS[CHART_SELECTED_DIGIMON - 1].from[j] > 0) {
++		if (EVO_CHART_ID_OK(EVOLUTION_PATHS[CHART_SELECTED_DIGIMON - 1].from[j])) {
+ 			drawLine3P(0x65db,
+ 			           fromLines->x1, fromLines->y1 - 1,
+ 			           fromLines->x2, fromLines->y2 - 1,
+@@ -3063,7 +3066,7 @@ void renderEvoChartDetail(void)
+ 	}
+ 
+ 	for (j = 0; j < toCount; j++) {
+-		if (EVOLUTION_PATHS[CHART_SELECTED_DIGIMON - 1].to[j] > 0) {
++		if (EVO_CHART_ID_OK(EVOLUTION_PATHS[CHART_SELECTED_DIGIMON - 1].to[j])) {
+ 			color1 = (MAIN_D_80124A84[j * 2].r & 0xff) |
+ 			         ((MAIN_D_80124A84[j * 2].g & 0xff) << 8) |
+ 			         ((MAIN_D_80124A84[j * 2].b & 0xff) << 16);
+@@ -3111,7 +3114,7 @@ void renderEvoChartDetail(void)
+ 
+ 	for (j = 0; j < fromCount; j++) {
+ 		id = EVOLUTION_PATHS[CHART_SELECTED_DIGIMON - 1].from[j];
+-		if (id > 0) {
++		if (EVO_CHART_ID_OK(id)) {
+ 			if (hasDigimonRaised(id & 0xffff) == 1) {
+ 				renderRectPolyFT4(fromSprites->posX, fromSprites->posY,
+ 				                  0x10, 0x10,
+@@ -3129,7 +3132,7 @@ void renderEvoChartDetail(void)
+ 
+ 	for (j = 0; j < toCount; j++) {
+ 		id = EVOLUTION_PATHS[CHART_SELECTED_DIGIMON - 1].to[j];
+-		if (id > 0) {
++		if (EVO_CHART_ID_OK(id)) {
+ 			if (hasDigimonRaised(id & 0xffff) == 1) {
+ 				renderRectPolyFT4(toSprites->posX, toSprites->posY,
+ 				                  0x10, 0x10,
+@@ -3478,9 +3481,9 @@ int8_t entityId;
+ 	count = DIGIMON_DATA[type].boneCount;
+ 	savedPos = pos->location;
+ 	savedRot = pos->rotation;
+-	setEntityPosition(entityId, RAISE_DATA[type].viewX,
+-	                  RAISE_DATA[type].viewY,
+-	                  RAISE_DATA[type].viewZ);
++	setEntityPosition(entityId, RAISE_DATA[PARTNER_ROW(type)].viewX,
++	                  RAISE_DATA[PARTNER_ROW(type)].viewY,
++	                  RAISE_DATA[PARTNER_ROW(type)].viewZ);
+ 	setEntityRotation(entityId, 0, 0, 0);
+ 	setupEntityMatrix(entityId);
+ 	startAnimation(entity, 0);
+diff --git a/src/main/item.c b/src/main/item.c
+index d213edc..57d01c4 100644
+--- a/src/main/item.c
++++ b/src/main/item.c
+@@ -1920,9 +1920,9 @@ uint8_t ITEM_CLUT_DATA[128] = {
+ };
+ 
+ uint8_t EVOLUTION_ITEM_TARGET[44] = {
+-	0x05, 0x09, 0x15, 0x24, 0x2f, 0x26, 0x08, 0x06,
+-	0x22, 0x30, 0x14, 0x25, 0x00, 0x07, 0x32, 0x21,
+-	0x13, 0x33, 0x19, 0x3a, 0x0a, 0x18, 0x23, 0x31,
++	0xb4, 0xb5, 0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xbb,
++	0xbc, 0xbd, 0xbe, 0xbf, 0xc0, 0xc1, 0xc2, 0xc3,
++	0xc4, 0x33, 0x19, 0x3a, 0x0a, 0x18, 0x23, 0x31,
+ 	0x16, 0x17, 0x34, 0x35, 0x0c, 0x1a, 0x28, 0x36,
+ 	0x0d, 0x1b, 0x29, 0x37, 0x0e, 0x1c, 0x2a, 0x38,
+ 	0x3b, 0x3c, 0x3d, 0x3e,
+@@ -2192,7 +2192,7 @@ void handleEvoItems(int16_t item)
+ 		}
+ 	} else {
+ 		level = DIGIMON_DATA[EVOLUTION_ITEM_TARGET[item - 0x47]].level - 1;
+-		if (level != DIGIMON_DATA[ENTITY_TABLE[1]->type].level) {
++		if (level != DIGIMON_DATA[ENTITY_TABLE[1]->type].level && EVOLUTION_ITEM_TARGET[item - 0x47] < NUM_ORIGINAL_DIGIMON) {
+ 			return;
+ 		}
+ 		EVOLUTION_TARGET = EVOLUTION_ITEM_TARGET[item - 0x47];
+@@ -2890,7 +2890,7 @@ void handleFood(int16_t itemId)
+ 		break;
+ 	}
+ 
+-	if (itemId == RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].favoriteFood) {
++	if (itemId == RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].favoriteFood) {
+ 		energy = energy * 14 / 10;
+ 		happiness += 2;
+ 	}
+@@ -2944,7 +2944,7 @@ void handlePortaPotty(void)
+ {
+ 	if (PARTNER_PARA.condition & CONDITION_POOPY) {
+ 		PARTNER_PARA.poopLevel =
+-			RAISE_DATA[ENTITY_TABLE[1]->type].poopTimer;
++			RAISE_DATA[PARTNER_ROW(ENTITY_TABLE[1]->type)].poopTimer;
+ 		PARTNER_PARA.condition &= ~CONDITION_POOPY;
+ 		handlePoopWeightLoss(ENTITY_TABLE[1]->type);
+ 	}
+@@ -2964,9 +2964,9 @@ void addEnergy(int16_t amount)
+ {
+ 	PARTNER_PARA.energyLevel += amount;
+ 	if (PARTNER_PARA.energyLevel >
+-	    RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].energyCap) {
++	    RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].energyCap) {
+ 		PARTNER_PARA.energyLevel =
+-			RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].energyCap;
++			RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].energyCap;
+ 	}
+ }
+ 
+diff --git a/src/main/main.c b/src/main/main.c
+index 79a57ff..65f672e 100644
+--- a/src/main/main.c
++++ b/src/main/main.c
+@@ -240,7 +240,7 @@ char MAIN_D_8012CEA0[] = "\\ETCNA\\TITLE2.TIM";
+ 
+ TRIAL_END_TEXT
+ 
+-DigimonPara DIGIMON_DATA[180] = {
++DigimonPara DIGIMON_DATA[NUM_DIGIMON] = {
+ 	{
+ 		DIGIMON_PARA_NAME(TAMER)
+ 		0x00000011,
+@@ -3142,6 +3142,278 @@ DigimonPara DIGIMON_DATA[180] = {
+ 		},
+ 		0x00,
+ 	},
++	/* dw12 type 180 */ {
++		DIGIMON_PARA_NAME(VEEDRAMON)
++		0x0000001a,
++		0x00e6,
++		0x0190,
++		0x02,
++		0x04,
++		{ 0x00, 0x01, 0x02 },
++		0x27,
++		0x1e,
++		{
++			0x02, 0x00, 0x04, 0x01, 0x05, 0x03, 0x07, 0x2c,
++			0x2d, 0x29, 0x0b, 0x09, 0x3f, 0xff, 0xff, 0xff,
++		},
++		0x00,
++	},
++	/* dw12 type 181: Veemon (template type 3) */ {
++		DIGIMON_PARA_NAME(VEEMON)
++		0x00000014,
++		0x0080,
++		0x010d,
++		0x02,
++		0x03,
++		{ 0x00, 0xff, 0x01 },
++		0x00,
++		0x32,
++		{
++			0x02, 0x00, 0x04, 0x3b, 0xff, 0xff, 0xff, 0xff,
++			0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
++		},
++		0x00,
++	},
++	/* dw12 type 182: Gazimon (template type 17) */ {
++		DIGIMON_PARA_NAME(GAZIMON)
++		0x00000018,
++		0x00df,
++		0x014b,
++		0x01,
++		0x03,
++		{ 0x01, 0xff, 0x00 },
++		0x00,
++		0x0a,
++		{
++			0x2b, 0x00, 0x05, 0x63, 0xff, 0xff, 0xff, 0xff,
++			0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
++		},
++		0x00,
++	},
++	/* dw12 type 183: Gizamon (template type 4) */ {
++		DIGIMON_PARA_NAME(GIZAMON)
++		0x00000010,
++		0x007a,
++		0x00ec,
++		0x03,
++		0x03,
++		{ 0x04, 0xff, 0x02 },
++		0x04,
++		0x1e,
++		{
++			0x10, 0x0c, 0x0a, 0x42, 0xff, 0xff, 0xff, 0xff,
++			0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
++		},
++		0x00,
++	},
++	/* dw12 type 184: Flamedramon (template type 8) */ {
++		DIGIMON_PARA_NAME(FLAMEDRAMON)
++		0x00000014,
++		0x0066,
++		0x01a6,
++		0x01,
++		0x04,
++		{ 0x01, 0xff, 0x00 },
++		0x00,
++		0x00,
++		{
++			0x2b, 0x02, 0x01, 0x3a, 0xff, 0xff, 0xff, 0xff,
++			0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
++		},
++		0x00,
++	},
++	/* dw12 type 185: Raidramon (template type 22) */ {
++		DIGIMON_PARA_NAME(RAIDRAMON)
++		0x00000019,
++		0x00fc,
++		0x01b2,
++		0x02,
++		0x04,
++		{ 0x04, 0x00, 0x01 },
++		0x00,
++		0x0a,
++		{
++			0x10, 0x02, 0x00, 0x40, 0xff, 0xff, 0xff, 0xff,
++			0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
++		},
++		0x00,
++	},
++	/* dw12 type 186: Gomamon (template type 57) */ {
++		DIGIMON_PARA_NAME(GOMAMON)
++		0x0000000d,
++		0x0070,
++		0x00e5,
++		0x01,
++		0x03,
++		{ 0x04, 0xff, 0x03 },
++		0x00,
++		0x0a,
++		{
++			0x10, 0x25, 0x24, 0x5f, 0xff, 0xff, 0xff, 0xff,
++			0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
++		},
++		0x00,
++	},
++	/* dw12 type 187: Candlemon (template type 45) */ {
++		DIGIMON_PARA_NAME(CANDLEMON)
++		0x0000000c,
++		0x0044,
++		0x015b,
++		0x02,
++		0x03,
++		{ 0x02, 0xff, 0x00 },
++		0x00,
++		0x0a,
++		{
++			0x0a, 0x02, 0x05, 0x46, 0xff, 0xff, 0xff, 0xff,
++			0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
++		},
++		0x00,
++	},
++	/* dw12 type 188: Floramon (template type 46) */ {
++		DIGIMON_PARA_NAME(FLORAMON)
++		0x00000014,
++		0x0061,
++		0x00f8,
++		0x02,
++		0x03,
++		{ 0x03, 0xff, 0x04 },
++		0x00,
++		0x0a,
++		{
++			0x25, 0x24, 0x20, 0x62, 0xff, 0xff, 0xff, 0xff,
++			0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
++		},
++		0x00,
++	},
++	/* dw12 type 189: Crabmon (template type 4) */ {
++		DIGIMON_PARA_NAME(CRABMON)
++		0x00000016,
++		0x0087,
++		0x0078,
++		0x03,
++		0x03,
++		{ 0x04, 0xff, 0x02 },
++		0x04,
++		0x1e,
++		{
++			0x10, 0x0c, 0x0a, 0x42, 0xff, 0xff, 0xff, 0xff,
++			0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
++		},
++		0x00,
++	},
++	/* dw12 type 190: Kiwimon (template type 50) */ {
++		DIGIMON_PARA_NAME(KIWIMON)
++		0x0000000d,
++		0x0096,
++		0x0159,
++		0x02,
++		0x04,
++		{ 0x02, 0xff, 0x01 },
++		0x00,
++		0x0a,
++		{
++			0x0c, 0x2c, 0x28, 0x61, 0xff, 0xff, 0xff, 0xff,
++			0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
++		},
++		0x00,
++	},
++	/* dw12 type 191: Triceramon (template type 47) */ {
++		DIGIMON_PARA_NAME(TRICERAMON)
++		0x00000015,
++		0x00dc,
++		0x01a6,
++		0x01,
++		0x04,
++		{ 0x00, 0x01, 0x03 },
++		0x00,
++		0x0a,
++		{
++			0x02, 0x01, 0x05, 0x68, 0xff, 0xff, 0xff, 0xff,
++			0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
++		},
++		0x00,
++	},
++	/* dw12 type 192: Tapirmon (template type 18) */ {
++		DIGIMON_PARA_NAME(TAPIRMON)
++		0x00000015,
++		0x0092,
++		0x00c9,
++		0x01,
++		0x03,
++		{ 0x02, 0xff, 0x01 },
++		0x00,
++		0x0a,
++		{
++			0x0c, 0x2c, 0x2d, 0x65, 0xff, 0xff, 0xff, 0xff,
++			0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
++		},
++		0x00,
++	},
++	/* dw12 type 193: Apemon (template type 34) */ {
++		DIGIMON_PARA_NAME(APEMON)
++		0x00000010,
++		0x0092,
++		0x0172,
++		0x03,
++		0x04,
++		{ 0x01, 0x00, 0x03 },
++		0x00,
++		0x0a,
++		{
++			0x2b, 0x02, 0x04, 0x51, 0xff, 0xff, 0xff, 0xff,
++			0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
++		},
++		0x00,
++	},
++	/* dw12 type 194: Dolphmon (template type 24) */ {
++		DIGIMON_PARA_NAME(DOLPHMON)
++		0x0000000b,
++		0x00a2,
++		0x022c,
++		0x02,
++		0x04,
++		{ 0x04, 0xff, 0x03 },
++		0x00,
++		0x0a,
++		{
++			0x17, 0x24, 0x20, 0x5a, 0xff, 0xff, 0xff, 0xff,
++			0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
++		},
++		0x00,
++	},
++	/* dw12 type 195: DemiDevimon (template type 31) */ {
++		DIGIMON_PARA_NAME(DEMIDEVIMON)
++		0x0000000e,
++		0x008d,
++		0x016e,
++		0x01,
++		0x03,
++		{ 0x01, 0xff, 0x02 },
++		0x00,
++		0x0a,
++		{
++			0x2b, 0x2c, 0x2f, 0x47, 0xff, 0xff, 0xff, 0xff,
++			0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
++		},
++		0x00,
++	},
++	/* dw12 type 196: Mushroomon (template type 46) */ {
++		DIGIMON_PARA_NAME(MUSHROOMON)
++		0x00000011,
++		0x0050,
++		0x00fa,
++		0x02,
++		0x03,
++		{ 0x03, 0xff, 0x04 },
++		0x00,
++		0x0a,
++		{
++			0x25, 0x24, 0x20, 0x62, 0xff, 0xff, 0xff, 0xff,
++			0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
++		},
++		0x00,
++	},
+ };
+ 
+ DIGIMON_NAMES_TEXT
+diff --git a/src/main/map.c b/src/main/map.c
+index 737af0f..acb40a9 100644
+--- a/src/main/map.c
++++ b/src/main/map.c
+@@ -2728,7 +2728,7 @@ MapEntry MAP_ENTRIES[255] = {
+ 	},
+ };
+ 
+-SVECTOR CONDITION_FX_OFFSETS[177] = {
++SVECTOR CONDITION_FX_OFFSETS[NUM_DIGIMON] = {
+ 	{ 0x005a, 0x0014, 0x0000, 0x0003 },
+ 	{ 0x0000, 0xffce, 0x0000, 0x0002 },
+ 	{ 0x0000, 0xffbe, 0x0000, 0x0002 },
+@@ -2906,9 +2906,29 @@ SVECTOR CONDITION_FX_OFFSETS[177] = {
+ 	{ 0x0000, 0x0000, 0x0000, 0x0000 },
+ 	{ 0x0000, 0x0000, 0x0000, 0x0000 },
+ 	{ 0x0000, 0x0000, 0x0000, 0x0000 },
++	{ 0x005a, 0x0014, 0x0000, 0x0003 } /* dw12: 177..180 unused (180 uses its template's) */,
++	{ 0x005a, 0x0014, 0x0000, 0x0003 } /* dw12: 177..180 unused (180 uses its template's) */,
++	{ 0x005a, 0x0014, 0x0000, 0x0003 } /* dw12: 177..180 unused (180 uses its template's) */,
++	{ 0x005a, 0x0014, 0x0000, 0x0003 } /* dw12: 177..180 unused (180 uses its template's) */,
++	{ 0x0000, 0xfedb, 0x0000, 0x0000 },
++	{ 0x0000, 0xfe9d, 0x0000, 0x0000 },
++	{ 0x0000, 0xfefc, 0x0000, 0x0000 },
++	{ 0x0000, 0xfe42, 0x0000, 0x0000 },
++	{ 0x0000, 0xfe36, 0x0000, 0x0000 },
++	{ 0x0000, 0xff03, 0x0000, 0x0000 },
++	{ 0x0000, 0xfe8d, 0x0000, 0x0000 },
++	{ 0x0000, 0xfef0, 0x0000, 0x0000 },
++	{ 0x0000, 0xff70, 0x0000, 0x0000 },
++	{ 0x0000, 0xfe8f, 0x0000, 0x0000 },
++	{ 0x0000, 0xfe42, 0x0000, 0x0000 },
++	{ 0x0000, 0xff1f, 0x0000, 0x0000 },
++	{ 0x0000, 0xfe76, 0x0000, 0x0000 },
++	{ 0x0000, 0xfdbc, 0x0000, 0x0000 },
++	{ 0x0000, 0xfe7a, 0x0000, 0x0000 },
++	{ 0x0000, 0xfeee, 0x0000, 0x0000 },
+ };
+ 
+-int16_t ORIGINAL_DIGIMON_TYPES[180] = {
++int16_t ORIGINAL_DIGIMON_TYPES[NUM_DIGIMON] = {
+ 	0x0000, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
+ 	0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
+ 	0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
+@@ -2932,6 +2952,23 @@ int16_t ORIGINAL_DIGIMON_TYPES[180] = {
+ 	0x0028, 0x0029, 0x002a, 0x002d, 0x002e, 0x002f, 0x0030, 0x0031,
+ 	0x0032, 0x0033, 0x0034, 0x0035, 0x0036, 0x0037, 0x0038, 0x003a,
+ 	0x0039, 0x0042, 0x0005, 0x000c,
++	0x0005,
++	0x0003,
++	0x0011,
++	0x0004,
++	0x0008,
++	0x0016,
++	0x0039,
++	0x002d,
++	0x002e,
++	0x0004,
++	0x0032,
++	0x002f,
++	0x0012,
++	0x0022,
++	0x0018,
++	0x001f,
++	0x002e,
+ };
+ // clang-format on
+ 
+@@ -4312,7 +4349,7 @@ int32_t loadMapSetup(int32_t *data)
+ 	}
+ 
+ 	MAP_TILE_DATA.partnerAreaResponse = 0;
+-	favoredRegion = RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].favoredRegion;
++	favoredRegion = RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].favoredRegion;
+ 
+ 	for (j = 0; j < 4; j++) {
+ 		if (regionA[j] == favoredRegion) {
+@@ -5796,7 +5833,8 @@ void translateConditionFXToEntity(Entity *entity, SVECTOR *out)
+ 	SVECTOR *offset;
+ 	MATRIX *matrix;
+ 
+-	offset = &CONDITION_FX_OFFSETS[getOriginalType(entity->type)];
++	/* dw12: types > 180 have their own skeleton, so their own anchor row */
++	offset = &CONDITION_FX_OFFSETS[entity->type > NUM_ORIGINAL_DIGIMON ? entity->type : getOriginalType(entity->type)];
+ 	matrix = &entity->posData[offset->pad].posMatrix.workm;
+ 	ApplyMatrixSV(matrix, offset, out);
+ 	out->vx += (int16_t)matrix->t[0];
+@@ -5808,7 +5846,7 @@ int32_t getOriginalType(int32_t type)
+ {
+ 	int32_t originalType;
+ 
+-	if ((type < 0) || (type > 0xb0)) {
++	if ((type < 0) || (type > 0xb0 && type < NUM_ORIGINAL_DIGIMON) || (type >= NUM_DIGIMON)) {
+ 		return -1;
+ 	}
+ 
+diff --git a/src/main/model.c b/src/main/model.c
+index 8efb9b9..3ebf356 100644
+--- a/src/main/model.c
++++ b/src/main/model.c
+@@ -2302,7 +2302,340 @@ SkeletonBone SKELETON_ANALOGMAN[18] = {
+ 	{ 0x0e, 0x10 },
+ };
+ 
+-SkeletonBone *DIGIMON_SKELETONS[180] = {
++SkeletonBone SKELETON_DW12_VEEMON[20] = {
++	{ 0xff, 0xff },
++	{ 0x00, 0x00 },
++	{ 0x01, 0x00 },
++	{ 0x10, 0x0d },
++	{ 0x0c, 0x0e },
++	{ 0x02, 0x02 },
++	{ 0x03, 0x05 },
++	{ 0x04, 0x00 },
++	{ 0x05, 0x07 },
++	{ 0x06, 0x08 },
++	{ 0x07, 0x00 },
++	{ 0x08, 0x0a },
++	{ 0x09, 0x0b },
++	{ 0x0a, 0x00 },
++	{ 0x0b, 0x0d },
++	{ 0x0d, 0x0d },
++	{ 0x0e, 0x0f },
++	{ 0x0f, 0x10 },
++	{ 0x11, 0x03 },
++	{ 0x12, 0x12 },
++};
++
++SkeletonBone SKELETON_DW12_GAZIMON[24] = {
++	{ 0xff, 0xff },
++	{ 0x01, 0x03 },
++	{ 0x02, 0x01 },
++	{ 0x00, 0x00 },
++	{ 0x03, 0x01 },
++	{ 0x04, 0x01 },
++	{ 0x05, 0x03 },
++	{ 0x06, 0x06 },
++	{ 0x07, 0x07 },
++	{ 0x08, 0x03 },
++	{ 0x09, 0x09 },
++	{ 0x0a, 0x0a },
++	{ 0x0b, 0x00 },
++	{ 0x0c, 0x0c },
++	{ 0x0d, 0x0d },
++	{ 0x0e, 0x0e },
++	{ 0x0f, 0x0c },
++	{ 0x10, 0x10 },
++	{ 0x11, 0x11 },
++	{ 0x12, 0x12 },
++	{ 0x13, 0x0c },
++	{ 0x14, 0x14 },
++	{ 0x15, 0x15 },
++	{ 0x16, 0x16 },
++};
++
++SkeletonBone SKELETON_DW12_GIZAMON[16] = {
++	{ 0xff, 0xff },
++	{ 0x00, 0x00 },
++	{ 0x01, 0x00 },
++	{ 0x02, 0x02 },
++	{ 0x03, 0x03 },
++	{ 0x0d, 0x00 },
++	{ 0x04, 0x00 },
++	{ 0x0e, 0x05 },
++	{ 0x05, 0x06 },
++	{ 0x06, 0x08 },
++	{ 0x07, 0x00 },
++	{ 0x08, 0x0a },
++	{ 0x09, 0x00 },
++	{ 0x0a, 0x0c },
++	{ 0x0b, 0x00 },
++	{ 0x0c, 0x0e },
++};
++
++SkeletonBone SKELETON_DW12_FLAMEDRAMON[20] = {
++	{ 0xff, 0xff },
++	{ 0x00, 0x00 },
++	{ 0x01, 0x00 },
++	{ 0x0e, 0x0f },
++	{ 0x02, 0x02 },
++	{ 0x03, 0x04 },
++	{ 0x04, 0x05 },
++	{ 0x05, 0x00 },
++	{ 0x06, 0x07 },
++	{ 0x07, 0x08 },
++	{ 0x08, 0x09 },
++	{ 0x09, 0x00 },
++	{ 0x0a, 0x0b },
++	{ 0x0b, 0x0c },
++	{ 0x0c, 0x00 },
++	{ 0x0d, 0x0e },
++	{ 0x0f, 0x0e },
++	{ 0x10, 0x10 },
++	{ 0x11, 0x0e },
++	{ 0x12, 0x12 },
++};
++
++SkeletonBone SKELETON_DW12_RAIDRAMON[25] = {
++	{ 0xff, 0xff },
++	{ 0x00, 0x00 },
++	{ 0x01, 0x00 },
++	{ 0x02, 0x02 },
++	{ 0x0e, 0x0f },
++	{ 0x03, 0x03 },
++	{ 0x04, 0x05 },
++	{ 0x05, 0x00 },
++	{ 0x06, 0x07 },
++	{ 0x07, 0x08 },
++	{ 0x08, 0x09 },
++	{ 0x09, 0x00 },
++	{ 0x0a, 0x0b },
++	{ 0x0b, 0x0c },
++	{ 0x0c, 0x00 },
++	{ 0x0d, 0x0e },
++	{ 0x0f, 0x04 },
++	{ 0x10, 0x0e },
++	{ 0x11, 0x11 },
++	{ 0x12, 0x12 },
++	{ 0x13, 0x13 },
++	{ 0x14, 0x0e },
++	{ 0x15, 0x15 },
++	{ 0x16, 0x16 },
++	{ 0x17, 0x17 },
++};
++
++SkeletonBone SKELETON_DW12_GOMAMON[13] = {
++	{ 0xff, 0xff },
++	{ 0x00, 0x00 },
++	{ 0x01, 0x01 },
++	{ 0x02, 0x01 },
++	{ 0x09, 0x06 },
++	{ 0x03, 0x01 },
++	{ 0x04, 0x00 },
++	{ 0x05, 0x06 },
++	{ 0x06, 0x07 },
++	{ 0x07, 0x06 },
++	{ 0x08, 0x09 },
++	{ 0x0a, 0x04 },
++	{ 0x0b, 0x04 },
++};
++
++SkeletonBone SKELETON_DW12_CANDLEMON[12] = {
++	{ 0xff, 0xff },
++	{ 0x00, 0x00 },
++	{ 0x01, 0x00 },
++	{ 0x02, 0x02 },
++	{ 0x03, 0x02 },
++	{ 0x04, 0x04 },
++	{ 0x05, 0x05 },
++	{ 0x06, 0x02 },
++	{ 0x07, 0x07 },
++	{ 0x08, 0x08 },
++	{ 0x09, 0x00 },
++	{ 0x0a, 0x0a },
++};
++
++SkeletonBone SKELETON_DW12_FLORAMON[20] = {
++	{ 0xff, 0xff },
++	{ 0x00, 0x00 },
++	{ 0x01, 0x01 },
++	{ 0x0b, 0x01 },
++	{ 0x03, 0x02 },
++	{ 0x02, 0x02 },
++	{ 0x04, 0x04 },
++	{ 0x05, 0x06 },
++	{ 0x06, 0x07 },
++	{ 0x07, 0x02 },
++	{ 0x08, 0x09 },
++	{ 0x09, 0x0a },
++	{ 0x0a, 0x0b },
++	{ 0x0c, 0x03 },
++	{ 0x0d, 0x00 },
++	{ 0x0e, 0x0e },
++	{ 0x0f, 0x0f },
++	{ 0x10, 0x00 },
++	{ 0x11, 0x11 },
++	{ 0x12, 0x12 },
++};
++
++SkeletonBone SKELETON_DW12_CRABMON[22] = {
++	{ 0xff, 0xff },
++	{ 0x00, 0x00 },
++	{ 0x02, 0x07 },
++	{ 0x03, 0x01 },
++	{ 0x04, 0x03 },
++	{ 0x14, 0x00 },
++	{ 0x05, 0x01 },
++	{ 0x01, 0x01 },
++	{ 0x06, 0x06 },
++	{ 0x07, 0x01 },
++	{ 0x08, 0x09 },
++	{ 0x09, 0x01 },
++	{ 0x0a, 0x0b },
++	{ 0x0b, 0x01 },
++	{ 0x0c, 0x0d },
++	{ 0x0d, 0x01 },
++	{ 0x0e, 0x0f },
++	{ 0x0f, 0x10 },
++	{ 0x10, 0x01 },
++	{ 0x11, 0x12 },
++	{ 0x12, 0x13 },
++	{ 0x13, 0x14 },
++};
++
++SkeletonBone SKELETON_DW12_KIWIMON[13] = {
++	{ 0xff, 0xff },
++	{ 0x00, 0x00 },
++	{ 0x01, 0x00 },
++	{ 0x02, 0x02 },
++	{ 0x0a, 0x0b },
++	{ 0x03, 0x03 },
++	{ 0x04, 0x05 },
++	{ 0x05, 0x00 },
++	{ 0x06, 0x07 },
++	{ 0x07, 0x08 },
++	{ 0x08, 0x09 },
++	{ 0x09, 0x00 },
++	{ 0x0b, 0x04 },
++};
++
++SkeletonBone SKELETON_DW12_TRICERAMON[21] = {
++	{ 0xff, 0xff },
++	{ 0x00, 0x00 },
++	{ 0x01, 0x01 },
++	{ 0x02, 0x02 },
++	{ 0x03, 0x03 },
++	{ 0x04, 0x01 },
++	{ 0x05, 0x05 },
++	{ 0x06, 0x06 },
++	{ 0x07, 0x01 },
++	{ 0x10, 0x11 },
++	{ 0x08, 0x08 },
++	{ 0x09, 0x0a },
++	{ 0x0a, 0x00 },
++	{ 0x0b, 0x0c },
++	{ 0x0c, 0x0d },
++	{ 0x0d, 0x0e },
++	{ 0x0e, 0x0c },
++	{ 0x0f, 0x10 },
++	{ 0x11, 0x0c },
++	{ 0x12, 0x12 },
++	{ 0x13, 0x13 },
++};
++
++SkeletonBone SKELETON_DW12_TAPIRMON[21] = {
++	{ 0xff, 0xff },
++	{ 0x00, 0x00 },
++	{ 0x01, 0x00 },
++	{ 0x02, 0x02 },
++	{ 0x03, 0x03 },
++	{ 0x04, 0x04 },
++	{ 0x05, 0x05 },
++	{ 0x06, 0x00 },
++	{ 0x07, 0x07 },
++	{ 0x08, 0x08 },
++	{ 0x09, 0x09 },
++	{ 0x0a, 0x0a },
++	{ 0x0b, 0x00 },
++	{ 0x0c, 0x0c },
++	{ 0x0d, 0x0d },
++	{ 0x0e, 0x0d },
++	{ 0x0f, 0x0d },
++	{ 0x10, 0x0c },
++	{ 0x11, 0x11 },
++	{ 0x12, 0x0c },
++	{ 0x13, 0x13 },
++};
++
++SkeletonBone SKELETON_DW12_APEMON[16] = {
++	{ 0xff, 0xff },
++	{ 0x00, 0x00 },
++	{ 0x02, 0x01 },
++	{ 0x01, 0x01 },
++	{ 0x03, 0x02 },
++	{ 0x04, 0x04 },
++	{ 0x05, 0x01 },
++	{ 0x0a, 0x0b },
++	{ 0x07, 0x0a },
++	{ 0x08, 0x00 },
++	{ 0x06, 0x06 },
++	{ 0x09, 0x09 },
++	{ 0x0b, 0x07 },
++	{ 0x0c, 0x09 },
++	{ 0x0d, 0x0d },
++	{ 0x0e, 0x0e },
++};
++
++SkeletonBone SKELETON_DW12_DOLPHMON[11] = {
++	{ 0xff, 0xff },
++	{ 0x02, 0x02 },
++	{ 0x01, 0x00 },
++	{ 0x00, 0x00 },
++	{ 0x03, 0x01 },
++	{ 0x04, 0x04 },
++	{ 0x05, 0x05 },
++	{ 0x06, 0x00 },
++	{ 0x07, 0x00 },
++	{ 0x08, 0x00 },
++	{ 0x09, 0x09 },
++};
++
++SkeletonBone SKELETON_DW12_DEMIDEVIMON[14] = {
++	{ 0xff, 0xff },
++	{ 0x00, 0x00 },
++	{ 0x01, 0x00 },
++	{ 0x03, 0x04 },
++	{ 0x02, 0x02 },
++	{ 0x04, 0x00 },
++	{ 0x05, 0x05 },
++	{ 0x06, 0x06 },
++	{ 0x07, 0x00 },
++	{ 0x08, 0x00 },
++	{ 0x09, 0x00 },
++	{ 0x0a, 0x00 },
++	{ 0x0b, 0x00 },
++	{ 0x0c, 0x00 },
++};
++
++SkeletonBone SKELETON_DW12_MUSHROOMON[17] = {
++	{ 0xff, 0xff },
++	{ 0x01, 0x03 },
++	{ 0x02, 0x01 },
++	{ 0x00, 0x00 },
++	{ 0x03, 0x02 },
++	{ 0x07, 0x03 },
++	{ 0x04, 0x03 },
++	{ 0x05, 0x06 },
++	{ 0x06, 0x07 },
++	{ 0x08, 0x00 },
++	{ 0x09, 0x09 },
++	{ 0x0a, 0x0a },
++	{ 0x0b, 0x0b },
++	{ 0x0c, 0x00 },
++	{ 0x0d, 0x0d },
++	{ 0x0e, 0x0e },
++	{ 0x0f, 0x0f },
++};
++
++SkeletonBone *DIGIMON_SKELETONS[NUM_DIGIMON] = {
+ 	SKELETON_HIRO,
+ 	SKELETON_BOTAMON,
+ 	SKELETON_KOROMON,
+@@ -2483,6 +2816,23 @@ SkeletonBone *DIGIMON_SKELETONS[180] = {
+ 	SKELETON_MYOTISMON,
+ 	SKELETON_GREYMON,
+ 	SKELETON_METALGREYMON,
++	SKELETON_GREYMON,
++	SKELETON_DW12_VEEMON,
++	SKELETON_DW12_GAZIMON,
++	SKELETON_DW12_GIZAMON,
++	SKELETON_DW12_FLAMEDRAMON,
++	SKELETON_DW12_RAIDRAMON,
++	SKELETON_DW12_GOMAMON,
++	SKELETON_DW12_CANDLEMON,
++	SKELETON_DW12_FLORAMON,
++	SKELETON_DW12_CRABMON,
++	SKELETON_DW12_KIWIMON,
++	SKELETON_DW12_TRICERAMON,
++	SKELETON_DW12_TAPIRMON,
++	SKELETON_DW12_APEMON,
++	SKELETON_DW12_DOLPHMON,
++	SKELETON_DW12_DEMIDEVIMON,
++	SKELETON_DW12_MUSHROOMON,
+ };
+ 
+ int16_t PARTNER_WIREFRAME_SUB[40] = {
+@@ -2500,7 +2850,26 @@ int8_t WIREFRAME_RNG_TABLE[16] = {
+ 
+ char MAIN_D_8011D190[] = "ALLTIM.TIM";
+ 
+-char *PTR_DIGIMON_FILE_NAMES[180] = {
++char STR_DIGIMON_FILE_NAME_VEED[] = "VEED";
++
++char STR_DIGIMON_FILE_NAME_VEEM[] = "VEEM";
++char STR_DIGIMON_FILE_NAME_GAZI[] = "GAZI";
++char STR_DIGIMON_FILE_NAME_GIZA[] = "GIZA";
++char STR_DIGIMON_FILE_NAME_FLAM[] = "FLAM";
++char STR_DIGIMON_FILE_NAME_RAID[] = "RAID";
++char STR_DIGIMON_FILE_NAME_GOMA[] = "GOMA";
++char STR_DIGIMON_FILE_NAME_CAND[] = "CAND";
++char STR_DIGIMON_FILE_NAME_FLOR[] = "FLOR";
++char STR_DIGIMON_FILE_NAME_CRAB[] = "CRAB";
++char STR_DIGIMON_FILE_NAME_KIWI[] = "KIWI";
++char STR_DIGIMON_FILE_NAME_TRIC[] = "TRIC";
++char STR_DIGIMON_FILE_NAME_TAPI[] = "TAPI";
++char STR_DIGIMON_FILE_NAME_APEM[] = "APEM";
++char STR_DIGIMON_FILE_NAME_DOLP[] = "DOLP";
++char STR_DIGIMON_FILE_NAME_DEMI[] = "DEMI";
++char STR_DIGIMON_FILE_NAME_MUSH[] = "MUSH";
++
++char *PTR_DIGIMON_FILE_NAMES[NUM_DIGIMON] = {
+ 	STR_DIGIMON_FILE_NAME_BOYS,
+ 	STR_DIGIMON_FILE_NAME_BOTA,
+ 	STR_DIGIMON_FILE_NAME_KORO,
+@@ -2681,6 +3050,23 @@ char *PTR_DIGIMON_FILE_NAMES[180] = {
+ 	STR_DIGIMON_FILE_NAME_EVAN,
+ 	STR_DIGIMON_FILE_NAME_CEGR,
+ 	STR_DIGIMON_FILE_NAME_CEMG,
++	STR_DIGIMON_FILE_NAME_VEED,
++	STR_DIGIMON_FILE_NAME_VEEM,
++	STR_DIGIMON_FILE_NAME_GAZI,
++	STR_DIGIMON_FILE_NAME_GIZA,
++	STR_DIGIMON_FILE_NAME_FLAM,
++	STR_DIGIMON_FILE_NAME_RAID,
++	STR_DIGIMON_FILE_NAME_GOMA,
++	STR_DIGIMON_FILE_NAME_CAND,
++	STR_DIGIMON_FILE_NAME_FLOR,
++	STR_DIGIMON_FILE_NAME_CRAB,
++	STR_DIGIMON_FILE_NAME_KIWI,
++	STR_DIGIMON_FILE_NAME_TRIC,
++	STR_DIGIMON_FILE_NAME_TAPI,
++	STR_DIGIMON_FILE_NAME_APEM,
++	STR_DIGIMON_FILE_NAME_DOLP,
++	STR_DIGIMON_FILE_NAME_DEMI,
++	STR_DIGIMON_FILE_NAME_MUSH,
+ };
+ 
+ char MAIN_D_8011D46C[12] = "CHDAT\\TMD0\\";
+@@ -3352,7 +3738,7 @@ ModelComponent *loadMMD(int32_t digiType, int32_t modelType)
+ 	if (modelType == 1) {
+ 		return m;
+ 	}
+-	if (digiType < 0 || digiType >= 0xB4) {
++	if (digiType < 0 || digiType >= NUM_DIGIMON) {
+ 		return 0;
+ 	}
+ 	if (modelType == 0) {
+@@ -3492,7 +3878,7 @@ ModelComponent *getEntityModelComponent(int32_t instance, int32_t type)
+ 	} else if (type == 3) {
+ 		p = &PARTNER_MODEL;
+ 	} else if (type == 0) {
+-		if ((instance < 0) || (instance >= 0xb4)) {
++		if ((instance < 0) || (instance >= NUM_DIGIMON)) {
+ 			return NULL;
+ 		}
+ 		for (p = NPC_MODELS, i = 0; i < 5; p++, i++) {
+@@ -3573,7 +3959,7 @@ int32_t loadMMDAsync(int32_t digimonType, int32_t entityType, int32_t buffer,
+ 	int32_t slot;
+ 	char tim[32];
+ 
+-	if (digimonType < 0 || digimonType >= 0xB4) {
++	if (digimonType < 0 || digimonType >= NUM_DIGIMON) {
+ 		return 0;
+ 	}
+ 	if (entityType == 0) {
+@@ -3618,7 +4004,13 @@ int32_t loadMMDAsync(int32_t digimonType, int32_t entityType, int32_t buffer,
+ 	if ((buffer & 3L) != 0) {
+ 		buffer += 4 - (buffer & 3);
+ 	}
+-	addFileReadRequestPath(path, (uint8_t *)buffer, readComplete, 0, 0);
++	{
++		/* dw12: use FILE_OFFSET_TABLE, not the queue's CdSearchFile (new types have no ISO path) */
++		FileLookup lookup;
++
++		lookupFileTable(&lookup, path);
++		addFileReadRequest(path, (uint8_t *)buffer, readComplete, 0, 0, &lookup.pos, lookup.size);
++	}
+ 	modelData->modelPtr = (uint8_t *)buffer;
+ 	modelData->modelSize = lookupFileSize(path);
+ 	buffer += modelData->modelSize;
+@@ -3636,7 +4028,7 @@ ModelComponent *applyMMD(int32_t digimonType, int32_t entityType,
+ 	RECT rect;
+ 	int32_t k;
+ 
+-	if (digimonType < 0 || digimonType >= 0xB4) {
++	if (digimonType < 0 || digimonType >= NUM_DIGIMON) {
+ 		return 0;
+ 	}
+ 	if (entityType == 0) {
+diff --git a/src/main/partner.c b/src/main/partner.c
+index 2de64e2..e236964 100644
+--- a/src/main/partner.c
++++ b/src/main/partner.c
+@@ -43,7 +43,7 @@ extern int32_t CHECKED_MEMORY_CARD;
+ extern VECTOR STORED_TAMER_POS;
+ 
+ 
+-extern int8_t ITEM_TAKE_DISTANCE[66];
++extern int8_t ITEM_TAKE_DISTANCE[NUM_PARTNER_ROWS];
+ 
+ void tickMainMenu(int32_t instanceId);
+ void renderMainMenu(int32_t instanceId);
+@@ -420,7 +420,7 @@ void partnerTickFeedItem(void)
+ 
+ 	switch (PARTNER_SUB_STATE) {
+ 	case 0:
+-		if (checkEatDistance(ITEM_TAKE_DISTANCE[PARTNER_ENTITY.digimonEntity.entity.type - 1]) == 1) {
++		if (checkEatDistance(ITEM_TAKE_DISTANCE[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type - 1)]) == 1) {
+ 			PARTNER_SUB_STATE = 1;
+ 		}
+ 		else {
+@@ -433,7 +433,7 @@ void partnerTickFeedItem(void)
+ 	case 1:
+ 		entityLookAtLocation(&TAMER_ENTITY.entity,
+                                      &PARTNER_ENTITY.digimonEntity.entity.posData->location);
+-		if (checkEatDistance(ITEM_TAKE_DISTANCE[PARTNER_ENTITY.digimonEntity.entity.type - 1]) == 0) {
++		if (checkEatDistance(ITEM_TAKE_DISTANCE[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type - 1)]) == 0) {
+ 			PARTNER_SUB_STATE = 3;
+ 		}
+ 		break;
+@@ -442,7 +442,7 @@ void partnerTickFeedItem(void)
+                                      &PARTNER_ENTITY.digimonEntity.entity.posData->location);
+ 		entityLookAtLocation(&PARTNER_ENTITY.digimonEntity.entity,
+                                      &TAMER_ENTITY.entity.posData->location);
+-		if (checkEatDistance(ITEM_TAKE_DISTANCE[PARTNER_ENTITY.digimonEntity.entity.type - 1]) == 1) {
++		if (checkEatDistance(ITEM_TAKE_DISTANCE[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type - 1)]) == 1) {
+ 			PARTNER_SUB_STATE = 3;
+ 		}
+ 		break;
+diff --git a/src/main/partner_impl.c b/src/main/partner_impl.c
+index 9e3abf4..077b576 100644
+--- a/src/main/partner_impl.c
++++ b/src/main/partner_impl.c
+@@ -37,7 +37,7 @@ extern uint8_t HAS_USED_EVOITEM;
+ IS_SICK_TEXT
+ 
+ char MAIN_D_801225AC[16] = "\\ETCNA\\UNTI.TMD";
+-RaiseData RAISE_DATA[66] = {
++RaiseData RAISE_DATA[NUM_PARTNER_ROWS] = {
+ 	{ { -1, -1, -1, -1, -1, -1, -1, -1 },
+ 	  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 670, 200, -2270 },
+ 	{ { -1, -1, -1, -1, -1, -1, -1, -1 },
+@@ -170,6 +170,40 @@ RaiseData RAISE_DATA[66] = {
+ 	  80, 45, 11, 36, 1200, 14, 48, 4, 3, 0, 50, 0, 460, -940 },
+ 	{ { 2, 6, 10, 14, 18, 22, -1, -1 },
+ 	  80, 40, 10, 36, 1200, 10, 55, 1, 3, 1, 20, 500, 230, -1870 },
++	{ { 2, 6, 11, 16, 21, -1, -1, -1 },
++	  80, 45, 9, 36, 1200, 12, 40, 1, 0, 0, 30, 30, 390, -880 },
++	{ { 1, 5, 9, 13, 17, 21, -1, -1 },
++	  40, 20, 5, 24, 1200, 8, 38, 1, 0, 0, 15, 550, 230, -1870 },
++	{ { 2, 5, 8, 11, 14, 17, 20, 23 },
++	  40, 25, 8, 24, 1200, 8, 38, 2, 5, 3, 15, 420, 230, -1610 },
++	{ { 0, 5, 9, 14, 19, -1, -1, -1 },
++	  40, 22, 5, 24, 1200, 8, 63, 2, 4, 3, 15, 370, 230, -1570 },
++	{ { 1, 5, 9, 13, 17, 21, -1, -1 },
++	  80, 55, 14, 36, 1200, 13, 51, 3, 0, 0, 30, 50, 340, -940 },
++	{ { 2, 6, 11, 16, 21, -1, -1, -1 },
++	  80, 35, 8, 36, 1200, 10, 39, 1, 1, 0, 30, 190, 290, -1200 },
++	{ { 1, 5, 9, 13, 17, 21, -1, -1 },
++	  40, 22, 6, 24, 1200, 8, 62, 1, 1, 0, 15, 450, 240, -1760 },
++	{ { 1, 5, 9, 13, 17, 21, -1, -1 },
++	  40, 20, 5, 24, 1200, 8, 44, 1, 5, 2, 15, 540, 210, -1880 },
++	{ { 2, 6, 10, 14, 18, 22, -1, -1 },
++	  40, 23, 6, 24, 1200, 8, 44, 0, 5, 2, 15, 480, 260, -1750 },
++	{ { 0, 5, 9, 14, 19, -1, -1, -1 },
++	  40, 22, 5, 24, 1200, 8, 63, 2, 4, 3, 15, 370, 230, -1570 },
++	{ { 3, 8, 13, 18, 23, -1, -1, -1 },
++	  80, 40, 8, 36, 1200, 11, 65, 0, 5, 3, 30, 310, 330, -1520 },
++	{ { 2, 6, 10, 14, 18, 22, -1, -1 },
++	  80, 53, 12, 36, 1200, 13, 66, 1, 0, 3, 40, 0, 350, -870 },
++	{ { 1, 5, 9, 13, 17, 21, -1, -1 },
++	  40, 23, 6, 24, 1200, 8, 62, 1, 5, 1, 15, 250, 240, -1410 },
++	{ { 1, 5, 9, 13, 17, 21, -1, -1 },
++	  80, 48, 12, 36, 1200, 13, 50, 3, 5, 1, 30, 280, 340, -1390 },
++	{ { 2, 6, 10, 14, 18, 21, -1, -1 },
++	  80, 50, 13, 36, 1200, 15, 48, 1, 4, 3, 40, 200, 360, -1360 },
++	{ { 1, 5, 9, 13, 17, 21, -1, -1 },
++	  40, 20, 5, 24, 1200, 8, 63, 1, 5, 0, 15, 470, 180, -1720 },
++	{ { 2, 6, 10, 14, 18, 22, -1, -1 },
++	  40, 23, 6, 24, 1200, 8, 44, 0, 5, 2, 15, 480, 260, -1750 },
+ };
+ 
+ typedef struct {
+@@ -192,11 +226,28 @@ SleepPattern SLEEP_PATTERN[8] = {
+ 	{0, 0, 0, 0, 8, 3},
+ };
+ 
+-int8_t ITEM_TAKE_DISTANCE[66] = {
++int8_t ITEM_TAKE_DISTANCE[NUM_PARTNER_ROWS] = {
+ 	10, 10, 10, 10, 15, 10, 10, 15, 10, 15, 10, 15, 10, 10, 10, 10, 10,
+ 	10, 15, 10, 10, 15, 10, 15, 10, 25, 10, 10, 10, 10, 10, 10, 10, 10,
+ 	15, 15, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 15,
+ 	10, 10, 10, 10, 10, 10, 10, 10, 15, 15, 10, 10, 10, 10, 10,
++	10,
++	10,
++	10,
++	15,
++	10,
++	10,
++	10,
++	10,
++	10,
++	15,
++	15,
++	10,
++	15,
++	15,
++	10,
++	10,
++	10,
+ };
+ 
+ extern uint8_t ITEM_CLUT_DATA[];
+@@ -442,7 +493,7 @@ void initializePartner(int32_t type, int32_t posX, int32_t posY,
+ 	setSleepTimes(&PARTNER_PARA, type);
+ 
+ 	PARTNER_PARA.missedSleepHours = 0;
+-	PARTNER_PARA.poopLevel = RAISE_DATA[type].poopTimer;
++	PARTNER_PARA.poopLevel = RAISE_DATA[PARTNER_ROW(type)].poopTimer;
+ 	PARTNER_PARA.poopingTimer = -1;
+ #if VERSION_EQUAL_OR_NEWER(JP_TRIAL)
+ 	PARTNER_PARA.virusBar = 0;
+@@ -453,9 +504,9 @@ void initializePartner(int32_t type, int32_t posX, int32_t posY,
+ 	PARTNER_PARA.unused3 = 50;
+ 	setFoodTimer(type);
+ 
+-	PARTNER_PARA.energyLevel = RAISE_DATA[type].energyThreshold;
++	PARTNER_PARA.energyLevel = RAISE_DATA[PARTNER_ROW(type)].energyThreshold;
+ 	PARTNER_PARA.remainingLifetime = 360;
+-	PARTNER_PARA.weight = RAISE_DATA[type].defaultWeight;
++	PARTNER_PARA.weight = RAISE_DATA[PARTNER_ROW(type)].defaultWeight;
+ #if VERSION_EQUAL_OR_NEWER(JP_TRIAL)
+ 	PARTNER_PARA.trainBoostFlag = PARTNER_PARA.trainBoostValue =
+ 		PARTNER_PARA.trainBoostTimer = 0;
+@@ -562,7 +613,7 @@ void initializeEvolvedPartner(int32_t type, int32_t posX, int32_t posY,
+ 
+ void resetPartnerPara(PartnerPara *para, int32_t type)
+ {
+-	PARTNER_PARA.poopLevel = RAISE_DATA[type].poopTimer;
++	PARTNER_PARA.poopLevel = RAISE_DATA[PARTNER_ROW(type)].poopTimer;
+ 	PARTNER_PARA.unused2 = 0;
+ 	PARTNER_PARA.unused1 = 0;
+ 	PARTNER_PARA.poopingTimer = -1;
+@@ -580,7 +631,7 @@ void resetPartnerPara(PartnerPara *para, int32_t type)
+ 
+ 	PARTNER_PARA.starvationTimer = -1;
+ 	PARTNER_PARA.emptyStomachTimer = 0;
+-	PARTNER_PARA.weight = RAISE_DATA[type].defaultWeight;
++	PARTNER_PARA.weight = RAISE_DATA[PARTNER_ROW(type)].defaultWeight;
+ 	PARTNER_PARA.careMistakes = 0;
+ 	PARTNER_PARA.battles = 0;
+ }
+@@ -605,25 +656,25 @@ void setSleepTimes(PartnerPara *para, int32_t type)
+ 		para->sleepyMinute = 0;
+ 		para->wakeupHour =
+ 			(para->sleepyHour +
+-			 SLEEP_PATTERN[RAISE_DATA[type].sleepCycle].sleepyHours);
++			 SLEEP_PATTERN[RAISE_DATA[PARTNER_ROW(type)].sleepCycle].sleepyHours);
+ 		para->wakeupMinute = para->sleepyMinute;
+ 		para->wakeupHour %= 24;
+ 		para->hoursAwakeDefault = awakeTimeBase + roll;
+ 		para->hoursAsleepDefault =
+-			SLEEP_PATTERN[RAISE_DATA[type].sleepCycle].sleepyHours;
++			SLEEP_PATTERN[RAISE_DATA[PARTNER_ROW(type)].sleepCycle].sleepyHours;
+ 	} else {
+ 		para->sleepyHour =
+-			SLEEP_PATTERN[RAISE_DATA[type].sleepCycle].sleepyHour;
++			SLEEP_PATTERN[RAISE_DATA[PARTNER_ROW(type)].sleepCycle].sleepyHour;
+ 		para->sleepyMinute =
+-			SLEEP_PATTERN[RAISE_DATA[type].sleepCycle].sleepyMinute;
++			SLEEP_PATTERN[RAISE_DATA[PARTNER_ROW(type)].sleepCycle].sleepyMinute;
+ 		para->wakeupHour =
+-			SLEEP_PATTERN[RAISE_DATA[type].sleepCycle].wakeupHour;
++			SLEEP_PATTERN[RAISE_DATA[PARTNER_ROW(type)].sleepCycle].wakeupHour;
+ 		para->wakeupMinute =
+-			SLEEP_PATTERN[RAISE_DATA[type].sleepCycle].wakeupMinute;
++			SLEEP_PATTERN[RAISE_DATA[PARTNER_ROW(type)].sleepCycle].wakeupMinute;
+ 		para->hoursAwakeDefault =
+-			SLEEP_PATTERN[RAISE_DATA[type].sleepCycle].awakeHours;
++			SLEEP_PATTERN[RAISE_DATA[PARTNER_ROW(type)].sleepCycle].awakeHours;
+ 		para->hoursAsleepDefault =
+-			SLEEP_PATTERN[RAISE_DATA[type].sleepCycle].sleepyHours;
++			SLEEP_PATTERN[RAISE_DATA[PARTNER_ROW(type)].sleepCycle].sleepyHours;
+ 	}
+ 
+ 	PARTNER_PARA.timeAwakeToday = PARTNER_PARA.hoursAwakeDefault * 6;
+@@ -655,47 +706,47 @@ void setFoodTimer(int16_t type)
+ 	} else {
+ #if VERSION_IS(JP)
+ 		for (i = 0; i < 8; i++) {
+-			if (HOUR < RAISE_DATA[type].hungerTimes[i]) {
++			if (HOUR < RAISE_DATA[PARTNER_ROW(type)].hungerTimes[i]) {
+ 				PARTNER_PARA.nextHungerHour =
+-					RAISE_DATA[type].hungerTimes[i];
++					RAISE_DATA[PARTNER_ROW(type)].hungerTimes[i];
+ 				break;
+ 			}
+-			if ((RAISE_DATA[type].hungerTimes[i + 1] == -1) ||
++			if ((RAISE_DATA[PARTNER_ROW(type)].hungerTimes[i + 1] == -1) ||
+ 			    (i == 7))
+ 				PARTNER_PARA.nextHungerHour =
+-					RAISE_DATA[type].hungerTimes[0];
++					RAISE_DATA[PARTNER_ROW(type)].hungerTimes[0];
+ 		}
+ #else
+ 		for (i = 0; i < 8; i++) {
+ 			if (HOUR <= PARTNER_PARA.nextHungerHour) {
+ 				if (PARTNER_PARA.nextHungerHour <
+-				    RAISE_DATA[type].hungerTimes[i]) {
++				    RAISE_DATA[PARTNER_ROW(type)].hungerTimes[i]) {
+ 					PARTNER_PARA.nextHungerHour =
+-						RAISE_DATA[type].hungerTimes[i];
++						RAISE_DATA[PARTNER_ROW(type)].hungerTimes[i];
+ 					goto calculateTimer;
+ 				}
+-			} else if (HOUR < RAISE_DATA[type].hungerTimes[i]) {
++			} else if (HOUR < RAISE_DATA[PARTNER_ROW(type)].hungerTimes[i]) {
+ 				PARTNER_PARA.nextHungerHour =
+-					RAISE_DATA[type].hungerTimes[i];
++					RAISE_DATA[PARTNER_ROW(type)].hungerTimes[i];
+ 				goto calculateTimer;
+ 			}
+ 
+-			if (RAISE_DATA[type].hungerTimes[i + 1] == -1 ||
++			if (RAISE_DATA[PARTNER_ROW(type)].hungerTimes[i + 1] == -1 ||
+ 			    i == 7) {
+ 				int32_t j;
+ 
+ 				for (j = 0; j < 8; j++) {
+-					if (HOUR < RAISE_DATA[type].hungerTimes[j]) {
++					if (HOUR < RAISE_DATA[PARTNER_ROW(type)].hungerTimes[j]) {
+ 						PARTNER_PARA.nextHungerHour =
+-							RAISE_DATA[type]
++							RAISE_DATA[PARTNER_ROW(type)]
+ 								.hungerTimes[j];
+ 						goto calculateTimer;
+ 					}
+ 
+-					if (RAISE_DATA[type].hungerTimes[j + 1] == -1 ||
++					if (RAISE_DATA[PARTNER_ROW(type)].hungerTimes[j + 1] == -1 ||
+ 					    j == 7) {
+ 						PARTNER_PARA.nextHungerHour =
+-							RAISE_DATA[type]
++							RAISE_DATA[PARTNER_ROW(type)]
+ 								.hungerTimes[0];
+ 						goto calculateTimer;
+ 					}
+@@ -768,7 +819,7 @@ void initializeReincarnatedPartner(int32_t type, int32_t posX, int32_t posY,
+ 	EVOLUTION_TARGET = -1;
+ 	PARTNER_PARA.careMistakes = 0;
+ 	PARTNER_PARA.battles = 0;
+-	PARTNER_PARA.weight = RAISE_DATA[type].defaultWeight;
++	PARTNER_PARA.weight = RAISE_DATA[PARTNER_ROW(type)].defaultWeight;
+ 
+ 	TAMER_ENTITY.raisedCount++;
+ 	if (TAMER_ENTITY.raisedCount >= 100)
+@@ -862,9 +913,9 @@ void tickConditionBoundaries(void)
+ 	}
+ 
+ 	if (PARTNER_PARA.energyLevel >
+-	    RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].energyCap) {
++	    RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].energyCap) {
+ 		PARTNER_PARA.energyLevel =
+-			RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].energyCap;
++			RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].energyCap;
+ 	}
+ 
+ 	if (PARTNER_PARA.energyLevel < 0) {
+@@ -970,13 +1021,13 @@ void tickSleepMechanics(void)
+ 			PARTNER_PARA.wakeupMinute = 0;
+ 		} else {
+ 			PARTNER_PARA.sleepyHour =
+-				SLEEP_PATTERN[RAISE_DATA[type].sleepCycle].sleepyHour;
++				SLEEP_PATTERN[RAISE_DATA[PARTNER_ROW(type)].sleepCycle].sleepyHour;
+ 			PARTNER_PARA.sleepyMinute =
+-				SLEEP_PATTERN[RAISE_DATA[type].sleepCycle].sleepyMinute;
++				SLEEP_PATTERN[RAISE_DATA[PARTNER_ROW(type)].sleepCycle].sleepyMinute;
+ 			PARTNER_PARA.wakeupHour =
+-				SLEEP_PATTERN[RAISE_DATA[type].sleepCycle].wakeupHour;
++				SLEEP_PATTERN[RAISE_DATA[PARTNER_ROW(type)].sleepCycle].wakeupHour;
+ 			PARTNER_PARA.wakeupMinute =
+-				SLEEP_PATTERN[RAISE_DATA[type].sleepCycle].wakeupMinute;
++				SLEEP_PATTERN[RAISE_DATA[PARTNER_ROW(type)].sleepCycle].wakeupMinute;
+ 		}
+ 
+ 		PARTNER_PARA.timeAwakeToday =
+@@ -1160,13 +1211,13 @@ void handleSleeping(void)
+ 		PARTNER_PARA.wakeupMinute = 0;
+ 	} else {
+ 		PARTNER_PARA.sleepyHour =
+-			SLEEP_PATTERN[RAISE_DATA[type].sleepCycle].sleepyHour;
++			SLEEP_PATTERN[RAISE_DATA[PARTNER_ROW(type)].sleepCycle].sleepyHour;
+ 		PARTNER_PARA.sleepyMinute =
+-			SLEEP_PATTERN[RAISE_DATA[type].sleepCycle].sleepyMinute;
++			SLEEP_PATTERN[RAISE_DATA[PARTNER_ROW(type)].sleepCycle].sleepyMinute;
+ 		PARTNER_PARA.wakeupHour =
+-			SLEEP_PATTERN[RAISE_DATA[type].sleepCycle].wakeupHour;
++			SLEEP_PATTERN[RAISE_DATA[PARTNER_ROW(type)].sleepCycle].wakeupHour;
+ 		PARTNER_PARA.wakeupMinute =
+-			SLEEP_PATTERN[RAISE_DATA[type].sleepCycle].wakeupMinute;
++			SLEEP_PATTERN[RAISE_DATA[PARTNER_ROW(type)].sleepCycle].wakeupMinute;
+ 	}
+ 
+ 	setFoodTimer((int16_t)type);
+@@ -1186,7 +1237,7 @@ void handleSleeping(void)
+ 		createPoopPile(tileX, tileY);
+ 		PARTNER_PARA.condition &= ~8;
+ 		PARTNER_PARA.poopLevel =
+-			RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type]
++			RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)]
+ 				.poopTimer;
+ 		PARTNER_PARA.poopingTimer = -1;
+ 	}
+@@ -1254,7 +1305,7 @@ int32_t createPoopPile(int16_t tileX, int16_t tileY)
+ 				WORLD_POOP[i].x = tileX;
+ 				WORLD_POOP[i].y = tileY;
+ 				WORLD_POOP[i].size =
+-					RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].poopSize;
++					RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].poopSize;
+ 				break;
+ 			}
+ 		}
+@@ -1265,7 +1316,7 @@ int32_t createPoopPile(int16_t tileX, int16_t tileY)
+ 		WORLD_POOP[CURRENT_POOP_ID].x = tileX;
+ 		WORLD_POOP[CURRENT_POOP_ID].y = tileY;
+ 		WORLD_POOP[CURRENT_POOP_ID].size =
+-			RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].poopSize;
++			RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].poopSize;
+ 		CURRENT_POOP_ID++;
+ 	}
+ 	if (count >= 16) {
+@@ -1275,7 +1326,7 @@ int32_t createPoopPile(int16_t tileX, int16_t tileY)
+ 				WORLD_POOP[i].x = tileX;
+ 				WORLD_POOP[i].y = tileY;
+ 				WORLD_POOP[i].size =
+-					RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].poopSize;
++					RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].poopSize;
+ 				CURRENT_POOP_ID++;
+ 				break;
+ 			}
+@@ -1350,7 +1401,7 @@ void sleepRegen(void)
+ 		PARTNER_PARA.tiredness = 0;
+ 
+ 	PARTNER_PARA.weight -=
+-		(int16_t)(RAISE_DATA[ENTITY_TABLE[1]->type].defaultWeight / 10);
++		(int16_t)(RAISE_DATA[PARTNER_ROW(ENTITY_TABLE[1]->type)].defaultWeight / 10);
+ 	if (PARTNER_PARA.weight <= 0)
+ 		PARTNER_PARA.weight = 1;
+ }
+@@ -1450,7 +1501,7 @@ int32_t partnerWillRefuseItem(void)
+ 		}
+ 	}
+ 	if (((isHungry = condition & 4) == 0) &&
+-	    (item == RAISE_DATA[type].favoriteFood) && (chance < 2))
++	    (item == RAISE_DATA[PARTNER_ROW(type)].favoriteFood) && (chance < 2))
+ 		PARTNER_PARA.refusedFavFood = 2;
+ 
+ 	if (PARTNER_PARA.refusedFavFood != 0) {
+@@ -1477,7 +1528,7 @@ void tickHungerMechanics(void)
+ 
+ 	if (((CURRENT_FRAME % 1200) == 0) &&
+ 	    (CURRENT_FRAME != LAST_HANDLED_FRAME)) {
+-		PARTNER_PARA.energyLevel -= RAISE_DATA[type].energyUsage;
++		PARTNER_PARA.energyLevel -= RAISE_DATA[PARTNER_ROW(type)].energyUsage;
+ 		if (PARTNER_PARA.energyLevel < 0)
+ 			PARTNER_PARA.energyLevel = 0;
+ 	}
+@@ -1494,7 +1545,7 @@ void tickHungerMechanics(void)
+ 		PARTNER_PARA.starvationTimer = 0;
+ 		PARTNER_PARA.condition &= ~4;
+ 		if (PARTNER_PARA.energyLevel <
+-		    RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].energyThreshold)
++		    RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].energyThreshold)
+ 			PARTNER_PARA.careMistakes++;
+ 	}
+ 
+@@ -1513,7 +1564,7 @@ void tickHungerMechanics(void)
+ 	    (CURRENT_FRAME != LAST_HANDLED_FRAME))
+ 		PARTNER_PARA.foodLevel -= 3;
+ 
+-	if (RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].energyThreshold <=
++	if (RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].energyThreshold <=
+ 	    PARTNER_PARA.energyLevel)
+ 		setTrigger(0x280);
+ }
+@@ -1592,7 +1643,7 @@ void partnerHandleFoodFeed(int32_t itemType)
+ 		}
+ #endif
+ 
+-		if (!(RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].energyThreshold >
++		if (!(RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].energyThreshold >
+ 		      PARTNER_PARA.energyLevel)) {
+ 			PARTNER_PARA.happiness += 5;
+ 			PARTNER_PARA.discipline += 1;
+@@ -1602,9 +1653,9 @@ void partnerHandleFoodFeed(int32_t itemType)
+ 		}
+ 
+ 		if ((TAMER_ITEM.worldItem.type ==
+-		     RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].favoriteFood) ||
++		     RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].favoriteFood) ||
+ 		    !(PARTNER_PARA.energyLevel <
+-		      RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].energyThreshold)) {
++		      RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].energyThreshold)) {
+ #if VERSION_EQUAL_OR_NEWER(JP_TRIAL)
+ 			PARTNER_ANIMATION = 0xb;
+ #endif
+@@ -1702,11 +1753,11 @@ void handleToilet(void)
+ 	PARTNER_PARA.happiness += 2;
+ 	PARTNER_PARA.discipline += 2;
+ #if !VERSION_IS(US)
+-	PARTNER_PARA.poopLevel = RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].poopTimer;
++	PARTNER_PARA.poopLevel = RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].poopTimer;
+ #else
+ 	PARTNER_PARA.poopLevel =
+-		(RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].poopTimer +
+-		 RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].poopTimer);
++		(RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].poopTimer +
++		 RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].poopTimer);
+ #endif
+ 	PARTNER_PARA.condition &= ~8;
+ 	handlePoopWeightLoss(ENTITY_TABLE[1]->type);
+@@ -1718,7 +1769,7 @@ void handlePoopWeightLoss(int32_t type)
+ 
+ 	r = randomLimit(4);
+ 
+-	PARTNER_PARA.weight -= (r + RAISE_DATA[type].poopSize) / 4;
++	PARTNER_PARA.weight -= (r + RAISE_DATA[PARTNER_ROW(type)].poopSize) / 4;
+ 	if (PARTNER_PARA.weight < 1) {
+ 		PARTNER_PARA.weight = 1;
+ 	}
+@@ -1731,11 +1782,11 @@ void handleWildPoop(void)
+ 	PARTNER_PARA.happiness -= 10;
+ 	PARTNER_PARA.discipline -= 5;
+ #if !VERSION_IS(US)
+-	PARTNER_PARA.poopLevel = RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].poopTimer;
++	PARTNER_PARA.poopLevel = RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].poopTimer;
+ #else
+ 	PARTNER_PARA.poopLevel =
+-		(RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].poopTimer +
+-		 RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].poopTimer);
++		(RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].poopTimer +
++		 RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].poopTimer);
+ #endif
+ 
+ 	handlePoopWeightLoss(ENTITY_TABLE[1]->type);
+@@ -1937,13 +1988,13 @@ void skipHours(int16_t hours)
+ 		PARTNER_PARA.starvationTimer -= (int16_t)(hours * 120);
+ 		if ((PARTNER_PARA.starvationTimer <= 0) &&
+ 		    (PARTNER_PARA.energyLevel <
+-		     RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].energyThreshold))
++		     RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].energyThreshold))
+ 			PARTNER_PARA.careMistakes++;
+ 	} else {
+ 		PARTNER_PARA.foodLevel -= (int16_t)(hours * 60);
+ 	}
+ 	PARTNER_PARA.energyLevel -=
+-		RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].energyUsage;
++		RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].energyUsage;
+ 	if ((PARTNER_PARA.condition & 8) != 0)
+ 		PARTNER_PARA.poopingTimer -= 1200;
+ 	else
+@@ -1986,13 +2037,13 @@ void skipHours(int32_t hours)
+ 		PARTNER_PARA.starvationTimer -= (int16_t)(rawHours * 120);
+ 		if ((PARTNER_PARA.starvationTimer <= 0) &&
+ 		    (PARTNER_PARA.energyLevel <
+-		     RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].energyThreshold))
++		     RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].energyThreshold))
+ 			PARTNER_PARA.careMistakes++;
+ 	} else {
+ 		PARTNER_PARA.foodLevel -= (int16_t)(rawHours * 60);
+ 	}
+ 	PARTNER_PARA.energyLevel -=
+-		RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].energyUsage;
++		RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].energyUsage;
+ 	if ((PARTNER_PARA.condition & 8) != 0)
+ 		PARTNER_PARA.poopingTimer -= 1200;
+ 	else
+diff --git a/src/main/script_interp.c b/src/main/script_interp.c
+index 57d3c51..6eaba7b 100644
+--- a/src/main/script_interp.c
++++ b/src/main/script_interp.c
+@@ -769,11 +769,11 @@ void scriptInstruction10to27(op)
+ 
+ void scriptUpdateEnergyBoundaries(int32_t a0, int32_t a1)
+ {
+-	if (PARTNER_PARA.energyLevel > RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].energyCap) {
+-		PARTNER_PARA.energyLevel = RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].energyCap;
++	if (PARTNER_PARA.energyLevel > RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].energyCap) {
++		PARTNER_PARA.energyLevel = RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].energyCap;
+ 	}
+ 	if (PARTNER_PARA.condition & 4) {
+-		if (RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].energyThreshold <= PARTNER_PARA.energyLevel) {
++		if (RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].energyThreshold <= PARTNER_PARA.energyLevel) {
+ 			PARTNER_PARA.condition &= ~4;
+ 			setFoodTimer(PARTNER_ENTITY.digimonEntity.entity.type);
+ 			PARTNER_PARA.starvationTimer = 0;
+diff --git a/src/main/sound.c b/src/main/sound.c
+index 9e49d27..cd6f85e 100644
+--- a/src/main/sound.c
++++ b/src/main/sound.c
+@@ -54,7 +54,7 @@ unsigned long VHB_SOUNDBUFFER_START[NUM_SOUND_BUFFERS] = {
+ 	0x0,
+ };
+ 
+-uint8_t DIGIMON_VLALL_SOUND_ID[NUM_PARTNER_DIGIMON] = {
++uint8_t DIGIMON_VLALL_SOUND_ID[NUM_PARTNER_ROWS] = {
+ 	0x00,	/* main character */
+ 	0x00,	/* Botamon */
+ 	0x00,	/* Koromon */
+@@ -121,6 +121,23 @@ uint8_t DIGIMON_VLALL_SOUND_ID[NUM_PARTNER_DIGIMON] = {
+ 	0x03,	/* Panjyamon */
+ 	0x02,	/* Gigadramon */
+ 	0x0c,	/* MetalEtemon */
++	0x02	/* dw12: Veedramon (Greymon's) */,
++	0x01	/* dw12: Veemon */,
++	0x01	/* dw12: Gazimon */,
++	0x01	/* dw12: Gizamon */,
++	0x02	/* dw12: Flamedramon */,
++	0x07	/* dw12: Raidramon */,
++	0x01	/* dw12: Gomamon */,
++	0x01	/* dw12: Candlemon */,
++	0x01	/* dw12: Floramon */,
++	0x01	/* dw12: Crabmon */,
++	0x04	/* dw12: Kiwimon */,
++	0x07	/* dw12: Triceramon */,
++	0x01	/* dw12: Tapirmon */,
++	0x03	/* dw12: Apemon */,
++	0x05	/* dw12: Dolphmon */,
++	0x01	/* dw12: DemiDevimon */,
++	0x01	/* dw12: Mushroomon */,
+ };
+ 
+ uint8_t DIGIMON_VBALL_SOUND_ID[NUM_DIGIMON] = {
+@@ -304,6 +321,23 @@ uint8_t DIGIMON_VBALL_SOUND_ID[NUM_DIGIMON] = {
+ 	0x38,	/* Myotismon */
+ 	0x05,	/* Greymon */
+ 	0x0c,	/* MetalGreymon */
++	0x05	/* dw12: Veedramon (Greymon's) */,
++	0x03	/* dw12: Veemon */,
++	0x0f	/* dw12: Gazimon */,
++	0x04	/* dw12: Gizamon */,
++	0x08	/* dw12: Flamedramon */,
++	0x14	/* dw12: Raidramon */,
++	0x33	/* dw12: Gomamon */,
++	0x27	/* dw12: Candlemon */,
++	0x28	/* dw12: Floramon */,
++	0x04	/* dw12: Crabmon */,
++	0x2c	/* dw12: Kiwimon */,
++	0x29	/* dw12: Triceramon */,
++	0x10	/* dw12: Tapirmon */,
++	0x1e	/* dw12: Apemon */,
++	0x16	/* dw12: Dolphmon */,
++	0x1b	/* dw12: DemiDevimon */,
++	0x28	/* dw12: Mushroomon */,
+ };
+ 
+ MapSoundPara MAP_SOUND_PARA[22] = {
+@@ -671,8 +705,8 @@ int32_t loadPartnerSounds(int32_t type)
+ {
+ 	int32_t soundId;
+ 
+-	if ((type > 0) && (type < 66)) {
+-		soundId = DIGIMON_VLALL_SOUND_ID[type];
++	if ((type > 0) && (PARTNER_ROW(type) < NUM_PARTNER_ROWS)) {
++		soundId = DIGIMON_VLALL_SOUND_ID[PARTNER_ROW(type)];
+ 	} else {
+ 		soundId = 15;
+ 	}
+diff --git a/src/main/sound_async.c b/src/main/sound_async.c
+index 0521574..a579a44 100644
+--- a/src/main/sound_async.c
++++ b/src/main/sound_async.c
+@@ -278,8 +278,8 @@ int32_t loadVLALL(int32_t idx, uint8_t *buffer)
+ 
+ 	readVBALLSection(4, idx);
+ 
+-	if ((idx >= 1) && (idx <= 0x41)) {
+-		soundId = DIGIMON_VLALL_SOUND_ID[idx];
++	if ((idx >= 1) && (PARTNER_ROW(idx) < NUM_PARTNER_ROWS)) {
++		soundId = DIGIMON_VLALL_SOUND_ID[PARTNER_ROW(idx)];
+ 	} else {
+ 		soundId = 0xf;
+ 	}
+diff --git a/src/main/tamer.c b/src/main/tamer.c
+index 9f7255e..f12aeef 100644
+--- a/src/main/tamer.c
++++ b/src/main/tamer.c
+@@ -896,7 +896,7 @@ void advanceBattleTime(result)
+ 		PARTNER_PARA.starvationTimer -= 40;
+ 		if ((PARTNER_PARA.starvationTimer < 1) &&
+ 		    (PARTNER_PARA.energyLevel <
+-		     RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].energyThreshold)) {
++		     RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].energyThreshold)) {
+ 			++PARTNER_PARA.careMistakes;
+ 		}
+ 	} else {
+diff --git a/src/trn/trn_off.c b/src/trn/trn_off.c
+index 395b1a6..d637575 100644
+--- a/src/trn/trn_off.c
++++ b/src/trn/trn_off.c
+@@ -109,7 +109,7 @@ void TRN_tickOffenseTraining(int32_t instanceId)
+ 	case 1:
+ 		TRN_func_800888A0(4);
+ 		if (tickEntityWalkTo(0xfc, 0xff, TRN_D_8008F320.vx, TRN_D_8008F320.vz, 0) == 1) {
+-			startAnimation(ENTITY_TABLE[1], TRN_TRAINING_ANIM_IDS[PARTNER_ENTITY.digimonEntity.entity.type][0]);
++			startAnimation(ENTITY_TABLE[1], TRN_TRAINING_ANIM_IDS[TEMPLATE_TYPE(PARTNER_ENTITY.digimonEntity.entity.type)][0]);
+ 			PARTNER_ENTITY.digimonEntity.entity.anim.animFlag |= 2;
+ 			MAIN_D_8013537E = 0;
+ 			if (instanceId == 0) {
+@@ -128,7 +128,7 @@ void TRN_tickOffenseTraining(int32_t instanceId)
+ 		MAIN_D_8013537E++;
+ 		MAIN_D_8013537A++;
+ 		PARTNER_ENTITY.digimonEntity.entity.anim.animFlag |= 2;
+-		if (MAIN_D_8013537E == TRN_TRAINING_ANIM_IDS[PARTNER_ENTITY.digimonEntity.entity.type][1]) {
++		if (MAIN_D_8013537E == TRN_TRAINING_ANIM_IDS[TEMPLATE_TYPE(PARTNER_ENTITY.digimonEntity.entity.type)][1]) {
+ 			createParticleFX(0, 0, &TRN_D_8008F340[0], NULL, 0);
+ 			createParticleFX(0, 0, &TRN_D_8008F340[1], NULL, 0);
+ 			createParticleFX(0, 0, &TRN_D_8008F340[2], NULL, 0);
+@@ -151,7 +151,7 @@ void TRN_tickOffenseTraining(int32_t instanceId)
+ 		}
+ 		if (MAIN_D_8013537E >= 0x29) {
+ 			MAIN_D_8013537E = 0;
+-			startAnimation(ENTITY_TABLE[1], TRN_TRAINING_ANIM_IDS[PARTNER_ENTITY.digimonEntity.entity.type][0]);
++			startAnimation(ENTITY_TABLE[1], TRN_TRAINING_ANIM_IDS[TEMPLATE_TYPE(PARTNER_ENTITY.digimonEntity.entity.type)][0]);
+ 			TRAINING_STATE = 2;
+ 		}
+ 		r = 10;
+@@ -196,7 +196,7 @@ void TRN_tickOffenseTraining(int32_t instanceId)
+ 	case 7:
+ 		MAIN_D_8013537E++;
+ 		MAIN_D_8013537A++;
+-		if (MAIN_D_8013537E == TRN_TRAINING_ANIM_IDS[PARTNER_ENTITY.digimonEntity.entity.type][1]) {
++		if (MAIN_D_8013537E == TRN_TRAINING_ANIM_IDS[TEMPLATE_TYPE(PARTNER_ENTITY.digimonEntity.entity.type)][1]) {
+ 			createParticleFX(0, 0, &TRN_D_8008F340[0], NULL, 0);
+ 			createParticleFX(0, 0, &TRN_D_8008F340[1], NULL, 0);
+ 			createParticleFX(0, 0, &TRN_D_8008F340[2], NULL, 0);
+@@ -214,7 +214,7 @@ void TRN_tickOffenseTraining(int32_t instanceId)
+ 		if (MAIN_D_8013537E == 0x2e) {
+ 			setMapObjectsFlag(0x27, 4, 0);
+ 			setMapObjectsFlag(MAIN_D_8013536C, MAIN_D_8013536E, 1);
+-			startAnimation(ENTITY_TABLE[1], TRN_TRAINING_ANIM_IDS[PARTNER_ENTITY.digimonEntity.entity.type][0]);
++			startAnimation(ENTITY_TABLE[1], TRN_TRAINING_ANIM_IDS[TEMPLATE_TYPE(PARTNER_ENTITY.digimonEntity.entity.type)][0]);
+ 			MAIN_D_8013537E = 0;
+ 			TRAINING_STATE = 7;
+ 		}
+diff --git a/src/trn/trn_reward.c b/src/trn/trn_reward.c
+index 0444ba7..7a713b5 100644
+--- a/src/trn/trn_reward.c
++++ b/src/trn/trn_reward.c
+@@ -600,7 +600,7 @@ int16_t TRN_calculateTrainingMultiplier(int32_t type, int16_t mode, int16_t flag
+ 
+ 	num = 0;
+ 	den = 0;
+-	tt = RAISE_DATA[type].trainingType;
++	tt = RAISE_DATA[PARTNER_ROW(type)].trainingType;
+ 	switch (mode) {
+ 	case 0:
+ 		if ((tt == 0) || (tt == 1)) {
+@@ -771,7 +771,7 @@ void TRN_advanceTrainingTime(int16_t tiredGain, int16_t energyLoss, int16_t happ
+ 	if (PARTNER_PARA.condition & 4) {
+ 		PARTNER_PARA.starvationTimer -= 0x78;
+ 		if (PARTNER_PARA.starvationTimer <= 0) {
+-			if (PARTNER_PARA.energyLevel < RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].energyThreshold) {
++			if (PARTNER_PARA.energyLevel < RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].energyThreshold) {
+ 				PARTNER_PARA.careMistakes++;
+ 			}
+ 		}
+@@ -779,7 +779,7 @@ void TRN_advanceTrainingTime(int16_t tiredGain, int16_t energyLoss, int16_t happ
+ 		PARTNER_PARA.foodLevel -= 0x3c;
+ 	}
+ 
+-	PARTNER_PARA.energyLevel -= RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].energyUsage;
++	PARTNER_PARA.energyLevel -= RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].energyUsage;
+ 	if (PARTNER_PARA.condition & 8) {
+ 		PARTNER_PARA.poopingTimer -= 0x4b0;
+ 	} else {
+diff --git a/src/trn2/trn2_hud.c b/src/trn2/trn2_hud.c
+index d83dd72..fb19d9f 100644
+--- a/src/trn2/trn2_hud.c
++++ b/src/trn2/trn2_hud.c
+@@ -145,7 +145,7 @@ int16_t TRN2_calculateTrainingMultiplier(type, mode)
+ 	int16_t result;
+ 
+ 	num = 0;
+-	tt = RAISE_DATA[type].trainingType;
++	tt = RAISE_DATA[PARTNER_ROW(type)].trainingType;
+ 	switch (mode) {
+ 	case 0:
+ 		if ((tt == 0) || (tt == 1)) {
+@@ -289,7 +289,7 @@ void TRN2_advanceTrainingTime(int16_t tiredGain, int16_t energyLoss, int16_t hap
+ 	if (PARTNER_PARA.condition & 4) {
+ 		PARTNER_PARA.starvationTimer -= 0xc;
+ 		if (PARTNER_PARA.starvationTimer <= 0) {
+-			if (PARTNER_PARA.energyLevel < RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].energyThreshold) {
++			if (PARTNER_PARA.energyLevel < RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].energyThreshold) {
+ 				PARTNER_PARA.careMistakes++;
+ 			}
+ 		}
+@@ -297,7 +297,7 @@ void TRN2_advanceTrainingTime(int16_t tiredGain, int16_t energyLoss, int16_t hap
+ 		PARTNER_PARA.foodLevel -= 0x3d;
+ 	}
+ 
+-	PARTNER_PARA.energyLevel -= RAISE_DATA[PARTNER_ENTITY.digimonEntity.entity.type].energyUsage;
++	PARTNER_PARA.energyLevel -= RAISE_DATA[PARTNER_ROW(PARTNER_ENTITY.digimonEntity.entity.type)].energyUsage;
+ 	if (PARTNER_PARA.condition & 8) {
+ 		PARTNER_PARA.poopingTimer -= 0x4b0;
+ 	} else {
+diff --git a/src/trn2/trn2_off.c b/src/trn2/trn2_off.c
+index 6f8bcab..388c0c6 100644
+--- a/src/trn2/trn2_off.c
++++ b/src/trn2/trn2_off.c
+@@ -109,7 +109,7 @@ int16_t instanceId;
+ 	case 1:
+ 		TRN2_func_8008AA84(4);
+ 		if (tickEntityWalkTo(0xfc, 0xff, TRN2_D_8008DC1C.vx, TRN2_D_8008DC1C.vz, 0) == 1) {
+-			startAnimation(ENTITY_TABLE[1], TRN2_TRAINING_ANIM_IDS[PARTNER_ENTITY.digimonEntity.entity.type][0]);
++			startAnimation(ENTITY_TABLE[1], TRN2_TRAINING_ANIM_IDS[TEMPLATE_TYPE(PARTNER_ENTITY.digimonEntity.entity.type)][0]);
+ 			PARTNER_ENTITY.digimonEntity.entity.anim.animFlag |= 2;
+ 			MAIN_D_801353C6 = 0;
+ 			PARTNER_ENTITY.digimonEntity.entity.posData->rotation.vy = 0x400;
+@@ -123,7 +123,7 @@ int16_t instanceId;
+ 		MAIN_D_801353C6++;
+ 		MAIN_D_801353C2++;
+ 		PARTNER_ENTITY.digimonEntity.entity.anim.animFlag |= 2;
+-		if (MAIN_D_801353C6 == TRN2_TRAINING_ANIM_IDS[PARTNER_ENTITY.digimonEntity.entity.type][1]) {
++		if (MAIN_D_801353C6 == TRN2_TRAINING_ANIM_IDS[TEMPLATE_TYPE(PARTNER_ENTITY.digimonEntity.entity.type)][1]) {
+ 			createParticleFX(0, 0, &TRN2_D_8008DC3C[0], NULL, 0);
+ 			createParticleFX(0, 0, &TRN2_D_8008DC3C[1], NULL, 0);
+ 			createParticleFX(0, 0, &TRN2_D_8008DC3C[2], NULL, 0);
+@@ -141,7 +141,7 @@ int16_t instanceId;
+ 		if (MAIN_D_801353C6 == 0x2e) {
+ 			setMapObjectsFlag(0x27, 4, 0);
+ 			setMapObjectsFlag(MAIN_D_801353B4, MAIN_D_801353B6, 1);
+-			startAnimation(ENTITY_TABLE[1], TRN2_TRAINING_ANIM_IDS[PARTNER_ENTITY.digimonEntity.entity.type][0]);
++			startAnimation(ENTITY_TABLE[1], TRN2_TRAINING_ANIM_IDS[TEMPLATE_TYPE(PARTNER_ENTITY.digimonEntity.entity.type)][0]);
+ 			MAIN_D_801353C6 = 0;
+ 			MAIN_D_801353BD = 2;
+ 		}
+diff --git a/src/vs/vs_scene.c b/src/vs/vs_scene.c
+index b33ec38..6ad0f7b 100644
+--- a/src/vs/vs_scene.c
++++ b/src/vs/vs_scene.c
+@@ -1294,13 +1294,13 @@ void VS_renderFighterNamePlate(int16_t side)
+ 		SetPolyFT4(prim);
+ 		setRGB0(prim, 0x80, 0x80, 0x80);
+ 		prim->tpage = getTPage(0, 0, 896, 0);
+-		prim->clut = GetClut(0x120, VS_DIGIMON_SPRITE_CLUT[type] + 0x1e0);
++		prim->clut = GetClut(0x120, VS_DIGIMON_SPRITE_CLUT[TEMPLATE_TYPE(type)] + 0x1e0);
+ 		if (type == 0x73) {
+ 			u = 0xe0;
+ 			v = 0xe0;
+ 		} else {
+-			u = ((type - 3) % 32) << 5;
+-			v = ((type - 3) / 8) << 5;
++			u = ((TEMPLATE_TYPE(type) - 3) % 32) << 5;
++			v = ((TEMPLATE_TYPE(type) - 3) / 8) << 5;
+ 		}
+ 		w = (u != 0xf0) ? 0x10 : 0xf;
+ 		h = (v != 0xf0) ? 0x10 : 0xf;
+diff --git a/src/vs/vs_select.c b/src/vs/vs_select.c
+index a14c3a3..f2eab83 100644
+--- a/src/vs/vs_select.c
++++ b/src/vs/vs_select.c
+@@ -746,13 +746,13 @@ void VS__renderSelectDigimonPlayer(id)
+ 		type = fighters[st->slotIds[baseIdx + i]].digimonId;
+ 		VS__setPolyFT4White(prim);
+ 		prim->tpage = 14;
+-		prim->clut = GetClut(0x120, DIGIMON_SPRITE_CLUT[type] + 0x1e0);
++		prim->clut = GetClut(0x120, DIGIMON_SPRITE_CLUT[TEMPLATE_TYPE(type)] + 0x1e0);
+ 		if (type == 0x73) {
+ 			spriteU = (st->unk4 * 16) + 0x3e0;
+ 			spriteV = 0xe0;
+ 		} else {
+-			spriteU = (((type - 3) % 32) * 32) + (st->unk4 * 16);
+-			spriteV = ((type - 3) / 8) * 32;
++			spriteU = (((TEMPLATE_TYPE(type) - 3) % 32) * 32) + (st->unk4 * 16);
++			spriteV = ((TEMPLATE_TYPE(type) - 3) / 8) * 32;
+ 		}
+ 		width = (spriteU != 0xf0) ? 16 : 15;
+ 		height = (spriteV != 0xf0) ? 16 : 15;
+diff --git a/text/main/main.yaml b/text/main/main.yaml
+index 7d9e763..c27aeb2 100644
+--- a/text/main/main.yaml
++++ b/text/main/main.yaml
+@@ -562,3 +562,54 @@ DIGIMON_NAMES:
+     - name: NPC2_METALGREYMON
+       ja: メタルグレイモン
+       en_us: MetalGreymon
++    - name: VEEDRAMON
++      ja: ブイドラモン
++      en_us: Veedramon
++    - name: VEEMON
++      ja: Veemon
++      en_us: Veemon
++    - name: GAZIMON
++      ja: Gazimon
++      en_us: Gazimon
++    - name: GIZAMON
++      ja: Gizamon
++      en_us: Gizamon
++    - name: FLAMEDRAMON
++      ja: Flamedramon
++      en_us: Flamedramon
++    - name: RAIDRAMON
++      ja: Raidramon
++      en_us: Raidramon
++    - name: GOMAMON
++      ja: Gomamon
++      en_us: Gomamon
++    - name: CANDLEMON
++      ja: Candlemon
++      en_us: Candlemon
++    - name: FLORAMON
++      ja: Floramon
++      en_us: Floramon
++    - name: CRABMON
++      ja: Crabmon
++      en_us: Crabmon
++    - name: KIWIMON
++      ja: Kiwimon
++      en_us: Kiwimon
++    - name: TRICERAMON
++      ja: Triceramon
++      en_us: Triceramon
++    - name: TAPIRMON
++      ja: Tapirmon
++      en_us: Tapirmon
++    - name: APEMON
++      ja: Apemon
++      en_us: Apemon
++    - name: DOLPHMON
++      ja: Dolphmon
++      en_us: Dolphmon
++    - name: DEMIDEVIMON
++      ja: DemiDevimon
++      en_us: DemiDevimon
++    - name: MUSHROOMON
++      ja: Mushroomon
++      en_us: Mushroomon

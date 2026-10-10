@@ -1,0 +1,29 @@
+diff --git a/src/main/file_table_us.c b/src/main/file_table_us.c
+index 603d839..bce8f12 100644
+--- a/src/main/file_table_us.c
++++ b/src/main/file_table_us.c
+@@ -18,7 +18,7 @@ FileEntry FILE_OFFSET_TABLE[819] = {
+ 	{ 0x00000b1d, 0x00013be4, "ELEC.MMD" },
+ 	{ 0x00000b45, 0x00011b08, "GABU.MMD" },
+ 	{ 0x00000b69, 0x00017644, "GARU.MMD" },
+-	{ 0x00000b98, 0x00016ce0, "GREY.MMD" },
++	{ 0x00027978, 0x00017900, "GREY.MMD" },
+ 	{ 0x00000bc6, 0x00009b24, "HOEE.MMD" },
+ 	{ 0x00000bda, 0x0001781c, "KABU.MMD" },
+ 	{ 0x00000c0a, 0x00005978, "KORO.MMD" },
+diff --git a/src/main/main.c b/src/main/main.c
+index 79a57ff..3aaa3e5 100644
+--- a/src/main/main.c
++++ b/src/main/main.c
+@@ -3387,9 +3387,9 @@ int32_t main(void)
+ 			loadStackedTIMFile(MAIN_D_8012CE8C);
+ 			initializeTamer(0, 0, 0, 0, 0, 0, 0);
+ 			if (readPStat(0xfe) == 0) {
+-				partnerId = 0x3;
++				partnerId = 0x5;
+ 			} else {
+-				partnerId = 0x11;
++				partnerId = 0x5;
+ 			}
+ 			initializePartner(partnerId, 0, 0, 0, 0, 0, 0);
+ 			setDigimonRaised(partnerId);
