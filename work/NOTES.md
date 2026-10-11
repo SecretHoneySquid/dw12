@@ -764,7 +764,7 @@ These items move from [I] to verified-in-data.
   sizes). `VS_REL.BIN` outgrew its 65 sectors by 4 bytes, so it's moved to the end (sector
   163,845) with `--file`.
 
-## 14. G3: animation converter and 16 new species (2026-10-11)
+## 14. G3: animation converter and 17 new species (2026-10-11)
 
 - **Converter (`dw1_anim.py`).** It decomposes each DW2 pose matrix into scale (column lengths)
   and Euler angles for DW1's `RotMatrix` (R = Rx·Ry·Rz), resamples to the DW1 template's frame
@@ -781,7 +781,9 @@ These items move from [I] to verified-in-data.
   - It keeps the template's anim slot layout: timing, loop structure, root (bone 0) motion and
     sounds come from the template; body motion comes from DW2.
   - Complex template streams (nested control flow) and `"static"` slots hold the idle pose under
-    the template's control flow, and cost only the root records.
+    the template's control flow, except selected reaction slots. Slot `0x19` uses a head/body-aware
+    map and is flattened to a sampled loop. The same map is assigned to slots `0x0C` (normal scold)
+    and `0x0D` (refused food), preserving their one-shot timing.
   - **Moveset** (`work/species/standard_moveset.json`):
     - DW2 animations: idle 0, cheer 10, hit 20–22, the four skill casts 50–80, attack 90, faint 100.
     - DW1 one-shot filler slots stay static.
@@ -789,8 +791,8 @@ These items move from [I] to verified-in-data.
       lists the same four, since the slot is `0x2E + index` (`initializePartner`/evolution set
       `moves[0] = 0x2E`; `moves[3]` = the last list entry in 0x3A–0x70). Agumon's 8 tech slots
       took ~40 KB.
-  - **Result:** all 16 species fit the 100,352 B partner buffer **at full tolerance**
-    (46–92 KB, max error ≈0.6° / 2 units).
+  - **Result:** all 17 species fit the 100,352 B partner buffer **at full tolerance**
+    (49–93 KB, max rotation error 7.3/4096 turns ≈0.64°, max location error 2.17 units).
 - **Tech effects pin bone ids.**
   - Each EFE tech script lists `{type, boneId, x, y, z}` (`BTL_checkTechCompatibility`), looked up
     via the template type. An effect spawns at that template bone id **on the new skeleton**.
@@ -806,14 +808,18 @@ These items move from [I] to verified-in-data.
 - **Status bubble.** `CONDITION_FX_OFFSETS` grows to `NUM_DIGIMON`. Types > 180 use their own
   row: bone 0, (0, −(height+24), 0), which puts the bubble above the head.
 - **Source patch (`g3_patch_sources.py`, after G1):**
-  - types 181–196;
+  - types 181–197;
   - `DIGIMON_DATA` = the template row with its own name, boneCount, radius/height (idle-pose
     bounds) and the 4 techs;
   - `SKELETON_DW12_*`, file names, `ORIGINAL_DIGIMON_TYPES` = template;
   - partner rows, voice banks, requirements and stat gains copied from the template;
   - no evolution paths yet (G4).
-  - `--evo-item-test`: items 0x47–0x57 → types 180–196, with the level check skipped for new
+  - `--evo-item-test`: items 0x47–0x58 → types 180–197, with the level check skipped for new
     types.
+  - SaberLeomon is DW2 ID `0xCD`, DW1 type 197 (`SABR`), using Garurumon/type 22 as its
+    animation and tech-effect template. It has 23 bones, 39 nonempty animation slots and a 69,884 B
+    MMD (23,440 B TMD), below the 100,352 B partner buffer. The user reports its other runtime
+    behavior works.
   - Shared edit helpers now live in `dw1_src_edit.py`; G1 output is unchanged (diff verified).
 - **Disc.** A new root directory entry costs ~58 B, and G1 left 110 B in the root directory's
   single sector. 18 more entries grew it to 2 sectors and **shifted every file on the disc**.
@@ -822,17 +828,83 @@ These items move from [I] to verified-in-data.
     the async path).
   - `dw1_disc.py verify` accepts entries inside `CONTAINERS`.
 - **Build (`g3_build.py <name> [--evo-item-test]`):**
-  1. ALLTIM grows to 197 slots; `DW12.BIN` is packed.
+  1. ALLTIM grows to 198 slots; `DW12.BIN` is packed.
   2. Sectors are laid out from 0x27978.
   3. The G1 and G3 patches are applied.
   4. The exe is built in WSL; overlay sizes are re-measured until stable.
   5. The disc is built and verified, and every MMD is read back from the image.
-  - `g3_test`: verify 0 problems; exe 684,032 B (334 sectors); `.main` +0x1000, so the heap
-    shrinks ~3.6 KB more. `INVENTORY` = `0x8013F0B8`.
+  - Rebuilt `g3_test` with SaberLeomon and the scold-map update: disc verifier reports 0 problems;
+    exe 684,032 B (334 sectors); overlays EVL `0x9030`, TRN `0x6CFC`, TRN2 `0x5590`, VS `0x20804`;
+    all 18 MMDs read back at their table sectors. `INVENTORY` = `0x8013F1AC` in this build's ELF map.
 - **Test helper:** `redux_give_item.lua` takes `DW12_ITEMS` (one button per item);
-  `work/out/g3_test/items.lua` lists the 17 test items.
+  `work/out/g3_test/items.lua` lists the 18 test items, ending with SaberLeomon at item `0x58`.
+- **User playtest (2026-10-11):** Before the reaction-slot rebuild, SaberLeomon held its idle pose when the user triggered scolding.
+  Code inspection found three paths: `tamerTickPraiseScold` requests slot `0x0C` for normal
+  scolding and `0x19` when `ITEM_SCOLD_FLAG == 1`; `partnerTickFeedItem` requests slot `0x0D`
+  when food is refused. The previous build only remapped `0x19`; `0x0C` used the generic limb map
+  and `0x0D` remained static. The moveset/converter now use the head/body-aware reaction map for
+  all three slots while retaining one-shot timing for `0x0C` and `0x0D`. After rebuilding, the user
+  confirmed SaberLeomon's scold animation works.
+- **Happy-idle follow-up (2026-10-11):** The user reported SaberLeomon froze during happy idle
+  noises. `partner.c:updateConditionAnimation` selects slot `0x05` at happiness ≥ `0x1F` and slot
+  `0x07` below `-0x1E`. The first fix head/body-retargeted these slots. The user confirmed SaberLeomon
+  now plays both gestures, but reported Gizamon and Crabmon clips looked broken and Gazimon's angry
+  idle kept rotating. **Cause verified in code:** Betamon/Gabumon slots `0x05`/`0x07` contain finite
+  internal loops (repeat count 3); the earlier converter wrapped the flattened clip in an endless loop.
+  DW1's `partnerTickNormal` returns animations `0x05`–`0x07` to idle when the animation is not marked
+  looping (`partner.c:912–915`). The converter now preserves these finite clips as one-shots and only
+  uses infinite loops for slots explicitly listed in `retarget_complex_loop_slots` (`0x19`).
+- **Species scold follow-up:** The user reports normal scold is missing on Gizamon/Crabmon, while
+  Gazimon scold works. Their common template is Betamon (type 4). Its normal scold source `0x0C`
+  produced little visible motion after retargeting; the visibly expressive scold variant is `0x19`.
+  For template 4 only, output slot `0x0C` now uses source slot `0x19`, retargeted as a one-shot. This
+  is based on the preview; runtime confirmation is pending. The user reports Crabmon's angry idle
+  works, its happy idle looks broken, and Gizamon's regular idle also looks broken. The regular idle
+  slot `0x00` remains the DW2 idle and was not changed; clarify whether “idle” refers to that or the
+  happy emote.
+- **Build and test speed:** `g3_test` was regenerated and rebuilt after these changes. The disc
+  verifier reports 0 problems and reads all 18 MMDs back from their table sectors. Largest output
+  RAID.MMD is 100,222 B, 130 B below the 100,352 B partner buffer. PCSX-Redux's local config now has
+  `gui.ShowMenu=true` (the menu had been hidden); use File → Save state slots / Load state slots to
+  repeat tests on the same disc build. For later disc builds, use the in-game memory-card save so
+  the new executable and assets load normally, then make a new state for that build. Slot `0x06`
+  remains unclassified; it is absent from the Garurumon template and no direct C setter was found.
 - **Previews:** `species_pose_preview.py <dir> <slot> <tick>` renders a built MMD by playing its
   encoded stream through `play()`.
+- **Mood/scold follow-up (2026-10-11):** The user reported Gizamon freezes on scold, its happy and
+  unhappy emotes fail, and Crabmon's unhappy emote improved but leaves its mouth open through a
+  spin. A code check found that template 4 (Betamon) mood clips have finite internal repeats: slot
+  `0x05` has a 29-frame header but 69 executed ticks, and `0x07` has a 53-frame header but 65
+  executed ticks. The converter had simulated only the header count, truncating the pose before its
+  actual end; it also retained root motion and sound events at unexpanded frame positions. The
+  finite-complex path now simulates through completion, bakes the full root track, and repeats sounds
+  at their expanded timeline positions before writing a one-shot clip.
+- **Gizamon mood donor:** Offline retarget previews showed Betamon's happy/unhappy clips were weak or
+  distorted on Gizamon. Only DW2 species ID `0x84` (Gizamon) now borrows slots `0x05` and `0x07` from
+  DW1 Gabumon/type 17; Gizamon still uses Betamon/type 4 for its model palette, stats/template data,
+  and other animation slots. Crabmon keeps Betamon for its mood slots; the expanded `0x07` now
+  reaches the closing pose. These judgments are based on offline previews; in-game confirmation is
+  pending.
+- **Betamon-template normal scold:** The earlier override made slot `0x0C` borrow Betamon's infinite
+  slot `0x19` loop and emit it as a one-shot; this mostly held the mouth-open pose and did not work
+  well in-game. The override has been removed. Gizamon and Crabmon now retarget Betamon's native
+  one-shot slot `0x0C` using the head/body-aware map. Runtime confirmation is pending.
+- **Updated G3 image:** `work/out/g3_test/g3_test.cue` and `.bin` were regenerated. The disc verifier
+  reported 0 problems, and all 18 MMDs read back byte-identically from the image. `INVENTORY` remains
+  `0x8013F1AC` in the ELF map. Animation-only rebuilds continue to use the existing memory-card save;
+  no new game save is required.
+- **Gizamon scold follow-up (2026-10-11):** The user reports Gizamon's unhappy/angry idle now works,
+  while normal scold initially froze. Its working `0x07` clip comes from Gabumon/type 17, while `0x0C` still
+  came from Betamon/type 4. Gizamon's `0x0C` now selects Gabumon slot `0x07` as its source, using the
+  same head/body-aware retarget path, so the generated `0x0C` clip is identical to the working `0x07`
+  clip. The rebuilt GIZA MMD maps both slots to animation index 6 and the streams compare byte-identically.
+  This is species-specific; other Digimon's scold mappings are unchanged. The updated `g3_test` disc
+  passed its structural verifier with 0 problems, and all 18 MMDs read back from their table sectors;
+  the user has now confirmed Gizamon's scold and happy idle look good in-game; together with the
+  previously confirmed unhappy idle, all three tested reactions work.
+- **Crabmon/Gazimon mood follow-up (2026-10-11):** The user confirmed Crabmon's happy/unhappy emotes
+  and normal scold, and Gazimon's unhappy idle, work in-game. The shared mood/scold checklist now moves
+  on to refused-food slot `0x0D` and flagged-scold slot `0x19`.
 
 ## Appendix: handy numbers (US DW1)
 

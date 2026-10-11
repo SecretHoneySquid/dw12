@@ -163,18 +163,29 @@ if "--evo-item-test" in opts:
         return G.rep(s, "\t\tif (level != DIGIMON_DATA[ENTITY_TABLE[1]->type].level) {",
                      "\t\tif (level != DIGIMON_DATA[ENTITY_TABLE[1]->type].level && EVOLUTION_ITEM_TARGET[item - 0x47] < NUM_ORIGINAL_DIGIMON) {")
     G.edit("src/main/item.c", items)
-    # the partner also refuses an evolution item whose target is the same level, +2 or -1 (partnerRefusesItem-style
-    # check before the item is used); let new types through so any partner can take any test item
-    G.edit("src/main/partner_impl.c", lambda s: G.rep(
-        s, "		} else if ((DIGIMON_DATA[PARTNER_ENTITY.digimonEntity.entity.type].level ==
-",
-        "		} else if (ITEM_EVOLUTION_TARGET(item) < NUM_ORIGINAL_DIGIMON && (DIGIMON_DATA[PARTNER_ENTITY.digimonEntity.entity.type].level ==
-"))
-    G.edit("src/main/partner_impl.c", lambda s: G.rep(
-        s, "			    DIGIMON_DATA[ITEM_EVOLUTION_TARGET(item)].level)) {
-			return 1;",
-        "			    DIGIMON_DATA[ITEM_EVOLUTION_TARGET(item)].level))) {
-			return 1;"))
+    # Test targets bypass the game's same/+2/-1 stage refusal; normal evolution items retain it.
+    def allow_new_targets(s):
+        old = (
+            "		} else if ((DIGIMON_DATA[PARTNER_ENTITY.digimonEntity.entity.type].level ==\n"
+            "			    DIGIMON_DATA[ITEM_EVOLUTION_TARGET(item)].level) ||\n"
+            "			   (DIGIMON_DATA[PARTNER_ENTITY.digimonEntity.entity.type].level + 2 ==\n"
+            "			    DIGIMON_DATA[ITEM_EVOLUTION_TARGET(item)].level) ||\n"
+            "			   (DIGIMON_DATA[PARTNER_ENTITY.digimonEntity.entity.type].level - 1 ==\n"
+            "			    DIGIMON_DATA[ITEM_EVOLUTION_TARGET(item)].level)) {\n"
+            "			return 1;"
+        )
+        new = (
+            "		} else if (ITEM_EVOLUTION_TARGET(item) < NUM_ORIGINAL_DIGIMON && ((DIGIMON_DATA[PARTNER_ENTITY.digimonEntity.entity.type].level ==\n"
+            "			    DIGIMON_DATA[ITEM_EVOLUTION_TARGET(item)].level) ||\n"
+            "			   (DIGIMON_DATA[PARTNER_ENTITY.digimonEntity.entity.type].level + 2 ==\n"
+            "			    DIGIMON_DATA[ITEM_EVOLUTION_TARGET(item)].level) ||\n"
+            "			   (DIGIMON_DATA[PARTNER_ENTITY.digimonEntity.entity.type].level - 1 ==\n"
+            "			    DIGIMON_DATA[ITEM_EVOLUTION_TARGET(item)].level))) {\n"
+            "			return 1;"
+        )
+        return G.rep(s, old, new)
+
+    G.edit("src/main/partner_impl.c", allow_new_targets)
 
 print(f"G3 source changes applied: types {types[0]}..{types[-1]} ({', '.join(m['stem'] for m in metas)})"
       + (f"; evolution items 0x47..0x{0x47 + n:02x} -> types 180..{types[-1]}" if "--evo-item-test" in opts else ""))

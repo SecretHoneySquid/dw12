@@ -17,6 +17,7 @@
     {"dw2": "0xcf", "stem": "APEM", "template": 34, "_t": "Ogremon"},
     {"dw2": "0xd2", "stem": "DOLP", "template": 24, "_t": "Whamon"},
     {"dw2": "0xd9", "stem": "DEMI", "template": 31, "_t": "Patamon"},
-    {"dw2": "0xdb", "stem": "MUSH", "template": 46, "_t": "Palmon"}
+    {"dw2": "0xdb", "stem": "MUSH", "template": 46, "_t": "Palmon"},
+    {"dw2": "0xcd", "stem": "SABR", "template": 22, "_t": "Garurumon"}
   ]
 }

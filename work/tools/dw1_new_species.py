@@ -4,6 +4,7 @@ import json
 import re
 import struct
 import sys
+from itertools import permutations
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -174,6 +175,25 @@ def _pair(new_chains, t_chains, joints_n, joints_t):
     return out
 
 
+def _pair_unique(new_chains, t_chains, joints_n, joints_t):
+    """Like _pair, but assign each available template chain at most once."""
+    if not new_chains or not t_chains:
+        return []
+
+    def cost(n, t):
+        a, b = joints_n[n[-1]], joints_t[t[-1]]
+        side = 0 if (b[0] > 0) == (a[0] > 0) else 4
+        return side + (b[0] - a[0]) ** 2 + (b[2] - a[2]) ** 2
+
+    if len(new_chains) <= len(t_chains):
+        assign = min(permutations(t_chains, len(new_chains)),
+                     key=lambda ts: sum(cost(n, t) for n, t in zip(new_chains, ts)))
+        return list(zip(new_chains, assign))
+    assign = min(permutations(new_chains, len(t_chains)),
+                 key=lambda ns: sum(cost(n, t) for n, t in zip(ns, t_chains)))
+    return list(zip(assign, t_chains))
+
+
 def _chain_frac(chain, joints):
     d = [0.0]
     for a, b in zip(chain, chain[1:]):
@@ -181,7 +201,7 @@ def _chain_frac(chain, joints):
     return [v / (d[-1] or 1) for v in d]
 
 
-def map_to_template(tj, nj, tskel, skel):
+def map_to_template(tj, nj, tskel, skel, unique=False):
     """For each new bone, the template bone whose world-space motion it copies (None = follows its parent).
     Legs and arms are matched by structure (_limbs); a bone gets the template bone whose segment along the
     paired chain contains it. Also returns the height ratio and the template's leg hub (body bob source)."""
@@ -195,11 +215,11 @@ def map_to_template(tj, nj, tskel, skel):
     if len(n_legs) == len(t_legs) == 2:
         pairs = list(zip(sorted(n_legs, key=lambda c: njn[c[-1]][0]), sorted(t_legs, key=lambda c: tjn[c[-1]][0])))
     else:
-        pairs = _pair(n_legs, t_legs, njn, tjn)
+        pairs = (_pair_unique if unique else _pair)(n_legs, t_legs, njn, tjn)
     if len(n_arms) == len(t_arms) == 2:
         pairs += list(zip(sorted(n_arms, key=lambda c: njn[c[-1]][0]), sorted(t_arms, key=lambda c: tjn[c[-1]][0])))
     else:
-        pairs += _pair(n_arms, t_arms, njn, tjn)
+        pairs += (_pair_unique if unique else _pair)(n_arms, t_arms, njn, tjn)
     mapping = [None] * len(skel)
     for nc, tc in pairs:
         nf, tf = _chain_frac(nc, njn), _chain_frac(tc, tjn)
@@ -210,11 +230,100 @@ def map_to_template(tj, nj, tskel, skel):
     return mapping, nh / th, hub, {"legs": [list(p) for p in pairs[:len(n_legs)]], "arms": [list(p) for p in pairs[len(n_legs):]]}
 
 
-def retarget(tblob, tbones, tskel, t_idle_w, skel, n_idle_w, n_idle_local, mapping, ratio, hub, feet, ticks, hop=1.0):
+def map_complex_to_template(tj, nj, tskel, skel):
+    """Map expressive clips across limbs, the head chain, and remaining body branches."""
+    mapping, _, _, _ = map_to_template(tj, nj, tskel, skel, unique=True)
+    th = max(-p[1] for p in tj) or 1
+    nh = max(-p[1] for p in nj) or 1
+    tjn = [[c / th for c in p] for p in tj]
+    njn = [[c / nh for c in p] for p in nj]
+
+    def children(skeleton):
+        out = [[] for _ in skeleton]
+        for j in range(1, len(skeleton)):
+            out[skeleton[j][1]].append(j)
+        return out
+
+    tkids, nkids = children(tskel), children(skel)
+
+    def head_chain(skeleton, kids, joints):
+        leaves = [j for j in range(1, len(skeleton)) if not kids[j]]
+        j = min(leaves, key=lambda k: joints[k][1])
+        rev = [j]
+        while skeleton[j][1] > 0:
+            j = skeleton[j][1]
+            rev.append(j)
+            if len(kids[j]) >= 3:
+                break
+        return rev[::-1]
+
+    # These chains contain the head and its supporting torso bones, which _limbs excludes.
+    nc, tc = head_chain(skel, nkids, njn), head_chain(tskel, tkids, tjn)
+    nf, tf = _chain_frac(nc, njn), _chain_frac(tc, tjn)
+    for j, f in zip(nc, nf):
+        k = max(i for i in range(len(tc)) if tf[i] <= f + 1e-6)
+        mapping[j] = tc[min(k, len(tc) - 1)]
+
+    def ancestors(j, skeleton):
+        out = []
+        while j >= 0:
+            out.append(j)
+            j = skeleton[j][1]
+        return out
+
+    def lca(nodes):
+        if not nodes:
+            return None
+        paths = [set(ancestors(j, tskel)) for j in nodes]
+        return next((j for j in ancestors(nodes[0], tskel) if all(j in p for p in paths[1:])), None)
+
+    def below(j, parent):
+        while j > 0:
+            j = skel[j][1]
+            if j == parent:
+                return True
+        return False
+
+    # Recover unmapped body hubs from the already matched limb descendants (e.g. pelvis above hind legs).
+    used = {j for j in mapping if j is not None}
+    for j in range(len(skel) - 1, 0, -1):
+        if mapping[j] is not None:
+            continue
+        descendants = {mapping[k] for k in range(1, len(skel))
+                       if below(k, j) and mapping[k] is not None}
+        if len(descendants) >= 2:
+            k = lca(sorted(descendants))
+            if k is not None and k > 0 and k not in used:
+                mapping[j] = k
+                used.add(k)
+
+    # Once hubs match, pair their remaining child branches; this captures tails and intermediate joints.
+    queue = [(j, k) for j, k in enumerate(mapping) if j > 0 and k is not None]
+    seen = set()
+    while queue:
+        j, k = queue.pop(0)
+        if (j, k) in seen:
+            continue
+        seen.add((j, k))
+        nfree = [c for c in nkids[j] if mapping[c] is None]
+        used = {v for v in mapping if v is not None}
+        tfree = [c for c in tkids[k] if c not in used]
+        pairs = _pair_unique([[c] for c in nfree], [[c] for c in tfree], njn, tjn)
+        for nchain, tchain in pairs:
+            mapping[nchain[0]] = tchain[0]
+            queue.append((nchain[0], tchain[0]))
+    return mapping
+
+
+def retarget(tblob, tbones, tskel, t_idle_w, skel, n_idle_w, n_idle_local, mapping, ratio, hub, feet, ticks,
+             hop=1.0, return_source=False):
     """Template animation -> new-skeleton track: each mapped new bone gets its template bone's world-space
     rotation change from idle (W = D * W_idle); unmapped bones keep their idle local rotation. Root-level bones
     also follow the template bone's world translation change (scaled), so the body bobs and the feet step."""
-    sim = A.play(tblob, tbones, ticks=ticks, keep_root=True)
+    if return_source:
+        sim, timeline = A.play(tblob, tbones, ticks=ticks, keep_root=True, return_timeline=True)
+    else:
+        sim = A.play(tblob, tbones, ticks=ticks, keep_root=True)
     out = []
     for vals in sim:
         tw = M.world_matrices(tskel, pose_of(vals))
@@ -253,7 +362,7 @@ def retarget(tblob, tbones, tskel, t_idle_w, skel, n_idle_w, n_idle_local, mappi
                     frame[j - 1][7] += dy
         out.append(frame)
     A.unwrap_euler(out)
-    return out
+    return (out, sim, timeline) if return_source else out
 
 
 def efe_bones(disk, tmpl):
@@ -314,7 +423,8 @@ def main():
     par = model.parents()
     natural = [(-1, -1)] + [(i, 0 if p < 0 else p + 1) for i, p in enumerate(par)]
 
-    tstem, tbones, tskel_name = M.load_types(dw1)[tmpl]
+    dw1_types = M.load_types(dw1)
+    tstem, tbones, tskel_name = dw1_types[tmpl]
     tmmd = M.Mmd.parse(M.mmd_path(disk, tmpl, tstem).read_bytes())
     alltim = (Path(disk) / "CHDAT/ALLTIM.TIM").read_bytes()
     base_tim, _ = T.read_alltim_slot(alltim, tmpl)
@@ -369,6 +479,7 @@ def main():
     n_idle_w = M.world_matrices(skel, n_idle_pose)
     n_idle_local = [None] + [(M.world_matrices([(-1, -1)], [n_idle_pose[j]])[0][0], n_idle_pose[j][1]) for j in range(1, n_bones)]
     mapping, ratio, hub, limb_pairs = map_to_template([t for _, t in t_idle_w], [t for _, t in n_idle_w], tskel, skel)
+    scold_mapping = map_complex_to_template([t for _, t in t_idle_w], [t for _, t in n_idle_w], tskel, skel)
     feet = ([n[-1] for n, _ in limb_pairs["legs"]], sorted({t[-1] for _, t in limb_pairs["legs"]}))
 
     # tech slots: new slot first_tech+i plays the template's tech at list position pos ("last" = its finisher);
@@ -379,6 +490,44 @@ def main():
     if len(tmoves) != len(tmpl_tech_slots):
         sys.exit(f"template has {len(tmoves)} techs but {len(tmpl_tech_slots)} tech anim slots")
     tech_pos = resolve_tech_positions(moveset["techs"], special, tmoves)
+    retarget_complex_slots = {int(slot, 0) for slot in moveset.get("retarget_complex_slots", [])}
+    retarget_complex_loop_slots = {int(slot, 0) for slot in moveset.get("retarget_complex_loop_slots", [])}
+    retarget_special_slots = {int(slot, 0) for slot in moveset.get("retarget_special_slots", [])}
+    def slot_sources(template):
+        sources = {int(target, 0): int(source, 0)
+                   for target, source in moveset.get("template_slot_sources_by_template", {}).get(str(template), {}).items()}
+        sources.update({int(target, 0): int(source, 0)
+                        for target, source in moveset.get("template_slot_sources_by_dw2", {}).get(f"{did:#x}", {}).items()})
+        return sources
+
+    anim_contexts = {
+        tmpl: {"mmd": tmmd, "bones": tbones, "skeleton": tskel, "idle_w": t_idle_w,
+               "mapping": mapping, "special_mapping": scold_mapping, "ratio": ratio,
+               "hub": hub, "feet": feet, "slot_sources": slot_sources(tmpl)}
+    }
+
+    def anim_context(template):
+        if template not in anim_contexts:
+            stem, bones, skeleton_name = dw1_types[template]
+            mmd = M.Mmd.parse(M.mmd_path(disk, template, stem).read_bytes())
+            template_skeleton = M.load_skeleton(dw1, skeleton_name)
+            idle_world = M.world_matrices(
+                template_skeleton, M.bind_pose(mmd.anim.anims[mmd.anim.table[0]], bones))
+            template_mapping, template_ratio, template_hub, template_limbs = map_to_template(
+                [t for _, t in idle_world], [t for _, t in n_idle_w], template_skeleton, skel)
+            template_special = map_complex_to_template(
+                [t for _, t in idle_world], [t for _, t in n_idle_w], template_skeleton, skel)
+            template_feet = ([n[-1] for n, _ in template_limbs["legs"]],
+                              sorted({t[-1] for _, t in template_limbs["legs"]}))
+            anim_contexts[template] = {
+                "mmd": mmd, "bones": bones, "skeleton": template_skeleton, "idle_w": idle_world,
+                "mapping": template_mapping, "special_mapping": template_special, "ratio": template_ratio,
+                "hub": template_hub, "feet": template_feet, "slot_sources": slot_sources(template),
+            }
+        return anim_contexts[template]
+
+    slot_donors = {int(slot, 0): (int(template, 0) if isinstance(template, str) else int(template))
+                   for slot, template in moveset.get("template_slot_donors_by_dw2", {}).get(f"{did:#x}", {}).items()}
     base_tol = dict(A.TOL)
 
     def build_anims(factor):
@@ -389,26 +538,54 @@ def main():
         idle = None
         for slot in range(first_tech + len(tech_pos)):
             if slot >= first_tech:
+                ctx = anim_context(tmpl)
                 ti = tmmd.anim.table[first_tech + tech_pos[slot - first_tech]]
-            else:
-                ti = tmmd.anim.table[slot] if slot < len(tmmd.anim.table) else None
-            if ti is None:
-                table.append(None)
-                continue
-            ta = M.decode_anim(tmmd.anim.anims[ti], tbones)
-            fc = ta["head"] & 0x7FFF
-            kind = classify(ta, fc)
-            report[kind] += 1
-            if slot >= first_tech:
                 src = moveset["techs"][slot - first_tech]["dw2"]
             else:
                 src = moveset["slots"].get(f"{slot:#04x}", moveset["default"])
-            # "static" (or a complex template stream) = hold the first pose of the source under the template's
-            # control flow, root motion and sounds; it costs only the root records
-            static = src == "static" or kind == "complex"
+                donor = slot_donors.get(slot, tmpl) if src == "template" else tmpl
+                ctx = anim_context(donor)
+                source_slot = ctx["slot_sources"].get(slot, slot)
+                ti = ctx["mmd"].anim.table[source_slot] if source_slot < len(ctx["mmd"].anim.table) else None
+            if ti is None:
+                table.append(None)
+                continue
+            source_blob = ctx["mmd"].anim.anims[ti]
+            ta = M.decode_anim(source_blob, ctx["bones"])
+            fc = ta["head"] & 0x7FFF
+            kind = classify(ta, fc)
+            report[kind] += 1
+            retarget_complex = src == "template" and slot in retarget_complex_slots
+            retarget_complex_loop = retarget_complex and slot in retarget_complex_loop_slots
+            retarget_special = src == "template" and slot in retarget_special_slots
+            has_forever_loop = any(op[0] == "loop" and op[1] & 0xFF == 0xFF for op in ta["ops"])
+            expand_finite_complex = (retarget_complex and kind == "complex" and not retarget_complex_loop
+                                     and not has_forever_loop)
+            # "static" (or an unselected complex template stream) holds the source's first pose.
+            static = src == "static" or (kind == "complex" and not retarget_complex)
+            root_records, extra_ops = template_parts(ta)
+            root_track, output_frames = None, fc
             if src == "template" and not static:
-                tgt = retarget(tmmd.anim.anims[ti], tbones, tskel, t_idle_w, skel, n_idle_w, n_idle_local,
-                               mapping, ratio, hub, feet, fc, moveset.get("hop", 1.0))
+                anim_mapping = ctx["special_mapping"] if retarget_special else ctx["mapping"]
+                if expand_finite_complex:
+                    tgt, source_sim, timeline = retarget(
+                        source_blob, ctx["bones"], ctx["skeleton"], ctx["idle_w"], skel, n_idle_w, n_idle_local,
+                        anim_mapping, ctx["ratio"], ctx["hub"], ctx["feet"], None,
+                        moveset.get("hop", 1.0), return_source=True)
+                    output_frames = len(tgt)
+                    root_track = [frame[0] for frame in source_sim]
+                    root_records = []
+                    extra_ops = []
+                    for op in ta["ops"]:
+                        if op[0] == "sound":
+                            source_frame = op[1] & 0x0FFF
+                            for i, visited in enumerate(timeline):
+                                if visited == source_frame:
+                                    extra_ops.append((i + 1, (op[0], (op[1] & 0xF000) | (i + 1), *op[2:])))
+                else:
+                    tgt = retarget(source_blob, ctx["bones"], ctx["skeleton"], ctx["idle_w"], skel,
+                                   n_idle_w, n_idle_local, anim_mapping, ctx["ratio"], ctx["hub"],
+                                   ctx["feet"], fc, moveset.get("hop", 1.0))
             else:
                 trk, _ = track(0 if src in ("static", "template") else src)
                 tgt = A.resample(trk, fc, kind == "loop")
@@ -418,8 +595,11 @@ def main():
                 words = [(v + 65536) % 65536 for b in first for v in (b if has_scale else b[3:])]
                 blob = static_variant(ta, words, has_scale)
             else:
-                roots, sounds = template_parts(ta)
-                blob = A.encode(tgt, has_scale, fc, kind == "loop", root_records=roots, extra_ops=sounds)
+                # Flatten selected complex streams. Only explicitly marked complex loops repeat forever;
+                # condition emotes and scolds are one-shots so DW1 can return the partner to idle afterward.
+                looped = kind == "loop" or (kind == "complex" and retarget_complex_loop)
+                blob = A.encode(tgt, has_scale, output_frames, looped, root_records=root_records,
+                                extra_ops=extra_ops, root_track=root_track)
                 err = A.max_error(blob, tgt, n_bones)
                 for k in worst:
                     worst[k] = max(worst[k], err[k])
@@ -460,7 +640,8 @@ def main():
             "unique_anims": len(blobs), "palettes": len(clut_rows), "tolerance_factor": factor,
             "tech_positions": tech_pos, "efe_bones": sorted(pins), "bone_order": order,
             "condition_fx": [0, -(height + 24), 0, 0],
-            "retarget_map": mapping, "retarget_limbs": limb_pairs}  # status bubble: SVECTOR offset on bone 0 (pad = bone), above the head
+            "retarget_map": mapping, "retarget_complex_map": scold_mapping,
+            "retarget_limbs": limb_pairs}  # status bubble: SVECTOR offset on bone 0 (pad = bone), above the head
     (out / f"{stem}.json").write_text(json.dumps(meta, indent=1))
     M.export_obj(mmd, tim, skel, M.world_matrices(skel, pose), out / "preview", f"{stem.lower()}_idle")
     print(f"{row[1]} -> {stem}: {n_bones} bones, TMD {len(tmd.build())} B, {meta['anim_slots']} slots / {len(blobs)} unique anims "

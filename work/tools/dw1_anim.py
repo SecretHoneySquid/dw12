@@ -105,9 +105,10 @@ def cdiv(a, b):
     return q if (a >= 0) == (b > 0) else -q
 
 
-def play(blob, bones, ticks=None, keep_root=False):
+def play(blob, bones, ticks=None, keep_root=False, return_timeline=False):
     """Simulate startAnimation + tickAnimation; returns per-tick list of per-bone [s3, r3, l3] for bones 1..n-1
-    (bone 0 = root motion, returned when keep_root). Stops when the animation ends or after `ticks` ticks."""
+    (bone 0 = root motion, returned when keep_root). Stops when the animation ends or after `ticks` ticks.
+    With return_timeline, also return the source frame visited on each simulated tick."""
     w = list(struct.unpack(f"<{len(blob) // 2}H", blob[:len(blob) // 2 * 2]))
     s16 = lambda v: v - 65536 if v > 32767 else v  # noqa: E731
     head = w[0]
@@ -121,8 +122,9 @@ def play(blob, bones, ticks=None, keep_root=False):
         val[b] = (vals[:3] if has_scale else [4096] * 3) + vals[-6:]
     mom = [{"reload": [0] * CH, "sub": [0] * CH, "delta": [0] * CH, "counter": [0] * CH, "sign": [0] * CH} for _ in range(bones)]
     frame, loop_end, loop_count, loop_start, flag = 1, 1, 0, pos, True
-    out = []
+    out, timeline = [], []
     while flag and (ticks is None or len(out) < ticks):
+        tick_frame = frame
         for b in range(bones):  # tickMomentum
             mm = mom[b]
             for j in range(CH):
@@ -176,11 +178,12 @@ def play(blob, bones, ticks=None, keep_root=False):
                 pos += 2
             loop_end = w[pos] & 0xFFF
         out.append([list(v) for v in (val if keep_root else val[1:])])
+        timeline.append(tick_frame)
         if frame == frame_count:
             flag = False
         else:
             frame += 1
-    return out
+    return (out, timeline) if return_timeline else out
 
 
 # ---------------------------------------------------------------- encoder
@@ -244,9 +247,10 @@ def _bone_groups(series, part, n, looped):
     return groups
 
 
-def encode(target, has_scale, frame_count, looped, root_records=(), extra_ops=()):
+def encode(target, has_scale, frame_count, looped, root_records=(), extra_ops=(), root_track=None):
     """Build a DW1 animation blob. target: per frame (0..frame_count-1) per bone (1..n-1) 9 channels.
-    root_records: [(frame, record)] for bone 0 (template root motion); extra_ops: [(frame, op tuple)] e.g. sounds."""
+    root_records: [(frame, record)] for bone 0 (template root motion); extra_ops: [(frame, op tuple)] e.g. sounds.
+    root_track, when given, is a per-frame track for bone 0 and replaces root_records."""
     n_bones = len(target[0])
     channels = list(range(9)) if has_scale else list(range(3, 9))
     init = [[int(round(v)) for v in target[0][b]] for b in range(n_bones)]
@@ -272,6 +276,20 @@ def encode(target, has_scale, frame_count, looped, root_records=(), extra_ops=()
             by_frame.setdefault(s0 + 1, []).append([ins, div] + [(v + 65536) % 65536 for _, v in chans])
     for f, rec in root_records:
         by_frame.setdefault(f, []).append(list(rec))
+    if root_track is not None:
+        series = [[root_track[f][c] for c in range(9)] for f in range(frame_count)]
+        best = None
+        for part in _partitions(channels):
+            groups = _bone_groups(series, part, frame_count, looped)
+            cost = sum(4 + 2 * len(ch) for ch in groups.values())
+            if best is None or cost < best[0]:
+                best = (cost, groups)
+        for (s0, div), chans in sorted(best[1].items()):
+            chans.sort()
+            ins = 0x8000
+            for c, _ in chans:
+                ins |= 0x4000 >> c
+            by_frame.setdefault(s0 + 1, []).append([ins, div] + [(v + 65536) % 65536 for _, v in chans])
     extras = {}
     for f, op in extra_ops:
         extras.setdefault(f, []).append(op)

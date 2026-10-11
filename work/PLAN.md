@@ -1,16 +1,34 @@
 # Phase 3: tens of new Digimon
 
-**Status (2026-10-11):** G1 passed, and G2 is effectively done (Veedramon, type 180).
-**G3 is built and in playtest:** Flamedramon passes every check; Apemon and Dolphmon walk correctly.
-- 16 DW2 species with their own skeletons and converted animations, as types 181–196
-  (NOTES §14);
+**Status (2026-10-11):** G1 passed, G2 is effectively done (Veedramon, type 180), and G3 has 17 new DW2 species as types 181–197. SaberLeomon's scold and both mood emotes work in-game. Gizamon's happy/unhappy idle emotes and normal scold work; its scold slot `0x0C` uses the same Gabumon slot `0x07` clip. The user also confirmed Crabmon's happy/unhappy emotes and normal scold, plus Gazimon's unhappy idle. The updated `g3_test` image is built; playtest continues with other scold variants.
 - a standard moveset;
 - tech effects borrowed from each template, with bone ids remapped;
-- test disc `g3_test`, where evolution items 0x47–0x57 give types 180–196.
+- test disc `g3_test`, where evolution items 0x47–0x58 give types 180–197.
 
 **Next:**
-- check the remaining 13 species in game, and fix what turns up;
+- load the updated disc with the existing memory-card save; a new save is not required for animation-only builds. Make a new PCSX-Redux save state for repeated tests on this build;
+- then test refused food (`0x0D`) and flagged scold (`0x19`), and continue the checklist below;
 - then G4 (per-species stats and techs, evolution graph, placement, own EFE entries).
+
+## Shared animation coverage checklist
+
+The slots below are selected by DW1 code. Most assignments are shared by G3 species; the table notes species-specific donor exceptions. “Static” means the generated clip keeps the template's sound/control ops but drops body-bone keyframes, so a sound can play while the Digimon holds a pose.
+
+| Movement / state | DW1 slot(s) | Current coverage / next action |
+|---|---:|---|
+| Idle and locomotion | `0x00`–`0x04` | Assigned (DW2 idle for `0x00`/`0x01`; template retarget for walk, slow walk, run). Spot-check large, small, and non-quadruped skeletons. |
+| Happy idle gesture | `0x05` | DW1 selects it at happiness ≥ 31. Gizamon uses Gabumon/type 17; finite complex clips expand to their full one-shot timeline. Retest. |
+| Other emotion slot | `0x06` | Unclassified: absent in the Garurumon template and no direct C setter found; audit before assigning. |
+| Unhappy idle gesture | `0x07` | DW1 selects it at happiness < −30. Gizamon uses Gabumon/type 17; other templates retain their own retargeted clips, with finite loops expanded to completion. Retest. |
+| Eat / eat poop | `0x08` | Template retarget assigned; playtest. |
+| Sleep sequence | `0x09`, `0x0B`, `0x11` | `0x09` currently uses DW2 faint; `0x0B` uses DW2 cheer and is also used for praise/favorite food; `0x11` uses the default static behavior. Compare the actual sleep sequence and map each role. |
+| Toilet / poop | `0x0A`, `0x10` | `0x0A` is static when the toilet action plays; `0x10` is a static condition idle. Map and test both. |
+| Praise / favorite-food reaction | `0x0B` | DW2 cheer assigned; verify in both praise and feeding contexts. |
+| Scold / refused food | `0x0C`, `0x0D`, `0x19` | Head/body-aware mapping assigned. Betamon-template `0x0C` now uses Betamon's own one-shot scold; verify Gizamon/Crabmon. SaberLeomon `0x0C` is confirmed; separately test `0x0D` and `0x19`. |
+| Condition idle gestures | `0x0E`–`0x13` | DW1 uses these for injury/sickness, hunger, poop, sleepiness, tiredness, and unhappiness. Most are currently idle or static placeholders; map and verify each state. |
+| Battle movement and reactions | `0x21`–`0x2C` | Mapped using DW2 clips and template retargeting; verify battle idle, stun, approach, guard/attack, hits, victory, faint, and recovery across body plans. |
+| Tech casts | `0x2E` onward | Four tech slots are generated per species from template tech positions; verify each species' equipped techs/effects. |
+| Remaining or script-driven slots | Other populated slots | Audit before calling the animation inventory complete; generic partner animation calls can be script-driven. |
 
 Goal: add many DW2 species to DW1 as **new** Digimon, keeping all the originals.
 
