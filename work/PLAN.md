@@ -6,9 +6,10 @@
 - test disc `g3_test`, where evolution items 0x47–0x58 give types 180–197.
 
 **Next:**
+- **Later (user wants it):** the in-game evolution chart screen showing the new Digimon (its boxes cover types 1–62 only). Do it when the chart/menu code is being touched anyway.
 - load the updated disc with the existing memory-card save; a new save is not required for animation-only builds. Make a new PCSX-Redux save state for repeated tests on this build;
 - then test refused food (`0x0D`) and flagged scold (`0x19`), and continue the checklist below;
-- then G4 (per-species stats and techs, evolution graph, placement, own EFE entries).
+- **G4 built into `g3_test` and confirmed in game for the Koromon → Veemon → Flamedramon line** (evolutions, battle reactions, tech effect position; NOTES §15). Gomamon → Dolphmon, Floramon → Kiwimon and DemiDevimon → Devimon lines also confirmed. Ultimates Triceramon and SaberLeomon confirmed. Remaining G4 checks: Kiwimon/Candlemon/Apemon emotes (flagged by the motion check). Design: `work/species/G4_DESIGN.md`, generated from `work/species/g4_proposal.json` by `work/tools/g4_design_doc.py` (DW1 data from `work/tools/dw1_evo_data.py`). It covers the evolution chart, requirements by level, tech lists, stat gains and the original DW1 reference tables. After approval: wire it into `g3_patch_sources.py` (paths, requirement rows, tech lists with shared tech animations, levels 5 for Triceramon/SaberLeomon), then playtest evolutions. G3 animation polish is parked; the user expects it to flare up as content grows.
 
 ## Shared animation coverage checklist
 

@@ -38,7 +38,9 @@ local function text(s)
     if not pcall(imgui.TextUnformatted, s) then pcall(imgui.Text, s) end
 end
 
+local previous = DrawImguiFrame   -- keep other dw12 windows (e.g. redux_evo_test.lua) loaded before this one
 function DrawImguiFrame()
+    if previous then previous() end
     imgui.Begin("dw12 test")
     local ok, err = pcall(function()
         for _, it in ipairs(ITEMS) do

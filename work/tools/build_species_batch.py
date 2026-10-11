@@ -16,7 +16,7 @@ def main():
 
     def run(sp):
         cmd = [sys.executable, "-I", str(tool), a[1], sp["dw2"], a[2], a[3], str(sp["template"]), sp["stem"],
-               cfg["moveset"], str(Path(a[4]) / sp["stem"])]
+               cfg["moveset"], str(Path(a[4]) / sp["stem"])] + ([cfg["proposal"]] if cfg.get("proposal") else [])
         r = subprocess.run(cmd, capture_output=True, text=True)
         return sp["stem"], r.returncode, (r.stdout.strip() or r.stderr.strip().splitlines()[-1])
 

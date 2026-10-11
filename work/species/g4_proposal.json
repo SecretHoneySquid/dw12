@@ -1,0 +1,786 @@
+{
+ "_comment": "G4 design proposal (draft for user approval): level, specialties, evolution paths, requirements, tech lists, stat gains for the new types, plus edits to original DW1 types. Rendered to G4_DESIGN.md by work/tools/g4_design_doc.py. Tech ids are DW1 MOVE_DATA indices; the last tech is the finisher. Rookie requirements use DW1's In-Training rule (weight band + which stat is highest); Champion/Ultimate requirements are minimum stats (HP/MP in real units). Bonus: any one of the listed conditions. Champion stat requirements follow the stats their source Rookies are built around (the In-Training 'highest stat' sets), so raising a Rookie naturally keeps it on track (user playtest 2026-10-11).",
+ "new": [
+  {
+   "type": 181,
+   "name": "Veemon",
+   "level": "Rookie",
+   "specialties": [
+    "Battle",
+    "Fire"
+   ],
+   "template": 3,
+   "req": {
+    "from": "Koromon",
+    "highest": [
+     "hp",
+     "offense",
+     "speed"
+    ],
+    "care": ">=0",
+    "weight": 5
+   },
+   "to": [
+    "Veedramon",
+    "Flamedramon",
+    "Raidramon",
+    "Greymon"
+   ],
+   "techs": [
+    "0x2b",
+    "0x29",
+    "0x02",
+    "0x00",
+    "0x05",
+    "0x04",
+    "0x03",
+    "0x3b"
+   ],
+   "gains_from": 3
+  },
+  {
+   "type": 182,
+   "name": "Gazimon",
+   "level": "Rookie",
+   "specialties": [
+    "Battle",
+    "Earth"
+   ],
+   "template": 17,
+   "req": {
+    "from": "Koromon",
+    "highest": [
+     "mp",
+     "defense",
+     "brain"
+    ],
+    "care": ">=0",
+    "weight": 5
+   },
+   "to": [
+    "Apemon",
+    "Garurumon",
+    "Ogremon",
+    "Drimogemon",
+    "Centarumon"
+   ],
+   "techs": [
+    "0x2b",
+    "0x2c",
+    "0x2a",
+    "0x2e",
+    "0x28",
+    "0x00",
+    "0x05",
+    "0x63"
+   ],
+   "gains_from": 17
+  },
+  {
+   "type": 183,
+   "name": "Gizamon",
+   "level": "Rookie",
+   "specialties": [
+    "Ice",
+    "Air"
+   ],
+   "template": 4,
+   "req": {
+    "from": "Tanemon",
+    "highest": [
+     "hp",
+     "offense",
+     "speed"
+    ],
+    "care": ">=0",
+    "weight": 25
+   },
+   "to": [
+    "Dolphmon",
+    "Seadramon",
+    "Coelamon",
+    "Whamon"
+   ],
+   "techs": [
+    "0x13",
+    "0x12",
+    "0x14",
+    "0x10",
+    "0x15",
+    "0x0c",
+    "0x0a",
+    "0x42"
+   ],
+   "gains_from": 4
+  },
+  {
+   "type": 186,
+   "name": "Gomamon",
+   "level": "Rookie",
+   "specialties": [
+    "Ice",
+    "Earth"
+   ],
+   "template": 57,
+   "req": {
+    "from": "Tsunomon",
+    "highest": [
+     "hp",
+     "mp",
+     "defense"
+    ],
+    "care": ">=0",
+    "weight": 5
+   },
+   "to": [
+    "Dolphmon",
+    "Whamon",
+    "Shellmon"
+   ],
+   "techs": [
+    "0x14",
+    "0x13",
+    "0x12",
+    "0x10",
+    "0x15",
+    "0x24",
+    "0x25",
+    "0x5f"
+   ],
+   "gains_from": 57
+  },
+  {
+   "type": 187,
+   "name": "Candlemon",
+   "level": "Rookie",
+   "specialties": [
+    "Fire",
+    "Air"
+   ],
+   "template": 45,
+   "req": {
+    "from": "Koromon",
+    "highest": [
+     "mp",
+     "defense",
+     "brain"
+    ],
+    "care": ">=0",
+    "weight": 25
+   },
+   "to": [
+    "Meramon",
+    "Flamedramon",
+    "Bakemon"
+   ],
+   "techs": [
+    "0x02",
+    "0x05",
+    "0x0a",
+    "0x0d",
+    "0x09",
+    "0x0e",
+    "0x0f",
+    "0x46"
+   ],
+   "gains_from": 45
+  },
+  {
+   "type": 188,
+   "name": "Floramon",
+   "level": "Rookie",
+   "specialties": [
+    "Earth",
+    "Ice"
+   ],
+   "template": 46,
+   "req": {
+    "from": "Tanemon",
+    "highest": [
+     "mp",
+     "speed",
+     "brain"
+    ],
+    "care": ">=0",
+    "weight": 5
+   },
+   "to": [
+    "Kiwimon",
+    "Vegiemon",
+    "Ninjamon",
+    "Whamon"
+   ],
+   "techs": [
+    "0x25",
+    "0x24",
+    "0x20",
+    "0x22",
+    "0x17",
+    "0x14",
+    "0x15",
+    "0x62"
+   ],
+   "gains_from": 46
+  },
+  {
+   "type": 189,
+   "name": "Crabmon",
+   "level": "Rookie",
+   "specialties": [
+    "Ice",
+    "Earth"
+   ],
+   "template": 4,
+   "req": {
+    "from": "Tanemon",
+    "highest": [
+     "mp",
+     "defense",
+     "brain"
+    ],
+    "care": ">=0",
+    "weight": 25
+   },
+   "to": [
+    "Shellmon",
+    "Coelamon",
+    "Dolphmon",
+    "Whamon"
+   ],
+   "techs": [
+    "0x14",
+    "0x13",
+    "0x10",
+    "0x15",
+    "0x12",
+    "0x21",
+    "0x23",
+    "0x42"
+   ],
+   "gains_from": 4
+  },
+  {
+   "type": 192,
+   "name": "Tapirmon",
+   "level": "Rookie",
+   "specialties": [
+    "Air",
+    "Battle"
+   ],
+   "template": 18,
+   "req": {
+    "from": "Tsunomon",
+    "highest": [
+     "offense",
+     "speed",
+     "brain"
+    ],
+    "care": ">=0",
+    "weight": 5
+   },
+   "to": [
+    "Apemon",
+    "Bakemon",
+    "Unimon"
+   ],
+   "techs": [
+    "0x2c",
+    "0x2d",
+    "0x29",
+    "0x0c",
+    "0x0b",
+    "0x0a",
+    "0x0d",
+    "0x65"
+   ],
+   "gains_from": 18
+  },
+  {
+   "type": 195,
+   "name": "DemiDevimon",
+   "level": "Rookie",
+   "specialties": [
+    "Air",
+    "Battle"
+   ],
+   "template": 31,
+   "req": {
+    "from": "Tokomon",
+    "highest": [
+     "offense",
+     "speed",
+     "brain"
+    ],
+    "care": ">=0",
+    "weight": 5
+   },
+   "to": [
+    "Devimon",
+    "Bakemon",
+    "Ogremon",
+    "Kokatorimon"
+   ],
+   "techs": [
+    "0x2b",
+    "0x2c",
+    "0x2f",
+    "0x2a",
+    "0x0d",
+    "0x09",
+    "0x0e",
+    "0x47"
+   ],
+   "gains_from": 31
+  },
+  {
+   "type": 196,
+   "name": "Mushroomon",
+   "level": "Rookie",
+   "specialties": [
+    "Earth",
+    "Ice"
+   ],
+   "template": 46,
+   "req": {
+    "from": "Tanemon",
+    "highest": [
+     "hp",
+     "offense",
+     "defense"
+    ],
+    "care": ">=0",
+    "weight": 5
+   },
+   "to": [
+    "Vegiemon",
+    "Kiwimon",
+    "Kuwagamon",
+    "Bakemon"
+   ],
+   "techs": [
+    "0x25",
+    "0x24",
+    "0x22",
+    "0x20",
+    "0x17",
+    "0x14",
+    "0x15",
+    "0x62"
+   ],
+   "gains_from": 46
+  },
+  {
+   "type": 180,
+   "name": "Veedramon",
+   "level": "Champion",
+   "specialties": [
+    "Battle",
+    "Fire",
+    "Air"
+   ],
+   "template": 5,
+   "req": {
+    "stats": {
+     "hp": 1000,
+     "offense": 100,
+     "defense": 100
+    },
+    "care": "<=3",
+    "weight": 30,
+    "bonus": {
+     "from": "Veemon",
+     "techs": 35
+    }
+   },
+   "to": [
+    "MetalGreymon",
+    "Megadramon"
+   ],
+   "techs": [
+    "0x02",
+    "0x00",
+    "0x04",
+    "0x01",
+    "0x05",
+    "0x03",
+    "0x07",
+    "0x2c",
+    "0x2d",
+    "0x29",
+    "0x0b",
+    "0x09",
+    "0x3f"
+   ],
+   "gains": {
+    "hp": 2000,
+    "mp": 1500,
+    "offense": 200,
+    "defense": 150,
+    "speed": 150,
+    "brain": 150
+   }
+  },
+  {
+   "type": 184,
+   "name": "Flamedramon",
+   "level": "Champion",
+   "specialties": [
+    "Fire",
+    "Battle"
+   ],
+   "template": 8,
+   "req": {
+    "stats": {
+     "offense": 100,
+     "speed": 100
+    },
+    "care": "<=3",
+    "weight": 20,
+    "bonus": {
+     "battles": ">=10",
+     "techs": 28
+    }
+   },
+   "to": [
+    "MetalGreymon",
+    "Andromon"
+   ],
+   "techs": [
+    "0x02",
+    "0x01",
+    "0x03",
+    "0x2b",
+    "0x2c",
+    "0x2e",
+    "0x2f",
+    "0x28",
+    "0x2a",
+    "0x29",
+    "0x3a"
+   ],
+   "gains_from": 8
+  },
+  {
+   "type": 185,
+   "name": "Raidramon",
+   "level": "Champion",
+   "specialties": [
+    "Battle",
+    "Ice",
+    "Air"
+   ],
+   "template": 22,
+   "req": {
+    "stats": {
+     "hp": 1000,
+     "speed": 100
+    },
+    "care": "<=1",
+    "weight": 20,
+    "bonus": {
+     "discipline": 80,
+     "techs": 35
+    }
+   },
+   "to": [
+    "SaberLeomon",
+    "Andromon"
+   ],
+   "techs": [
+    "0x2e",
+    "0x2f",
+    "0x2a",
+    "0x08",
+    "0x10",
+    "0x11",
+    "0x12",
+    "0x13",
+    "0x15",
+    "0x02",
+    "0x40"
+   ],
+   "gains_from": 22
+  },
+  {
+   "type": 190,
+   "name": "Kiwimon",
+   "level": "Champion",
+   "specialties": [
+    "Air",
+    "Earth"
+   ],
+   "template": 50,
+   "req": {
+    "stats": {
+     "mp": 1000,
+     "speed": 100
+    },
+    "care": ">=3",
+    "weight": 30,
+    "bonus": {
+     "happiness": 50,
+     "techs": 28
+    }
+   },
+   "to": [
+    "Phoenixmon",
+    "Piximon"
+   ],
+   "techs": [
+    "0x2c",
+    "0x28",
+    "0x2a",
+    "0x0c",
+    "0x0b",
+    "0x0a",
+    "0x0d",
+    "0x09",
+    "0x0e",
+    "0x0f",
+    "0x61"
+   ],
+   "gains_from": 50
+  },
+  {
+   "type": 193,
+   "name": "Apemon",
+   "level": "Champion",
+   "specialties": [
+    "Battle",
+    "Earth"
+   ],
+   "template": 34,
+   "req": {
+    "stats": {
+     "hp": 1000,
+     "offense": 100,
+     "speed": 100
+    },
+    "care": ">=5",
+    "weight": 30,
+    "bonus": {
+     "battles": ">=15",
+     "techs": 28
+    }
+   },
+   "to": [
+    "SaberLeomon",
+    "Triceramon"
+   ],
+   "techs": [
+    "0x2b",
+    "0x2c",
+    "0x2e",
+    "0x2f",
+    "0x2a",
+    "0x28",
+    "0x25",
+    "0x23",
+    "0x02",
+    "0x04",
+    "0x51"
+   ],
+   "gains_from": 34
+  },
+  {
+   "type": 194,
+   "name": "Dolphmon",
+   "level": "Champion",
+   "specialties": [
+    "Ice",
+    "Earth"
+   ],
+   "template": 24,
+   "req": {
+    "stats": {
+     "mp": 1000,
+     "defense": 100
+    },
+    "care": "<=3",
+    "weight": 20,
+    "bonus": {
+     "happiness": 60,
+     "techs": 28
+    }
+   },
+   "to": [
+    "MegaSeadramon",
+    "Mamemon"
+   ],
+   "techs": [
+    "0x17",
+    "0x14",
+    "0x13",
+    "0x12",
+    "0x10",
+    "0x11",
+    "0x16",
+    "0x15",
+    "0x24",
+    "0x20",
+    "0x5a"
+   ],
+   "gains_from": 24
+  },
+  {
+   "type": 191,
+   "name": "Triceramon",
+   "level": "Ultimate",
+   "specialties": [
+    "Earth",
+    "Fire",
+    "Battle"
+   ],
+   "template": 47,
+   "req": {
+    "stats": {
+     "hp": 5000,
+     "offense": 400,
+     "defense": 500
+    },
+    "care": "<=5",
+    "weight": 60,
+    "bonus": {
+     "battles": ">=40",
+     "techs": 35
+    }
+   },
+   "to": [],
+   "techs": [
+    "0x28",
+    "0x27",
+    "0x23",
+    "0x22",
+    "0x2e",
+    "0x2d",
+    "0x02",
+    "0x01",
+    "0x05",
+    "0x03",
+    "0x07",
+    "0x68"
+   ],
+   "gains": {
+    "hp": 6000,
+    "mp": 3000,
+    "offense": 500,
+    "defense": 600,
+    "speed": 300,
+    "brain": 500
+   }
+  },
+  {
+   "type": 197,
+   "name": "SaberLeomon",
+   "level": "Ultimate",
+   "specialties": [
+    "Battle",
+    "Ice",
+    "Air"
+   ],
+   "template": 22,
+   "req": {
+    "stats": {
+     "hp": 3000,
+     "mp": 3000,
+     "offense": 500,
+     "speed": 500,
+     "brain": 300
+    },
+    "care": "<=3",
+    "weight": 30,
+    "bonus": {
+     "battles": ">=50",
+     "discipline": 95,
+     "techs": 40
+    }
+   },
+   "to": [],
+   "techs": [
+    "0x2e",
+    "0x2f",
+    "0x2a",
+    "0x08",
+    "0x10",
+    "0x11",
+    "0x12",
+    "0x13",
+    "0x15",
+    "0x00",
+    "0x04",
+    "0x02",
+    "0x40"
+   ],
+   "gains": {
+    "hp": 4000,
+    "mp": 4000,
+    "offense": 600,
+    "defense": 400,
+    "speed": 600,
+    "brain": 400
+   }
+  }
+ ],
+ "existing": {
+  "add_to": {
+   "Koromon": [
+    "Veemon",
+    "Gazimon",
+    "Candlemon"
+   ],
+   "Tsunomon": [
+    "Gomamon",
+    "Tapirmon"
+   ],
+   "Tokomon": [
+    "DemiDevimon"
+   ],
+   "Tanemon": [
+    "Floramon",
+    "Mushroomon",
+    "Gizamon",
+    "Crabmon"
+   ],
+   "Elecmon": [
+    "Raidramon",
+    "Apemon"
+   ],
+   "Biyomon": [
+    "Kiwimon"
+   ],
+   "Palmon": [
+    "Kiwimon"
+   ],
+   "Penguinmon": [
+    "Dolphmon"
+   ],
+   "Monochromon": [
+    "Triceramon"
+   ],
+   "Drimogemon": [
+    "Triceramon"
+   ],
+   "Leomon": [
+    "SaberLeomon"
+   ],
+   "Garurumon": [
+    "SaberLeomon"
+   ]
+  },
+  "requirements": {
+   "Devimon": {
+    "stats": {
+     "offense": 100,
+     "brain": 100
+    },
+    "care": ">=5",
+    "weight": 30,
+    "bonus": {
+     "from": "DemiDevimon",
+     "battles": ">=15"
+    },
+    "_why": "Devimon has no requirement row and appears in no original evolution path; in DW1 it is only an evolution-item target (EVOLUTION_ITEM_TARGET has 0x06; map scripts not checked). So DemiDevimon -> Devimon needs a row, and the row affects nothing else."
+   }
+  }
+ }
+}

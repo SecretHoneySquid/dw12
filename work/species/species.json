@@ -2,22 +2,108 @@
   "_comment": "G3 species list: DW2 id, DW1 file stem (4 chars, unique), DW1 template type (body plan / timing / tech effects donor). New DW1 types are assigned in list order from 181 (180 = Veedramon).",
   "moveset": "work/species/standard_moveset.json",
   "species": [
-    {"dw2": "0x91", "stem": "VEEM", "template": 3,  "_t": "Agumon"},
-    {"dw2": "0x83", "stem": "GAZI", "template": 17, "_t": "Gabumon"},
-    {"dw2": "0x84", "stem": "GIZA", "template": 4,  "_t": "Betamon"},
-    {"dw2": "0x92", "stem": "FLAM", "template": 8,  "_t": "Tyrannomon"},
-    {"dw2": "0x93", "stem": "RAID", "template": 22, "_t": "Garurumon"},
-    {"dw2": "0xb6", "stem": "GOMA", "template": 57, "_t": "Penguinmon"},
-    {"dw2": "0xbc", "stem": "CAND", "template": 45, "_t": "Biyomon"},
-    {"dw2": "0xbf", "stem": "FLOR", "template": 46, "_t": "Palmon"},
-    {"dw2": "0xc5", "stem": "CRAB", "template": 4,  "_t": "Betamon"},
-    {"dw2": "0xc6", "stem": "KIWI", "template": 50, "_t": "Kokatorimon"},
-    {"dw2": "0xcb", "stem": "TRIC", "template": 47, "_t": "Monochromon"},
-    {"dw2": "0xce", "stem": "TAPI", "template": 18, "_t": "Elecmon"},
-    {"dw2": "0xcf", "stem": "APEM", "template": 34, "_t": "Ogremon"},
-    {"dw2": "0xd2", "stem": "DOLP", "template": 24, "_t": "Whamon"},
-    {"dw2": "0xd9", "stem": "DEMI", "template": 31, "_t": "Patamon"},
-    {"dw2": "0xdb", "stem": "MUSH", "template": 46, "_t": "Palmon"},
-    {"dw2": "0xcd", "stem": "SABR", "template": 22, "_t": "Garurumon"}
-  ]
+    {
+      "dw2": "0x91",
+      "stem": "VEEM",
+      "template": 3,
+      "_t": "Agumon"
+    },
+    {
+      "dw2": "0x83",
+      "stem": "GAZI",
+      "template": 17,
+      "_t": "Gabumon"
+    },
+    {
+      "dw2": "0x84",
+      "stem": "GIZA",
+      "template": 4,
+      "_t": "Betamon"
+    },
+    {
+      "dw2": "0x92",
+      "stem": "FLAM",
+      "template": 8,
+      "_t": "Tyrannomon"
+    },
+    {
+      "dw2": "0x93",
+      "stem": "RAID",
+      "template": 22,
+      "_t": "Garurumon"
+    },
+    {
+      "dw2": "0xb6",
+      "stem": "GOMA",
+      "template": 57,
+      "_t": "Penguinmon"
+    },
+    {
+      "dw2": "0xbc",
+      "stem": "CAND",
+      "template": 45,
+      "_t": "Biyomon"
+    },
+    {
+      "dw2": "0xbf",
+      "stem": "FLOR",
+      "template": 46,
+      "_t": "Palmon"
+    },
+    {
+      "dw2": "0xc5",
+      "stem": "CRAB",
+      "template": 4,
+      "_t": "Betamon"
+    },
+    {
+      "dw2": "0xc6",
+      "stem": "KIWI",
+      "template": 50,
+      "_t": "Kokatorimon"
+    },
+    {
+      "dw2": "0xcb",
+      "stem": "TRIC",
+      "template": 47,
+      "_t": "Monochromon"
+    },
+    {
+      "dw2": "0xce",
+      "stem": "TAPI",
+      "template": 18,
+      "_t": "Elecmon"
+    },
+    {
+      "dw2": "0xcf",
+      "stem": "APEM",
+      "template": 34,
+      "_t": "Ogremon"
+    },
+    {
+      "dw2": "0xd2",
+      "stem": "DOLP",
+      "template": 24,
+      "_t": "Whamon"
+    },
+    {
+      "dw2": "0xd9",
+      "stem": "DEMI",
+      "template": 31,
+      "_t": "Patamon"
+    },
+    {
+      "dw2": "0xdb",
+      "stem": "MUSH",
+      "template": 46,
+      "_t": "Palmon"
+    },
+    {
+      "dw2": "0xcd",
+      "stem": "SABR",
+      "template": 22,
+      "_t": "Garurumon"
+    }
+  ],
+  "proposal": "work/species/g4_proposal.json"
 }

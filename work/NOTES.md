@@ -906,6 +906,126 @@ These items move from [I] to verified-in-data.
   and normal scold, and Gazimon's unhappy idle, work in-game. The shared mood/scold checklist now moves
   on to refused-food slot `0x0D` and flagged-scold slot `0x19`.
 
+## 15. G4: evolution chart, requirements and tech lists (2026-10-11)
+
+- **Design:** `work/species/g4_proposal.json` (source of truth), rendered to `work/species/G4_DESIGN.md` by
+  `g4_design_doc.py`. DW1 reference data comes from `dw1_evo_data.py`, and the balance simulation from
+  `g4_evo_sim.py`, which copies `calculateRequirementScore` and `get*EvolutionTarget` including both quirks below.
+- **Verified rules (`evolution.c`):**
+  - A target needs 3 of 4 points: care, weight ±5, stats, bonus.
+  - Rookie and Champion choices take the qualifying target whose required stats average highest.
+  - **Quirk:** `statTotal`/`statCount` only reset when a target takes the lead, so a losing target's average leaks
+    into the next one's.
+  - Ties keep the earlier target in the path list, so list order matters.
+  - Evolution checks run on the hour, at timer ≥ 24 (In-Training), 72 (Rookie) and 144 (Champion)
+    (`partner_impl.c`).
+- **Bug found and fixed:** `hasDigimonRaised` (`script_common.c`) has no bound, while `setDigimonRaised` only
+  stores types < 0x3F. For types ≥ 181 it read story trigger 0x200+type and could drop a new type from evolution
+  ties. It now returns 0 for ≥ 0x3F.
+- **Builder:** with the proposal, each tech in a species' list gets its own animation slot, timed like the
+  template's animation for that tech. Techs the template doesn't have borrow the template tech of the same
+  specialty with the nearest power. The four DW2 cast animations are cycled, with the finisher on DW2 anim 80.
+  Precision is lowered on tech slots first (`tech_tolerance_factor`). All 17 fit; Veemon (body ×2) and Raidramon
+  (×2.5) also lost a little body precision (≤1.4°).
+- **`g4_patch_sources.py`** (run by `g3_build.py` after G3) writes:
+  - levels, specialties and tech lists;
+  - requirement rows (Rookie: highest-stat flags + In-Training `digimon`; Champion/Ultimate: minimums, HP/MP /10,
+    flags 0x10 = care maximum, 0x01 = battles maximum);
+  - stat gains;
+  - evolution paths;
+  - Devimon's new requirement row;
+  - the raised-flag bound fix.
+- **Path order:** original Digimon keep their own targets first, and new targets go after them, so original
+  tie-breaks are unchanged. G1's Betamon → Veedramon moved behind Betamon's originals.
+- **'from' lists:** 10 'from' entries didn't fit (`from[5]`). They are only used by the chart screen.
+- **Readback check:** all 18 rows matched the proposal after patching.
+- **User playtest, G4 round 1:** Koromon (weight 6, Speed 109) → **Veemon**; Veemon (Off/Spd 155, others under the
+  Champion minimums, weight 20, 15 battles) → **Flamedramon**. The normal evolution rules work end to end.
+  Problem: Flamedramon "keeps lying down during battles".
+  - **Cause:** wrong DW2 clips in the battle-reaction slots. In `stag3000/fighter.c`, DW2 20/21 are hit hops (the
+    game adds the hop; the clip alone tumbles flat), 22 is knocked to the ground, 90 is getting back up and 100 is
+    fainting. They were used for DW1 0x22 (stun loop), 0x25 (block, `BTL` line ~2220), and 0x28/0x29 (hit from the
+    front/back, the most common reaction).
+  - **Fix:** 0x22/0x25/0x28/0x29 now retarget the template's own animations with the plain limb mapping (the
+    body-aware one flung Flamedramon's legs up), and the airborne damping (`hop`) is limited to locomotion
+    (`hop_slots`), because hits knock the template up and the damping sank the body.
+  - **Check:** the lowest point of each reaction (as a share of idle height) now tracks the template for all 17
+    species; Flamedramon's front hit is 80 % vs Tyrannomon's 76 %, previously 34 %.
+- **User playtest, G4 round 2:** battle reactions work. Problem: Spit Fire came "from the top of the sprite".
+  - **Verified:** Spit Fire's EFE list (block 2, list at +0x6E) holds `{type, bone, x, y, z}` entries, and the first
+    entry for the type wins. Tyrannomon's is bone 3, offset (100, −45, 0), in that bone's own frame; its later
+    (1, 2, 3) entries are never reached.
+  - **Cause:** the new skeleton put the matching real bone at id 3, but DW2 bone frames are oriented differently, so
+    the offset landed at 114 % of Flamedramon's height and only 9 units forward.
+  - **Fix: tech anchors.** Each pinned id k is now an invisible bone (no mesh, constant pose), child of the matched
+    real bone (which moves to the end of the skeleton). Its local rotation makes its world frame equal template bone
+    k's at idle, so it follows the head and every borrowed offset points the template's way. Result: the spawn is at
+    97 % of height and 109 forward, the snout tip (head mesh reaches 122 forward). Cost: one bone per pin (e.g.
+    Flamedramon 20 → 21) and a few header words per animation. Veemon's tolerance went ×2 → ×2.5 and Raidramon's
+    ×2.5 → ×3 to stay under the size limit.
+  - **Not handled:** offsets aren't scaled to body size (they keep the template's lengths). Fine while template and
+    new species are similar in size; check small/large pairs in game.
+- **User playtest, G4 round 3:** Spit Fire spawns correctly ("looks good"). Flamedramon now passes: the
+  evolution chain Koromon → Veemon → Flamedramon, battle reactions and tech effect position.
+- **User playtest, G4 round 4 (three lines):** Gomamon → Dolphmon, Floramon → Kiwimon and DemiDevimon → Devimon all
+  evolved. Floramon and Kiwimon were perfect.
+  - **Reported:** Gomamon had no block or hit animation, a broken scold and no eating; Dolphmon had no scold;
+    DemiDevimon's scold was off. The recipes also made the player *lower* a stat.
+  - **Measured:** each animation's largest joint travel as a share of height, against the template's. Gomamon eating
+    was 6 % vs 56 %, block 16 % vs 70 %, flagged scold 214 % (torn). Dolphmon and DemiDevimon emotes were 12–47 %.
+  - **Causes:**
+    - `_limbs` reads Penguinmon's beak and crest as arms, so Gomamon's flippers followed the beak.
+    - DemiDevimon's wings are loose root-level bones that no mapping covered.
+    - Whole-body motion didn't transfer to body plans without matching limbs.
+  - **Fixes (`dw1_new_species.py`):**
+    - **`structural_mapping`:** the head is the largest mesh in the top 55 %; arms are side branches outside the head
+      and legs; legs as before; root-level head and body parts ride rigidly on the template's main body bone (tuple
+      entries `(rotation source, attachment bone)` in `retarget`).
+    - **`rigid_body_mapping`** (limbs plus body).
+    - **Per-slot automatic choice** for emote and battle slots (not locomotion or techs): try the configured mapping,
+      then structural, plain, special and rigid. The first whose motion is within 50–160 % of the template's wins,
+      else the closest. Results go in meta `retarget_choice`.
+    - A "free" variant (root-level parts copy their template bone's position) tore DemiDevimon apart, so it was
+      dropped.
+    - **Per-slot animation donors** (`template_slot_donors_by_dw2`) chosen by test builds:
+      - Gomamon: Palmon/Betamon for 0x07, 0x0D, 0x19, 0x25;
+      - DemiDevimon: Kokatorimon/Biyomon for 0x05, 0x07, 0x0D, 0x19, 0x22, 0x25;
+      - Dolphmon: Seadramon for 0x05, 0x08, 0x0C, 0x0D, 0x19.
+
+      Voice, techs and effects stay with the main template.
+  - **Result:** Gomamon, Dolphmon and DemiDevimon are now within range for every emote/battle slot, except
+    DemiDevimon 0x19 (subtle but intact). A visual check showed Dolphmon's scold head stays attached.
+  - **Still outside the range, not reported by the user:** Kiwimon, Candlemon and Apemon have a few. Gizamon's
+    1.9× moods were confirmed fine in game earlier, so the range is only a heuristic.
+  - **Design:** Champion stat requirements now follow their source Rookies' stats:
+    - Dolphmon: MP + Def;
+    - Kiwimon: MP + Spd;
+    - Raidramon: HP + Spd;
+    - Devimon: Off + Brn.
+
+    Natural recipes (no stat lowered) give the intended Champion in the simulation. Balance is unchanged in range.
+- **User playtest, G4 round 5:** Gomamon now works (eating, scolds, block, hits); Dolphmon's scold and DemiDevimon's
+  scold work ("perfect").
+- **User playtest, G4 round 6 (Ultimates):** SaberLeomon "perfect". Triceramon had no block movement and no
+  happy or sad idle emote.
+  - **Cause:** Monochromon's versions raise or lower the head by bending the neck (chest → neck → head). The
+    structural mapping copied only the head bone, so only a small body lunge came through. The motion check
+    measured the whole body, so the lunge passed it.
+  - **Fix (opt-in, `head_check_by_dw2` in the moveset, Triceramon `0xcb` only):**
+    - The `neck` mapping (structural + neck chain mapped by fraction) is tried first.
+    - The motion check also requires the head mesh centre's travel *in the torso's frame* to be within 50–160 %
+      of the template's.
+    - Renders: Triceramon lowers its head and horns to block and raises its head with an open mouth when happy,
+      like Monochromon.
+  - **Not global:** applied to every species, the head reading reshuffled confirmed species (head detected on
+    different parts, readings of 9–17×). Off by default; confirmed species were rebuilt and checked identical
+    (Gomamon, Dolphmon, DemiDevimon choices unchanged).
+- **User playtest, G4 round 7:** Triceramon's block and happy/sad emotes "perfect". Both Ultimates are now confirmed.
+- **Test aid:** `g3_build.py` writes `work/out/<disc>/redux_prelude.lua` (symbol addresses, item list, levels and
+  names). `redux_evo_test.lua` adds a "dw12 evolution test" window with ± controls for stats, weight, care mistakes,
+  discipline, happiness, battles and the evolution timer, plus "evolution check at the next hour".
+  `INVENTORY` = 0x8013F1DC, `PARTNER_PARA` = 0x8013A1C8, `PARTNER_ENTITY` = 0x80157510 in this build.
+
 ## Appendix: handy numbers (US DW1)
 
 - Agumon: type 3, file `AGUM.MMD` at sector `0xA0B`, `0x1194C` bytes, 36 sectors allocated.

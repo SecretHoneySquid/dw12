@@ -1,5 +1,5 @@
 {
-  "_comment": "Standard moveset (G3): DW1 animation slot -> DW2 animation id. Slots not listed use 'default'; 'static' holds the idle pose. DW1 slots (from the code): 0/1 idle, 2 walk, 3 slow walk, 4 run, 5/7 happy/unhappy idle emotes, 8 eat, 9 sleep, 0xa toilet, 0x21 battle idle/move, 0x22 stun, 0x23/0x24 battle walk (low HP / normal; 0x24 also battle intro), 0x25 guard, 0x28/0x29 hit, 0x2a victory, 0x2b faint. 'template' retargets the DW1 template's same slot onto the new skeleton; template_slot_donors_by_dw2 can choose a different DW1 donor for selected species/slots, and template_slot_sources_by_dw2 can route a species' target slot to another slot from that donor. retarget_special_slots uses head/body-aware mapping for expressive emotes and reactions; finite complex slots in retarget_complex_slots are expanded to their full timeline and flattened, while retarget_complex_loop_slots selects clips that loop forever. Techs: new slot tech_first_slot+i = the template's tech at list position 'pos' ('element' = first tech of the template's element, required by evolution; 'last' = finisher) animated with DW2 anim 'dw2'. 'hop': how much of the template's airborne phase (both feet off the ground, e.g. Tyrannomon's bounding run) a retargeted walk keeps; feet are otherwise kept at the template's height above the ground.",
+  "_comment": "Standard moveset (G3): DW1 animation slot -> DW2 animation id. Slots not listed use 'default'; 'static' holds the idle pose. DW1 slots (from the code): 0/1 idle, 2 walk, 3 slow walk, 4 run, 5/7 happy/unhappy idle emotes, 8 eat, 9 sleep, 0xa toilet, 0x21 battle idle/move, 0x22 stun (loop), 0x23/0x24 battle walk (low HP / normal; 0x24 also battle intro), 0x25 block, 0x28/0x29 hit, 0x2a victory, 0x2b faint. 'template' retargets the DW1 template's same slot onto the new skeleton; template_slot_donors_by_dw2 can choose a different DW1 donor for selected species/slots, and template_slot_sources_by_dw2 can route a species' target slot to another slot from that donor. retarget_special_slots uses head/body-aware mapping for expressive emotes and reactions; finite complex slots in retarget_complex_slots are expanded to their full timeline and flattened, while retarget_complex_loop_slots selects clips that loop forever. Techs: new slot tech_first_slot+i = the template's tech at list position 'pos' ('element' = first tech of the template's element, required by evolution; 'last' = finisher) animated with DW2 anim 'dw2'. 'hop': how much of the template's airborne phase (both feet off the ground, e.g. Tyrannomon's bounding run) a retargeted walk keeps (only in 'hop_slots'); feet are otherwise kept at the template's height above the ground. Battle reactions 0x22/0x25/0x28/0x29 use the template's own animations, retargeted with the plain limb mapping (the body-aware one flung Flamedramon's legs up): DW2's hit clips are 20 light hit, 21 heavier hit, 22 knocked to the ground, 90 getting back up (stag3000/fighter.c), none of which matches DW1's stun loop, block, or front/back hit reaction. 'head_check_by_dw2': species whose emotes must also match the template's head motion (neck-chain mapping tried first); Triceramon, whose head stayed still against Monochromon's raised/lowered head.",
   "default": "static",
   "slots": {
     "0x00": 0,
@@ -19,21 +19,66 @@
     "0x19": "template",
     "0x1b": 0,
     "0x21": 0,
-    "0x22": 20,
+    "0x22": "template",
     "0x23": "template",
     "0x24": "template",
-    "0x25": 90,
-    "0x28": 22,
-    "0x29": 22,
+    "0x25": "template",
+    "0x28": "template",
+    "0x29": "template",
     "0x2a": 10,
     "0x2b": 100,
     "0x2c": 10
   },
-  "template_slot_donors_by_dw2": {"0x84": {"0x05": 17, "0x07": 17, "0x0c": 17}},
-  "template_slot_sources_by_dw2": {"0x84": {"0x0c": "0x07"}},
-  "retarget_complex_slots": ["0x05", "0x07", "0x0c", "0x0d", "0x19"],
-  "retarget_complex_loop_slots": ["0x19"],
-  "retarget_special_slots": ["0x05", "0x07", "0x0c", "0x0d", "0x19"],
+  "template_slot_donors_by_dw2": {
+    "0x84": {
+      "0x05": 17,
+      "0x07": 17,
+      "0x0c": 17
+    },
+    "0xb6": {
+      "0x07": 46,
+      "0x0d": 4,
+      "0x19": 46,
+      "0x25": 46
+    },
+    "0xd9": {
+      "0x05": 50,
+      "0x07": 50,
+      "0x0d": 45,
+      "0x19": 50,
+      "0x22": 45,
+      "0x25": 50
+    },
+    "0xd2": {
+      "0x05": 10,
+      "0x08": 10,
+      "0x0c": 10,
+      "0x0d": 10,
+      "0x19": 10
+    }
+  },
+  "template_slot_sources_by_dw2": {
+    "0x84": {
+      "0x0c": "0x07"
+    }
+  },
+  "retarget_complex_slots": [
+    "0x05",
+    "0x07",
+    "0x0c",
+    "0x0d",
+    "0x19"
+  ],
+  "retarget_complex_loop_slots": [
+    "0x19"
+  ],
+  "retarget_special_slots": [
+    "0x05",
+    "0x07",
+    "0x0c",
+    "0x0d",
+    "0x19"
+  ],
   "tech_first_slot": "0x2e",
   "techs": [
     {
@@ -53,5 +98,15 @@
       "dw2": 80
     }
   ],
-  "hop": 0.25
+  "hop": 0.25,
+  "hop_slots": [
+    "0x02",
+    "0x03",
+    "0x04",
+    "0x23",
+    "0x24"
+  ],
+  "head_check_by_dw2": [
+    "0xcb"
+  ]
 }

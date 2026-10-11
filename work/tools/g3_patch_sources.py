@@ -53,7 +53,8 @@ def digimon_data(s):
                                f"0x{m['radius']:04x},{x.group(3)}0x{m['height']:04x},", 1)
         moves_block = next(g for g in G.groups(row[1:-1]) if len(G.flat(g[1:-1])) == 16)
         moves = G.flat(moves_block[1:-1])
-        mine = [moves[p] for p in m["tech_positions"]]
+        # the builder's tech list, in its animation-slot order (slot 0x2E + i plays techs[i])
+        mine = [f"0x{t:02x}" for t in m["techs"]] if "techs" in m else [moves[p] for p in m["tech_positions"]]
         mine += ["0xff"] * (16 - len(mine))
         new_block = "{\n\t\t\t" + ", ".join(mine[:8]) + ",\n\t\t\t" + ", ".join(mine[8:]) + ",\n\t\t}"
         rows.append(f"/* dw12 type {t}: {m['name']} (template type {m['template']}) */ " + row.replace(moves_block, new_block))
