@@ -1112,7 +1112,33 @@ These items move from [I] to verified-in-data.
     with the most motion within 10–50 % went into `template_slot_donors_by_dw2`.
   - **Result:** all 0x0E–0x12 are now 12–56 % of height. Renders: DemiDevimon's wings droop when hungry, and its
     body nods when sleepy.
-  - Test-build lesson: job lists written by Windows Python carry ``, so strip them before `xargs`.
+  - Test-build lesson: job lists written by Windows Python carry `
+`, so strip them before `xargs`.
+- **User: DemiDevimon's scold "freezes the sprite".** The anim log shows 0x0C playing frames 2–31 normally, so
+  the stillness is visual. Patamon's scold tilts its **head** 62°; DemiDevimon's whole body is its head, and the
+  special mapping moved it without tilting it.
+  - **Fix:** `mapping_by_dw2` forces a mapping per species/slot. DemiDevimon 0x0C and 0x19 use `structural` (head
+    tilt 62°, matching Patamon); renders show a flinch and a head-down sulk.
+  - **Found everywhere with `fix_still_heads.py`:** the template head tilts >25° but ours <30 % of it. It tries
+    five forced mappings per still slot, keeps the one nearest the template's tilt, and drops results >1.6× (flips).
+    - Applied: eating 0x08 on 11 species (head now dips to the food); Gizamon happy/refuse; Candlemon sad/scold;
+      Floramon sad; Apemon happy/sad; Dolphmon happy/sad.
+    - Renders: Kiwimon pecks, SaberLeomon lowers its head, Candlemon slumps, Dolphmon curls.
+    - The measures that exposed this: whole-body travel doesn't catch a still head (`species_anim_audit.py`),
+      absolute motion catches tiny gestures, and head tilt vs the template catches a still head.
+- **User: SaberLeomon's pet (0x0B) looked weird; its happy idle looks good.** The pet used the shared DW2 cheer (a
+  battle crouch). It now uses Garurumon's own pet reaction (`slots_by_dw2`: template, `mapping_by_dw2`:
+  structural): it rears up with its head raised, like Garurumon's. Plain mapping barely moved it.
+  - Raidramon and Tapirmon also use the DW2 cheer for pet and were "weak" in the audit; switch them the same way
+    if they look off.
+- **User: hates the backflip in the pet reaction**, on Garurumon too. On SaberLeomon only the limbs spun a full
+  lap while the torso stayed upright.
+  - **Measured:** Garurumon 0x0B torso rotation peaks at 140° around ticks 33–48.
+  - **Fix:** new moveset option **`cut_by_dw2`** ({dw2 id: {slot: frame}}). It keeps the clip up to that frame,
+    eases back to the idle pose over 6 frames and holds it, and drops the template's root motion after the cut.
+    SaberLeomon 0x0B is cut at 31: max bone rotation after frame 30 is now 30°. The render shows a dip, a proud
+    head-raise, then idle.
+  - Garurumon's own (original) pet still flips; changing it would mean editing the retail GARU.MMD.
 
 ## Appendix: handy numbers (US DW1)
 

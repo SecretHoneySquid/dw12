@@ -840,6 +840,8 @@ def main():
                 tgt, output_frames, root_track, root_records, extra_ops = retarget_cache[slot]
             elif src == "template" and not static:
                 configured = "special" if retarget_special else "plain"
+                # per-species forced mapping ("mapping_by_dw2": {dw2 id: {slot: name}}): no automatic choice
+                forced = moveset.get("mapping_by_dw2", {}).get(f"{did:#x}", {}).get(f"{slot:#04x}")
                 # damp airborne phases only in locomotion (a bounding run); hit reactions keep the template's knock-up
                 locomotion = f"{slot:#04x}" in moveset.get("hop_slots", [])
                 hop = moveset.get("hop", 1.0) if locomotion else 1.0
@@ -855,6 +857,8 @@ def main():
                 alternatives = ("neck", "structural", "plain", "special", "rigid") if head_check else \
                     ("structural", "plain", "special", "rigid")
                 order = [configured] + ([m for m in alternatives if m != configured] if not locomotion else [])
+                if forced:
+                    order = [forced]
                 best, want = None, None
                 for name in order:
                     free = lambda m: [x[0] if isinstance(x, tuple) else x for x in m]  # noqa: E731
@@ -917,6 +921,26 @@ def main():
                                 if 3 <= c < 6:
                                     a0 += round((bone[c] - a0) / A.TURN) * A.TURN
                                 bone[c] = a0 + (bone[c] - a0) * w
+            cut = moveset.get("cut_by_dw2", {}).get(f"{did:#x}", {}).get(f"{slot:#04x}")
+            if cut is not None and not static:
+                # keep frames before `cut`, then ease back to the idle pose and hold it (e.g. drop a template's
+                # backflip); the template's root motion after the cut is dropped too
+                rest, ease = track(0)[0][0], 6
+                start = [list(b) for b in tgt[min(cut, len(tgt) - 1)]]
+                for f in range(cut, len(tgt)):
+                    w = min(1.0, (f - cut + 1) / ease)
+                    row2 = []
+                    for b0, r in zip(start, rest):
+                        bone = []
+                        for c in range(9):
+                            a1 = r[c]
+                            if 3 <= c < 6:
+                                a1 += round((b0[c] - a1) / A.TURN) * A.TURN
+                            bone.append(b0[c] + (a1 - b0[c]) * w)
+                        row2.append(bone)
+                    tgt[f] = row2
+                root_records = [(f, r) for f, r in root_records if f <= cut]
+                root_track = None if root_track is None else root_track[:cut] + [root_track[cut - 1]] * (len(root_track) - cut)
             real_first = tgt[0]
             tgt = finalize(tgt)
             has_scale = any(abs(v - 4096) > A.TOL["scale"] for fr in tgt for b in fr for v in b[:3])

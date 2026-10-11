@@ -839,7 +839,7 @@ index afdc8f6..c40cc06 100644
  
    PARTNER_ENTITY.digimonEntity.stats.base.moves[0] = 0x2e;
 diff --git a/src/main/file_table_us.c b/src/main/file_table_us.c
-index 603d839..14ecba2 100644
+index 603d839..ea98b4a 100644
 --- a/src/main/file_table_us.c
 +++ b/src/main/file_table_us.c
 @@ -3,10 +3,10 @@
@@ -872,27 +872,27 @@ index 603d839..14ecba2 100644
 -	{ 0x00024331, 0x00020788, "VS_REL.BIN" },
 +	{ 0x00024318, 0x00006cfc, "TRN_REL.BIN" },
 +	{ 0x00024326, 0x00005590, "TRN2_REL.BIN" },
-+	{ 0x00028390, 0x00020804, "VS_REL.BIN" },
++	{ 0x0002838f, 0x00020804, "VS_REL.BIN" },
  	{ 0x00024372, 0x000a5000, "PSX.EXE" },
  	{ 0x000244bc, 0x01a5e000, "MMM.DAT" },
 +	{ 0x0002806e, 0x00017900, "VEED.MMD" }, /* dw12 type 180 */
-+	{ 0x0002809e, 0x000180d2, "VEEM.MMD" }, /* dw12 type 181 */
++	{ 0x0002809e, 0x00018198, "VEEM.MMD" }, /* dw12 type 181 */
 +	{ 0x000280cf, 0x00017d28, "GAZI.MMD" }, /* dw12 type 182 */
-+	{ 0x000280ff, 0x00018046, "GIZA.MMD" }, /* dw12 type 183 */
-+	{ 0x00028130, 0x00018474, "FLAM.MMD" }, /* dw12 type 184 */
-+	{ 0x00028161, 0x0001861c, "RAID.MMD" }, /* dw12 type 185 */
-+	{ 0x00028192, 0x00011bc4, "GOMA.MMD" }, /* dw12 type 186 */
-+	{ 0x000281b6, 0x00011e38, "CAND.MMD" }, /* dw12 type 187 */
-+	{ 0x000281da, 0x000124ac, "FLOR.MMD" }, /* dw12 type 188 */
-+	{ 0x000281ff, 0x0001322e, "CRAB.MMD" }, /* dw12 type 189 */
-+	{ 0x00028226, 0x00017890, "KIWI.MMD" }, /* dw12 type 190 */
-+	{ 0x00028256, 0x00018244, "TRIC.MMD" }, /* dw12 type 191 */
-+	{ 0x00028287, 0x00012acc, "TAPI.MMD" }, /* dw12 type 192 */
-+	{ 0x000282ad, 0x0001775c, "APEM.MMD" }, /* dw12 type 193 */
-+	{ 0x000282dc, 0x00017d28, "DOLP.MMD" }, /* dw12 type 194 */
-+	{ 0x0002830c, 0x00018040, "DEMI.MMD" }, /* dw12 type 195 */
-+	{ 0x0002833d, 0x00011560, "MUSH.MMD" }, /* dw12 type 196 */
-+	{ 0x00028360, 0x00017b6a, "SABR.MMD" }, /* dw12 type 197 */
++	{ 0x000280ff, 0x0001759c, "GIZA.MMD" }, /* dw12 type 183 */
++	{ 0x0002812e, 0x000184e8, "FLAM.MMD" }, /* dw12 type 184 */
++	{ 0x0002815f, 0x000186ae, "RAID.MMD" }, /* dw12 type 185 */
++	{ 0x00028190, 0x00011bc4, "GOMA.MMD" }, /* dw12 type 186 */
++	{ 0x000281b4, 0x00011d40, "CAND.MMD" }, /* dw12 type 187 */
++	{ 0x000281d8, 0x000122ca, "FLOR.MMD" }, /* dw12 type 188 */
++	{ 0x000281fd, 0x0001322e, "CRAB.MMD" }, /* dw12 type 189 */
++	{ 0x00028224, 0x0001794a, "KIWI.MMD" }, /* dw12 type 190 */
++	{ 0x00028254, 0x00018244, "TRIC.MMD" }, /* dw12 type 191 */
++	{ 0x00028285, 0x00012ab6, "TAPI.MMD" }, /* dw12 type 192 */
++	{ 0x000282ab, 0x00016eb0, "APEM.MMD" }, /* dw12 type 193 */
++	{ 0x000282d9, 0x00018074, "DOLP.MMD" }, /* dw12 type 194 */
++	{ 0x0002830a, 0x00018080, "DEMI.MMD" }, /* dw12 type 195 */
++	{ 0x0002833b, 0x00011426, "MUSH.MMD" }, /* dw12 type 196 */
++	{ 0x0002835e, 0x0001839a, "SABR.MMD" }, /* dw12 type 197 */
  	{ 0x00000000, 0x00000000, "NULL" },
  };
  // clang-format on

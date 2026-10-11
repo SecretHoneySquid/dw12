@@ -1,5 +1,5 @@
 {
-  "_comment": "Standard moveset (G3): DW1 animation slot -> DW2 animation id. Slots not listed use 'default'; 'static' holds the idle pose. DW1 slots (from the code): 0/1 idle, 2 walk, 3 slow walk, 4 run, 5/7 happy/unhappy idle emotes, 8 eat, 9 sleep, 0xa toilet, 0x21 battle idle/move, 0x22 stun (loop), 0x23/0x24 battle walk (low HP / normal; 0x24 also battle intro), 0x25 block, 0x28/0x29 hit, 0x2a victory, 0x2b faint. 'template' retargets the DW1 template's same slot onto the new skeleton; template_slot_donors_by_dw2 can choose a different DW1 donor for selected species/slots, and template_slot_sources_by_dw2 can route a species' target slot to another slot from that donor. retarget_special_slots uses head/body-aware mapping for expressive emotes and reactions; finite complex slots in retarget_complex_slots are expanded to their full timeline and flattened, while retarget_complex_loop_slots selects clips that loop forever. Techs: new slot tech_first_slot+i = the template's tech at list position 'pos' ('element' = first tech of the template's element, required by evolution; 'last' = finisher) animated with DW2 anim 'dw2'. 'hop': how much of the template's airborne phase (both feet off the ground, e.g. Tyrannomon's bounding run) a retargeted walk keeps (only in 'hop_slots'); feet are otherwise kept at the template's height above the ground. Battle reactions 0x22/0x25/0x28/0x29 use the template's own animations, retargeted with the plain limb mapping (the body-aware one flung Flamedramon's legs up): DW2's hit clips are 20 light hit, 21 heavier hit, 22 knocked to the ground, 90 getting back up (stag3000/fighter.c), none of which matches DW1's stun loop, block, or front/back hit reaction. 'head_check_by_dw2': species ('all') or species -> slots whose emotes must also match the template's head motion (neck-chain mapping tried first); Triceramon, whose head stayed still against Monochromon's raised/lowered head. 'slots_by_dw2': per-species slot sources. Flamedramon's happy emote (0x05) uses DW2 anim 10 (its cheer): Tyrannomon's happy emote is a neck-stretching roar that a compact biped can't reproduce and looked frozen. 'blend_in': frames over which a per-species DW2 override clip eases in from the idle pose. Condition gestures 0x0E-0x13 (sick/injured, 0x0F, poop, sleepy, tired, unhappy; partner.c updateConditionAnimation) retarget the template's own gestures; they were static placeholders, which looked frozen (user playtest). Toilet 0x0A, training/script slots 0x15-0x18, 0x1B, 0x1C retarget the template's own clips (were static or DW2 idle placeholders); 0x17/0x18/0x1C are complex forever-loops on some templates. Condition gestures 0x0E-0x12 on Gizamon, Candlemon, Crabmon, Kiwimon, Apemon, DemiDevimon (and Veemon 0x0E/0x12) come from donors (Birdramon/Agumon/Garurumon/Devimon/Tyrannomon) picked by test builds for 10-50 % body travel: their own templates gave 3-7 % (DW1's own droop loops are 10-15 %), which looked frozen.",
+  "_comment": "Standard moveset (G3): DW1 animation slot -> DW2 animation id. Slots not listed use 'default'; 'static' holds the idle pose. DW1 slots (from the code): 0/1 idle, 2 walk, 3 slow walk, 4 run, 5/7 happy/unhappy idle emotes, 8 eat, 9 sleep, 0xa toilet, 0x21 battle idle/move, 0x22 stun (loop), 0x23/0x24 battle walk (low HP / normal; 0x24 also battle intro), 0x25 block, 0x28/0x29 hit, 0x2a victory, 0x2b faint. 'template' retargets the DW1 template's same slot onto the new skeleton; template_slot_donors_by_dw2 can choose a different DW1 donor for selected species/slots, and template_slot_sources_by_dw2 can route a species' target slot to another slot from that donor. retarget_special_slots uses head/body-aware mapping for expressive emotes and reactions; finite complex slots in retarget_complex_slots are expanded to their full timeline and flattened, while retarget_complex_loop_slots selects clips that loop forever. Techs: new slot tech_first_slot+i = the template's tech at list position 'pos' ('element' = first tech of the template's element, required by evolution; 'last' = finisher) animated with DW2 anim 'dw2'. 'hop': how much of the template's airborne phase (both feet off the ground, e.g. Tyrannomon's bounding run) a retargeted walk keeps (only in 'hop_slots'); feet are otherwise kept at the template's height above the ground. Battle reactions 0x22/0x25/0x28/0x29 use the template's own animations, retargeted with the plain limb mapping (the body-aware one flung Flamedramon's legs up): DW2's hit clips are 20 light hit, 21 heavier hit, 22 knocked to the ground, 90 getting back up (stag3000/fighter.c), none of which matches DW1's stun loop, block, or front/back hit reaction. 'head_check_by_dw2': species ('all') or species -> slots whose emotes must also match the template's head motion (neck-chain mapping tried first); Triceramon, whose head stayed still against Monochromon's raised/lowered head. 'slots_by_dw2': per-species slot sources. Flamedramon's happy emote (0x05) uses DW2 anim 10 (its cheer): Tyrannomon's happy emote is a neck-stretching roar that a compact biped can't reproduce and looked frozen. 'blend_in': frames over which a per-species DW2 override clip eases in from the idle pose. Condition gestures 0x0E-0x13 (sick/injured, 0x0F, poop, sleepy, tired, unhappy; partner.c updateConditionAnimation) retarget the template's own gestures; they were static placeholders, which looked frozen (user playtest). Toilet 0x0A, training/script slots 0x15-0x18, 0x1B, 0x1C retarget the template's own clips (were static or DW2 idle placeholders); 0x17/0x18/0x1C are complex forever-loops on some templates. Condition gestures 0x0E-0x12 on Gizamon, Candlemon, Crabmon, Kiwimon, Apemon, DemiDevimon (and Veemon 0x0E/0x12) come from donors (Birdramon/Agumon/Garurumon/Devimon/Tyrannomon) picked by test builds for 10-50 % body travel: their own templates gave 3-7 % (DW1's own droop loops are 10-15 %), which looked frozen. 'mapping_by_dw2': force a mapping per species/slot. DemiDevimon's scolds use structural: its whole body is its head, and only structural gives it Patamon's head tilt (other mappings moved it without tilting: looked frozen). Eat/mood/scold slots where the head stayed still (fix_still_heads.py: template head tilts >25 deg, ours <30 % of it) force the structural mapping, keeping only results within 1.6x the template's tilt. SaberLeomon's pet (0x0B) uses Garurumon's own pet reaction (rears up, head raised) instead of the DW2 cheer, which looked odd (user). 'cut_by_dw2': {dw2 id: {slot: frame}}: keep the clip up to that frame, then ease back to idle. SaberLeomon's pet keeps Garurumon's rear-up and drops its backflip (frames ~33-48; only the limbs spun on SaberLeomon).",
   "default": "static",
   "slots": {
     "0x00": 0,
@@ -60,7 +60,6 @@
       "0x05": 50,
       "0x07": 50,
       "0x0d": 45,
-      "0x19": 50,
       "0x22": 45,
       "0x25": 50,
       "0x0e": 21,
@@ -174,7 +173,66 @@
   "slots_by_dw2": {
     "0x92": {
       "0x05": 10
+    },
+    "0xcd": {
+      "0x0b": "template"
     }
   },
-  "blend_in": 6
+  "blend_in": 6,
+  "mapping_by_dw2": {
+    "0xd9": {
+      "0x0c": "structural",
+      "0x19": "structural",
+      "0x08": "structural"
+    },
+    "0x91": {
+      "0x08": "structural"
+    },
+    "0x84": {
+      "0x05": "structural",
+      "0x08": "structural",
+      "0x0d": "structural"
+    },
+    "0x92": {
+      "0x08": "structural"
+    },
+    "0x93": {
+      "0x08": "structural"
+    },
+    "0xbc": {
+      "0x07": "structural",
+      "0x0c": "structural"
+    },
+    "0xbf": {
+      "0x07": "structural",
+      "0x08": "structural"
+    },
+    "0xc6": {
+      "0x08": "structural"
+    },
+    "0xce": {
+      "0x08": "structural"
+    },
+    "0xcf": {
+      "0x05": "structural",
+      "0x07": "structural"
+    },
+    "0xd2": {
+      "0x05": "structural",
+      "0x07": "structural",
+      "0x08": "structural"
+    },
+    "0xdb": {
+      "0x08": "structural"
+    },
+    "0xcd": {
+      "0x08": "structural",
+      "0x0b": "structural"
+    }
+  },
+  "cut_by_dw2": {
+    "0xcd": {
+      "0x0b": 31
+    }
+  }
 }
