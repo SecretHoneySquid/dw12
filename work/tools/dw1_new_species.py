@@ -812,6 +812,8 @@ def main():
                 src = tech_dw2[slot - first_tech]
             else:
                 src = moveset["slots"].get(f"{slot:#04x}", moveset["default"])
+                # per-species override ("slots_by_dw2": {dw2 id: {slot: source}}), e.g. a DW2 clip instead of the template
+                src = moveset.get("slots_by_dw2", {}).get(f"{did:#x}", {}).get(f"{slot:#04x}", src)
                 donor = slot_donors.get(slot, tmpl) if src == "template" else tmpl
                 ctx = anim_context(donor)
                 source_slot = ctx["slot_sources"].get(slot, slot)
@@ -848,7 +850,8 @@ def main():
                 # "head_check_by_dw2" species (moveset) also try the neck-chain mapping first and must match the
                 # template's head motion (measured against the torso); off by default, since the head reading is
                 # unreliable on some body plans and would reshuffle species already confirmed in game
-                head_check = f"{did:#x}" in moveset.get("head_check_by_dw2", [])
+                hc = moveset.get("head_check_by_dw2", {})   # list: whole species; dict: species -> list of slots
+                head_check = (f"{did:#x}" in hc) if isinstance(hc, list) else                     (f"{slot:#04x}" in hc.get(f"{did:#x}", []) or hc.get(f"{did:#x}") == "all")
                 alternatives = ("neck", "structural", "plain", "special", "rigid") if head_check else \
                     ("structural", "plain", "special", "rigid")
                 order = [configured] + ([m for m in alternatives if m != configured] if not locomotion else [])
@@ -901,6 +904,19 @@ def main():
             else:
                 trk, _ = track(0 if src in ("static", "template") else src)
                 tgt = A.resample(trk, fc, kind == "loop")
+                override = f"{slot:#04x}" in moveset.get("slots_by_dw2", {}).get(f"{did:#x}", {})
+                n_in = moveset.get("blend_in", 0) if override and isinstance(src, int) and slot < first_tech else 0
+                if n_in and not static:
+                    # a DW2 clip can start mid-motion: ease in from the idle pose (angles taken the short way round)
+                    rest = track(0)[0][0]
+                    for f in range(min(n_in, len(tgt))):
+                        w = f / n_in
+                        for b, (bone, r) in enumerate(zip(tgt[f], rest)):
+                            for c in range(9):
+                                a0 = r[c]
+                                if 3 <= c < 6:
+                                    a0 += round((bone[c] - a0) / A.TURN) * A.TURN
+                                bone[c] = a0 + (bone[c] - a0) * w
             real_first = tgt[0]
             tgt = finalize(tgt)
             has_scale = any(abs(v - 4096) > A.TOL["scale"] for fr in tgt for b in fr for v in b[:3])

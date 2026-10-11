@@ -1026,6 +1026,94 @@ These items move from [I] to verified-in-data.
   discipline, happiness, battles and the evolution timer, plus "evolution check at the next hour".
   `INVENTORY` = 0x8013F1DC, `PARTNER_PARA` = 0x8013A1C8, `PARTNER_ENTITY` = 0x80157510 in this build.
 
+## 16. G5: evolution chart page 2 (2026-10-11)
+
+- **Chart code (`game_menu.c`):**
+  - `EVO_CHART_BOXES[62]` holds a 16x16 icon cell per box in `ETCDAT/SBOY.TIM` (VRAM (512, 256), tpage 0x18,
+    16 palettes at (112, 488+k); the chart uses 0..4).
+  - The overview draws only coloured frames per level, with no text headers, so a page can have its own layout.
+    The detail view prints the level name from `DIGIMON_DATA.level`.
+  - Icons only show for raised Digimon (`hasDigimonRaised`), and the detail view only opens for them.
+- **Raised flags:** `setDigimonRaised` stores triggers 0x200+type for types < 0x3F only.
+  - New types now use **triggers 0x2D1 + (type − 180)** (room for 44 types). That range is the 44-trigger run that no
+    SCN script sets, clears or tests (opcodes 0x1C/0x1D, IF conditions, compare-date) and that no C code or data
+    table (chests, Birdramon transport, map light, cups, items 0x180+, medals 0x16C+, prosperity 0xC8+) touches.
+  - This is a conservative scan, not proof.
+- **Icons (`chart_icons.py`):** each new type is rendered small (`species_icon.py`; Veedramon from G1's VEED
+  files) and fitted to the best of SBOY's 16 palettes, with a dark outline.
+  - Placement: 12 go in the sheet's empty cells (u 64..255, v 160); 6 go over the first medal pictures
+    (u 0..95, v 176). `dw12ChartIcons()` uploads them while the chart tab is open (`renderPlayerMenu`) and restores
+    the saved medal pixels on another tab or when the player menu closes (`tickTriangleMenu`).
+  - Preview: `work/out/previews/chart_icons_page2.png`. Mushroomon's icon is weak (pink blob); it is a candidate
+    for hand-drawn art.
+- **`g5_patch_sources.py`** (run by `g3_build.py` after G4):
+  - **Page 2:** L1/R1 switch pages on the chart tab. Page 2 has Rookie/Champion/Ultimate frames in the original
+    colours, 2+2+1 columns, and its own cursor movement (nearest box in the pressed direction).
+  - **Detail view:** `EVOLUTION_PATHS[PARTNER_ROW(id) - 1]`, `dw12ChartBox(id)` for icons of any type, and a CLUT of
+    0x7A07 + 0x40·palette.
+  - `drawEvoChartStrings` takes an `int32_t` (it was `int8_t`, which negated types ≥ 128).
+  - `EVO_CHART_ID_OK` → `dw12ChartIdOk`.
+- **Build notes:**
+  - MWCC here requires a prototype before every new function (the errors only read
+    "string 10000:79 not found").
+  - The linker script discards new `.bss`, so new buffers need an initializer.
+  - Exe 688,128 B (336 sectors). `INVENTORY` = 0x801407F8.
+- **Saves:** evolutions done before this build never recorded raised flags for new types, so their boxes start
+  empty. Each new evolution records them.
+
+- **User playtest, G5:** page 2 appears with L1/R1, icons show after evolving, Koromon's detail lists Veemon, and the
+  medals tab is intact after the chart. **G5 passes.**
+- **Flamedramon's happy emote (0x05) "froze".** The data moved, but Tyrannomon's version is a neck-stretching roar
+  with an open mouth and tail swing. Flamedramon's retarget moved only its arms, and since the emote replaces the
+  breathing idle, it looked frozen. The head check and neck mapping (head motion 0.48×) didn't help.
+  - **Fix:** a per-species slot source (`slots_by_dw2`) makes 0x05 use **DW2 anim 10** (Flamedramon's own cheer),
+    with timing, root motion and sounds still from the template.
+  - **`blend_in`: 6:** override clips ease in from the idle pose, because DW2 10 starts mid-crouch.
+  - `head_check_by_dw2` also accepts species → slot lists (now only Triceramon "all").
+- **"Flamedramon freezes" diagnosed with `redux_anim_log.lua`.** It writes `work/out/<disc>/anim_log.txt`: every
+  change of the partner's animation id or playing bit, the frames reached, and the partner state-machine variables;
+  if a playing animation stops advancing, also the CPU pc and ra. Addresses come from `DW12_SYM` in the prelude.
+  Lua `print` goes to Redux's console, not `redux.log`.
+  - **Finding:** the happy emote 0x05 played and finished normally. The "freeze" was the **condition gesture 0x11
+    (sleepy)** and its siblings 0x0E–0x13 (`updateConditionAnimation`). Since G3 they had been static placeholders
+    (idle pose held under the template's timing), which looked frozen.
+  - **Fix:** 0x0E–0x13 now retarget the template's own gestures. 0x0F, 0x10 and 0x13 are complex clips (in
+    `retarget_complex_slots`); 0x13 loops forever (in `retarget_complex_loop_slots`). All species rebuilt: Veemon
+    tolerance ×4; Gizamon, Crabmon and DemiDevimon gestures are weak (~0.27× template) but move.
+  - The DW2-cheer change to Flamedramon's 0x05 stays; it looks better than the template's roar.
+- **User: Flamedramon works** (sleepy gesture fixed).
+- **Care/emote/training coverage for every new species.**
+  - **Slot meanings, verified in code:**
+    - `updateConditionAnimation`: 0x05 happy, 0x07 sad, 0x0E sick/injured, 0x0F hungry, 0x10 needs toilet,
+      0x11 sleepy, 0x12 tired, 0x13 unhappy.
+    - `tamerTickPraiseScold`: 0x0B praise ("pet"), 0x0C scold, 0x19 flagged scold.
+    - `partnerTickFeedItem`: 0x08 eat, 0x0D refuse; 0x0B favourite food.
+    - `partnerTickSleep`: 0x0B → 0x09 sleep.
+    - Toilet: 0x0A.
+    - Training: TRN offense plays `TRN_TRAINING_ANIM_IDS[template][0]` (a tech slot) and waits for frame `[1]`;
+      TRN2 uses 0x0C, 0x12, 0x16, 0x1B, 0x25.
+  - **Remaining placeholders replaced with template retargets:** 0x0A, 0x15–0x18, 0x1B, 0x1C. 0x17, 0x18 and 0x1C
+    are complex forever-loops on some templates.
+  - **Sizes:** all still fit; Veemon and Raidramon body tolerance is now ×5 (≈2.4° worst case).
+  - **`species_anim_audit.py`** (`work/out/anim_audit.md`):
+    - plays every care/emote/training slot per species and measures body motion against the template's slot;
+    - **no slot frozen or missing; offense training reaches its trigger frame for all 17.**
+    - "Weak" (<0.4×): Candlemon (idle, walks, moods, pet, scold), DemiDevimon (gestures, training 0x15–0x17),
+      Gizamon and Crabmon gestures, Gomamon walks/sleep, and pet (0x0B, DW2 cheer) on Raidramon, Tapirmon and
+      SaberLeomon.
+    - "Strong" readings on idles (DW2 battle idle) and on 0x13: renders of Apemon and Gomamon 0x13 are intact.
+- **User: DemiDevimon froze when hungry** (and likely tired and sleepy).
+  - **Absolute motion matters, not the ratio to the template.** DW1's own condition gestures (0x0E–0x12) are mostly
+    one shared droop loop moving 10–15 % of body height (Ogremon and Biyomon 4–6 %; Birdramon, Agumon, Tyrannomon
+    and Devimon move more).
+  - New species below 8 %: DemiDevimon and Crabmon 3 %, Gizamon 4 %, Kiwimon and Apemon 6 %, Candlemon 7 %;
+    Veemon 7 % on 0x0E/0x12.
+  - **Fix:** 35 test builds (7 species × donors Birdramon/Agumon/Garurumon/Devimon/Tyrannomon). Per slot, the donor
+    with the most motion within 10–50 % went into `template_slot_donors_by_dw2`.
+  - **Result:** all 0x0E–0x12 are now 12–56 % of height. Renders: DemiDevimon's wings droop when hungry, and its
+    body nods when sleepy.
+  - Test-build lesson: job lists written by Windows Python carry ``, so strip them before `xargs`.
+
 ## Appendix: handy numbers (US DW1)
 
 - Agumon: type 3, file `AGUM.MMD` at sector `0xA0B`, `0x1194C` bytes, 36 sectors allocated.
