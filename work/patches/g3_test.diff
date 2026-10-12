@@ -69,7 +69,7 @@ index 409cb25..eb8209f 100644
  
  void partnerTick(int32_t instanceId);
 diff --git a/src/evl/evl.c b/src/evl/evl.c
-index e6270fe..5a1e13a 100644
+index e6270fe..5d24292 100644
 --- a/src/evl/evl.c
 +++ b/src/evl/evl.c
 @@ -1300,7 +1300,7 @@ void EVL_applyEvolution(Entity *entity, Stats *stats, PartnerPara *para, int16_t
@@ -90,6 +90,36 @@ index e6270fe..5a1e13a 100644
  	para->careMistakes = 0;
  	para->battles = 0;
  	level = DIGIMON_DATA[newId].level;
+@@ -1405,6 +1405,12 @@ void EVL_applyEvolution(Entity *entity, Stats *stats, PartnerPara *para, int16_t
+ 	PARTNER_ENTITY.digimonEntity.stats.base.moves[0] = i + 0x2e;
+ 	PARTNER_ENTITY.digimonEntity.stats.base.moves[1] = 0xff;
+ 	PARTNER_ENTITY.digimonEntity.stats.base.moves[2] = 0xff;
++	for (i = 0; i < 16; i++) {
++		if (DIGIMON_DATA[newId].moves[i] >= 122 && DIGIMON_DATA[newId].moves[i] < 123) {
++			learnMove(DIGIMON_DATA[newId].moves[i]);
++			PARTNER_ENTITY.digimonEntity.stats.base.moves[1] = i + 0x2e;
++		}
++	}
+ 	if (DIGIMON_DATA[newId].level < 3) {
+ 		PARTNER_ENTITY.digimonEntity.stats.base.moves[0] = 0x2e;
+ 	}
+diff --git a/src/main/efe.c b/src/main/efe.c
+index 33685e5..eca6d54 100644
+--- a/src/main/efe.c
++++ b/src/main/efe.c
+@@ -1006,7 +1006,11 @@ void getEFEDATEntry(int32_t id)
+ 	CdlLOC loc;
+ 
+ 	id -= 0x100;
+-	sector = EFEDAT_CD_LOCATION[0] + (id * 0xA);
++	if (id >= 122) {
++		sector = 0x2838f + (id - 122) * 0xA;
++	} else {
++		sector = EFEDAT_CD_LOCATION[0] + (id * 0xA);
++	}
+ 	CdIntToPos(sector, &loc);
+ }
+ 
 diff --git a/src/main/evl.c b/src/main/evl.c
 index 3d9141c..f4aa5c6 100644
 --- a/src/main/evl.c
@@ -839,7 +869,7 @@ index afdc8f6..c40cc06 100644
  
    PARTNER_ENTITY.digimonEntity.stats.base.moves[0] = 0x2e;
 diff --git a/src/main/file_table_us.c b/src/main/file_table_us.c
-index 603d839..ea98b4a 100644
+index 603d839..e72c804 100644
 --- a/src/main/file_table_us.c
 +++ b/src/main/file_table_us.c
 @@ -3,10 +3,10 @@
@@ -860,7 +890,7 @@ index 603d839..ea98b4a 100644
  	{ 0x00024168, 0x00002054, "EAB_REL.BIN" },
  	{ 0x0002416d, 0x00001534, "ENDI_REL.BIN" },
 -	{ 0x00024170, 0x00009008, "EVL_REL.BIN" },
-+	{ 0x00024170, 0x00009030, "EVL_REL.BIN" },
++	{ 0x00024170, 0x000090b8, "EVL_REL.BIN" },
  	{ 0x00024183, 0x0000d96c, "FISH_REL.BIN" },
  	{ 0x0002419f, 0x000101ec, "KAR_REL.BIN" },
  	{ 0x000241c0, 0x00073428, "MOV_REL.BIN" },
@@ -872,7 +902,7 @@ index 603d839..ea98b4a 100644
 -	{ 0x00024331, 0x00020788, "VS_REL.BIN" },
 +	{ 0x00024318, 0x00006cfc, "TRN_REL.BIN" },
 +	{ 0x00024326, 0x00005590, "TRN2_REL.BIN" },
-+	{ 0x0002838f, 0x00020804, "VS_REL.BIN" },
++	{ 0x00028399, 0x00020804, "VS_REL.BIN" },
  	{ 0x00024372, 0x000a5000, "PSX.EXE" },
  	{ 0x000244bc, 0x01a5e000, "MMM.DAT" },
 +	{ 0x0002806e, 0x00017900, "VEED.MMD" }, /* dw12 type 180 */
@@ -890,7 +920,7 @@ index 603d839..ea98b4a 100644
 +	{ 0x00028285, 0x00012ab6, "TAPI.MMD" }, /* dw12 type 192 */
 +	{ 0x000282ab, 0x00016eb0, "APEM.MMD" }, /* dw12 type 193 */
 +	{ 0x000282d9, 0x00018074, "DOLP.MMD" }, /* dw12 type 194 */
-+	{ 0x0002830a, 0x00018080, "DEMI.MMD" }, /* dw12 type 195 */
++	{ 0x0002830a, 0x0001800a, "DEMI.MMD" }, /* dw12 type 195 */
 +	{ 0x0002833b, 0x00011426, "MUSH.MMD" }, /* dw12 type 196 */
 +	{ 0x0002835e, 0x0001839a, "SABR.MMD" }, /* dw12 type 197 */
  	{ 0x00000000, 0x00000000, "NULL" },
@@ -1395,10 +1425,31 @@ index d2dc8ec..f16cce1 100644
  	RECT rect1;
  	RECT rect2;
 diff --git a/src/main/item.c b/src/main/item.c
-index d213edc..d4d7763 100644
+index d213edc..4ba1ac4 100644
 --- a/src/main/item.c
 +++ b/src/main/item.c
-@@ -1920,9 +1920,9 @@ uint8_t ITEM_CLUT_DATA[128] = {
+@@ -120,7 +120,7 @@ uint8_t MOVE_LEARN_CHANCES[58][3] = {
+ 
+ MOVE_NAMES_TEXT
+ 
+-Move MOVE_DATA[122] = {
++Move MOVE_DATA[123] = {
+ 	{
+ 		0x00015f90, 0x009b, 0x1b, 0x1a, 0x02,
+ 		0x00, 0x03, 0x37, 0x08, 0x01,
+@@ -739,6 +739,11 @@ Move MOVE_DATA[122] = {
+ 		0x04, 0x00, 0x46, 0x00, 0x00,
+ 		0x00, 0x00,
+ 	},
++	{
++		0x00057e40, 0x005a, 0x0f, 0x01, 0x02,
++		0x02, 0x00, 0x46, 0x00, 0x00,
++		0x00, 0x00,
++	},
+ };
+ 
+ Item ITEM_PARA[128] = {
+@@ -1920,9 +1925,9 @@ uint8_t ITEM_CLUT_DATA[128] = {
  };
  
  uint8_t EVOLUTION_ITEM_TARGET[44] = {
@@ -1411,7 +1462,7 @@ index d213edc..d4d7763 100644
  	0x16, 0x17, 0x34, 0x35, 0x0c, 0x1a, 0x28, 0x36,
  	0x0d, 0x1b, 0x29, 0x37, 0x0e, 0x1c, 0x2a, 0x38,
  	0x3b, 0x3c, 0x3d, 0x3e,
-@@ -2192,7 +2192,7 @@ void handleEvoItems(int16_t item)
+@@ -2192,7 +2197,7 @@ void handleEvoItems(int16_t item)
  		}
  	} else {
  		level = DIGIMON_DATA[EVOLUTION_ITEM_TARGET[item - 0x47]].level - 1;
@@ -1420,7 +1471,7 @@ index d213edc..d4d7763 100644
  			return;
  		}
  		EVOLUTION_TARGET = EVOLUTION_ITEM_TARGET[item - 0x47];
-@@ -2890,7 +2890,7 @@ void handleFood(int16_t itemId)
+@@ -2890,7 +2895,7 @@ void handleFood(int16_t itemId)
  		break;
  	}
  
@@ -1429,7 +1480,7 @@ index d213edc..d4d7763 100644
  		energy = energy * 14 / 10;
  		happiness += 2;
  	}
-@@ -2944,7 +2944,7 @@ void handlePortaPotty(void)
+@@ -2944,7 +2949,7 @@ void handlePortaPotty(void)
  {
  	if (PARTNER_PARA.condition & CONDITION_POOPY) {
  		PARTNER_PARA.poopLevel =
@@ -1438,7 +1489,7 @@ index d213edc..d4d7763 100644
  		PARTNER_PARA.condition &= ~CONDITION_POOPY;
  		handlePoopWeightLoss(ENTITY_TABLE[1]->type);
  	}
-@@ -2964,9 +2964,9 @@ void addEnergy(int16_t amount)
+@@ -2964,9 +2969,9 @@ void addEnergy(int16_t amount)
  {
  	PARTNER_PARA.energyLevel += amount;
  	if (PARTNER_PARA.energyLevel >
@@ -1451,7 +1502,7 @@ index d213edc..d4d7763 100644
  }
  
 diff --git a/src/main/main.c b/src/main/main.c
-index 79a57ff..dfe3d91 100644
+index 79a57ff..c567ba2 100644
 --- a/src/main/main.c
 +++ b/src/main/main.c
 @@ -240,7 +240,7 @@ char MAIN_D_8012CEA0[] = "\\ETCNA\\TITLE2.TIM";
@@ -1718,8 +1769,8 @@ index 79a57ff..dfe3d91 100644
 +		0x00,
 +		0x0a,
 +		{
-+			0x2b, 0x2c, 0x2f, 0x2a, 0x0d, 0x09, 0x0e, 0x47,
-+			0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
++			0x2b, 0x2c, 0x2f, 0x2a, 0x0d, 0x09, 0x0e, 0x7a,
++			0x47, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
 +		},
 +		0x00,
 +	},
@@ -1758,6 +1809,19 @@ index 79a57ff..dfe3d91 100644
  };
  
  DIGIMON_NAMES_TEXT
+diff --git a/src/main/main_menu.c b/src/main/main_menu.c
+index 7b9d405..bd6cc82 100644
+--- a/src/main/main_menu.c
++++ b/src/main/main_menu.c
+@@ -2206,7 +2206,7 @@ void drawMoveName(long type, int32_t anim, int32_t color, int32_t pos)
+ 
+ 	if (anim >= 0x2E && anim < 0x3E) {
+ 		move = DIGIMON_DATA[type].moves[anim - 0x2E];
+-		if (move >= 0 && move < 0x79) {
++		if (move >= 0 && (move < 0x79 || (move >= 122 && move < 123))) {
+ 			drawString(MOVE_NAMES[move], color, pos);
+ 		}
+ 	}
 diff --git a/src/main/map.c b/src/main/map.c
 index 737af0f..0ca1b4a 100644
 --- a/src/main/map.c
@@ -3224,6 +3288,20 @@ index a14c3a3..f2eab83 100644
  		}
  		width = (spriteU != 0xf0) ? 16 : 15;
  		height = (spriteV != 0xf0) ? 16 : 15;
+diff --git a/text/main/item.yaml b/text/main/item.yaml
+index 38da166..a27fda8 100644
+--- a/text/main/item.yaml
++++ b/text/main/item.yaml
+@@ -387,6 +387,9 @@ MOVE_NAMES:
+     - ja: あわ
+       en_us: Bubble
+     - NULL
++    - name: STR_MOVE_NAME_DEMI_DART
++      ja: デビダーツ
++      en_us: Demi Dart
+ 
+ STR_IS_SICK:
+   ja: は病気になってしまった！
 diff --git a/text/main/main.yaml b/text/main/main.yaml
 index 7d9e763..d84ad89 100644
 --- a/text/main/main.yaml

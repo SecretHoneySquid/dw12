@@ -1140,6 +1140,122 @@ These items move from [I] to verified-in-data.
     head-raise, then idle.
   - Garurumon's own (original) pet still flips; changing it would mean editing the retail GARU.MMD.
 
+## 17. Research: new techs from DW2 (2026-10-12)
+
+- **DW1 tech capacity:**
+  - `MOVE_DATA[122]` (power, MP, range, specialty, status, accuracy) and `MOVE_NAMES` (122 + NULL).
+  - Tech ids in `DIGIMON_DATA.moves` are `uint8`.
+  - **Learned techs are a 128-bit field** (`PartnerEntity.learnedMoves`; the save copies 0x10 bytes,
+    `main_menu.c:3943/4007`), so **ids 122–127 are free without touching the save format**. More needs a save
+    change.
+- **DW1 tech effects** (`EFEDAT.EFE`, `btl/battle_effect.c`):
+  - One 0x5000-byte block per tech, indexed by tech id (`getEFEDATEntry(id + 0x100)`); the file holds exactly 122.
+    The loader accepts ids < 0x17A.
+  - A block starts with 10 section offsets, then counts, then a script for an EFE bytecode VM (~450 `BTL_`
+    functions) plus TIM/TMD resources.
+  - The script also **applies the damage** (`BTL_checkCollision*`, `BTL_applyBoxAttackHit`), not only the visuals,
+    and holds the per-type compatibility/anchor lists.
+- **DW2 skills** (WAZADATA, file 0x25B; `src/main/skill.c`; parsed to `work/out/dw2_skills.json`):
+  - **256 skills**, 0x44 bytes each: name, description, power (early ones 20–60), MP, cast anim (0–2),
+    type (attack 190, others support/status), target, rank, specialty (DW2's 0–5, plus 6 = random), status and
+    buff flags.
+  - The visuals are `fxFiles`: up to 3 cast and 3 hit effects, each a **DW2 model + bone animation** (60 frames)
+    spawned at caster/target offsets (`Stg30_SpawnSkillCastFx`). They are the same formats `dw2_model.py` /
+    `dw1_anim.py` already convert.
+- **Feasible paths:**
+  1. **New DW1 techs with DW2 names and stats, cloned DW1 effects.** Clone a similar DW1 tech's EFE block (script,
+     damage, visuals, compatibility list incl. the template types) into ids 122+, add `MOVE_DATA` and
+     `MOVE_NAMES` rows, recolour the block's TIM palette to tell them apart, and put them in species' tech lists.
+     Low risk, no new engine code.
+  2. **Real DW2 visuals.** Convert the skill's effect models to TMD + animation and either
+     (a) put them inside an EFE block and drive them from its script (needs the EFE object/render opcodes
+     reverse-engineered), or (b) draw them from new C code beside a cloned script's damage logic.
+     Bigger; (a) is the cleaner long-term route.
+  3. **More than 6 new techs:** extend the learned-tech bits (save format change).
+
+## 18. G6: new techs with DW2 effects (2026-10-12)
+
+- **EFE block format** (verified in `btl/battle_effect.c`, `main/efe.c`; disassembler `tools/efe_disasm.py`):
+  - **Header:** 13 words, then data at block + 0x34. Fields: startScript, initScript, uvAnims, uvAnimsEnd,
+    subEffects, tmdStart, tmdEnd, timStart, timEnd, dataEnd, unk28 (3–11 in retail; not read by the loader),
+    numSubEffects, effectId (= 0x100 + tech id; the loader rejects a mismatch).
+  - **Kept in memory:** only block + 0x34 .. tmdEnd. The TIM is uploaded and then overwritten.
+  - **Contexts:** the sub-effect contexts (28 B each) must end exactly at the TMD, because spawn searches
+    contexts up to the TMD pointer. The loader zeroes 32 B of uvAnims per TMD object.
+  - **Texture slot:** 256×32 at 4bpp and up to 6 CLUT rows. TMD CBA = 0x7A08 + 0x40·row. The loader adds the
+    slot offset and replaces the TSB page bits, so blend mode (abr) bits are kept.
+- **Script VM:** 18 opcodes plus 97 sub-ops. Variables are `l[x]` (current instance) or `g[x]` (block data).
+  - `br` jumps when the comparison is TRUE (the compare helpers return 0 for true).
+  - An instance is free when its `frame` is −1.
+  - The engine increments `frame` and then runs `tick` for each context, then runs `draw` for each.
+  - `ld.idx` reads `g16[table + 2·var]`.
+- **Rotations (verified):**
+  - `RotMatrixYXZ` = Ry·Rx·Rz (`matrixToEuler2` inverts it this way).
+  - `drawTMDYXZ` draws with R·S at the instance's transform, so facing is `ry += caster facing`.
+  - Positions turn with `EFERotateVector` (Ry for (0, f, 0)).
+  - DW1 forward is −z, the same as DW2 model forward, so effect space = fighter space ÷ 5.11.
+- **DW2 effects** (`fxmodel.c`, `fighter.c`; verified):
+  - Each skill has up to 3 cast and 3 hit models, each with a 60-frame bone animation.
+  - Bones are mostly flipbook frames: hidden (scale 0) except for a few frames.
+  - The caster's animation is 50/60/70 for cast type 0/1/2.
+  - Polygons are single-sided (nclip), with Gouraud lighting; semi-transparent ones mostly use abr 1 (additive).
+  - DW2's effect frame rate is not fixed in code. **Inferred ~30 fps** (`RATE` 1.5 frames per DW1 tick); tune
+    in playtest.
+- **Converter** `tools/dw2_fx_efe.py` (spec `species/new_techs.json`):
+  - Parts become TMD objects, one per visible bone, with unlit raw-texture prims `0x2F`/`0x27` (opaque
+    `0x2D`/`0x25`).
+  - Textures are islands per model + CLUT, box-filtered to 50 %, with palettes merged to ≤ 6 (median cut,
+    STP kept, index 0 transparent), shelf-packed into 256×32.
+  - Baked tables hold per-tick position, YXZ rotation and scale for the visible ticks only. Leading hidden
+    ticks become a spawn delay.
+  - **Script:**
+    - **Controller:** faces the target until `fire_frame` (Spit Fire: 11), anchors at the template's tech
+      bone, then spawns the carriers.
+    - **Carriers:** caster, projectile (steers to the target, box hit `checkCollisionWithDefaultPower`, then
+      spawns the hit parts) or target.
+    - **Tracks:** each copies the carrier transform and draws one object.
+- **Simulator** `tools/efe_sim.py`: a Python port of the VM plus a side-view renderer of the draw calls, which
+  checks bytecode, transforms and texture packing without the emulator.
+- **Game side** (`tools/g6_patch_sources.py`):
+  - `MOVE_DATA[122+n]` rows and `MOVE_NAMES` entries (after the NULL of id 121).
+  - `getEFEDATEntry` reads ids ≥ 122 from DW12.BIN (blocks follow the MMDs, 10 sectors each).
+  - `drawMoveName` accepts the ids.
+  - Evolution learns and equips (slot 2) any id ≥ 122 in the new form's list, so these are signature techs.
+    Vanilla learning (brains table, evolution specialty ranges, battle `MOVE_LEARN_CHANCES[58]`) never offers
+    them.
+  - The species builder gives a new tech its DW2 cast animation.
+- **DW2 texture animation** (`Gfx_AnimateModelTex`, `games/dw2 src/main/anim.c`; verified):
+  - Most effect models copy an image rect and a CLUT row per frame (DR_MOVE) after a 0xFE marker in the model.
+  - The file's destination area is only a placeholder. Demi Dart's "colourful circle" was that placeholder
+    sampled as-is.
+  - **Converter:** each flipbook group (entry, CLUT, image moves) becomes its own TMD object. Its frames are
+    resolved (pixels + frame palette) and laid out in the atlas. DW1's EFE UV animation
+    (`BTL_initializeUVAnim`, `BTL_tickEFEUVAnimation` → `BTL_offsetEFEPrimitiveUVs`; byte UVs, so deltas
+    mod 256) moves the UVs to the next frame every tick.
+  - **Animation phase:** UV animations run from load, so the flipbook phase is free-running, as in DW2.
+  - Tall islands are stored turned 90° (the slot is 256×32).
+- **Script size:** shared track routines (`trk_tick`, `trk_draw`); each instance holds its table base, length and
+  TMD object (stride 0x44).
+  - Tables are 9 global s16 arrays (pos, YXZ rotation, scale), and one instance per spawn site.
+  - Hit modes:
+    - **projectile:** box hit (`checkCollisionWithDefaultPower`);
+    - **melee:** `applyLineAttackHit` from the anchor to the caster's feet during a window. Range 1 with
+      distance 0 makes the battle AI walk up first (`battle_main.c:1350`, verified);
+    - **target:** `addAttackObjectToTarget` at a tick.
+  - Placements: caster, caster_ground (`setTransformToSourceBone(0)`), projectile, target (−height/2) and
+    target_ground.
+  - Melee anchors come from DW1 melee techs: bone 0 + forward offset (Sonic Jab, Megaton Punch).
+- **Block budget (0x5000):** script + data + TMD + TIM (about 4.2 KB). Parts and bones are trimmed per tech in
+  `new_techs.json` (`bones`, `merge_cluts`).
+- **Models:** a new tech's slot shares the timing of a same-cast-animation twin in the list, so the two encode
+  identically and are stored once. This keeps Veemon and Raidramon under `PARTNER_MODEL_BUFFER` (100,352 B).
+- **Tools:**
+  - `tools/dw2_fx_preview.py`: DW2's original parts, one row each, to decide where a part plays.
+  - `tools/efe_sim.py`: plays a generated block, including UV animations, and prints the hits.
+- **Status:** all six techs confirmed in game (2026-10-12, g3_tech): Demi Dart, Vee Headbutt, Fire Rocket,
+  Blue Thunder, Marching Fishes and Howling Crusher. They hit, do damage and play their animation and effects.
+  First-pass stats are in `new_techs.json`.
+
 ## Appendix: handy numbers (US DW1)
 
 - Agumon: type 3, file `AGUM.MMD` at sector `0xA0B`, `0x1194C` bytes, 36 sectors allocated.

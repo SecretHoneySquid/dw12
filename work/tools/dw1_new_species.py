@@ -103,6 +103,21 @@ def tech_timing_sources(techs, tmoves, move_data):
     return out
 
 
+SPECIALTIES = ["Fire", "Battle", "Air", "Earth", "Ice", "Mech", "Filth"]
+
+
+def load_new_techs(proposal_path):
+    """dw12 techs from new_techs.json beside the proposal: {id: tech} with dw2_cast from out/dw2_skills.json."""
+    path = Path(proposal_path).with_name("new_techs.json") if proposal_path else None
+    if not path or not path.exists():
+        return {}
+    skills = {s["id"]: s for s in json.loads((path.parents[1] / "out/dw2_skills.json").read_text())}
+    techs = {t["id"]: t for t in json.loads(path.read_text(encoding="utf-8"))["techs"]}
+    for t in techs.values():
+        t["dw2_cast"] = skills[t["dw2"]]["cast"]
+    return techs
+
+
 def load_move_data(dw1):
     """MOVE_DATA (src/main/item.c): per tech id {power, special}."""
     src = (Path(dw1) / "src/main/item.c").read_text(encoding="utf-8")
@@ -583,7 +598,8 @@ def main():
         sys.exit(__doc__ or "usage: see header")
     xdir, did, disk, dw1, tmpl, stem, moveset_path, out = a[0], int(a[1], 0), a[2], a[3], int(a[4], 0), a[5].upper(), a[6], Path(a[7])
     moveset = json.loads(Path(moveset_path).read_text())
-    proposal = json.loads(Path(a[8]).read_text(encoding="utf-8")) if len(a) > 8 else {"new": []}
+    proposal_path = a[8] if len(a) > 8 else None
+    proposal = json.loads(Path(proposal_path).read_text(encoding="utf-8")) if proposal_path else {"new": []}
 
     row = next(r for r in D.load_index(xdir) if r[0] == did)
     model = D.Model((Path(xdir) / f"{row[2]:03X}.bin").read_bytes())
@@ -703,8 +719,22 @@ def main():
     entry = next((n for n in proposal["new"] if n["name"].lower() == row[1].lower()), None)
     if entry:
         techs = [int(t, 16) for t in entry["techs"]]
-        tech_pos = tech_timing_sources(techs, tmoves, load_move_data(dw1))
+        new_techs = load_new_techs(proposal_path)
+        move_data = load_move_data(dw1)
+        move_data += [{"power": 0, "special": 0}] * (max(new_techs, default=0) + 1 - len(move_data))
+        for tid, t in new_techs.items():      # dw12 techs (ids 122+): stats from new_techs.json
+            move_data[tid] = {"power": t["stats"]["power"], "special": SPECIALTIES.index(t["stats"]["special"])}
+        tech_pos = tech_timing_sources(techs, tmoves, move_data)
         tech_dw2 = [80 if i == len(techs) - 1 else (50, 60, 70)[i % 3] for i in range(len(techs))]
+        for i, t in enumerate(techs):          # a DW2 skill brought over plays its own DW2 cast animation
+            if t in new_techs:
+                tech_dw2[i] = 50 + 10 * new_techs[t]["dw2_cast"]
+                # timed like another tech with the same cast animation: the two slots encode identically and are
+                # stored once (the model buffer is tight); the effect script times the hit itself
+                twin = next((j for j, u in enumerate(techs) if u not in new_techs and tech_dw2[j] == tech_dw2[i]
+                             and j != len(techs) - 1), None)
+                if twin is not None:
+                    tech_pos[i] = tech_pos[twin]
     else:
         tech_pos = resolve_tech_positions(moveset["techs"], special, tmoves)
         techs = [tmoves[p] for p in tech_pos]

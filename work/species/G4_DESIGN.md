@@ -175,15 +175,15 @@ Share of 20,000 random partners (stats, care mistakes, weight, discipline, happi
 
 | Digimon | Specialties | Techs (✓ certain, ~ verify in game) | Finisher | Stat gains on evolving into it |
 |---|---|---|---|---|
-| **Veemon** | Battle/Fire | Sonic Jab ✓, Muscle Charge ✓, Spit Fire ✓, Fire Tower ✓, Heat Laser ✓, Magma Bomb ✓, Red Inferno ✓ | Pepper Breath ✓ | HP +1000, MP +500, Off +100, Def +50, Spd +50, Brn +50 (as Agumon) |
+| **Veemon** | Battle/Fire | Sonic Jab ✓, Muscle Charge ✓, Spit Fire ✓, Fire Tower ✓, Heat Laser ✓, Magma Bomb ✓, Red Inferno ✓, Vee Headbutt ~ | Pepper Breath ✓ | HP +1000, MP +500, Off +100, Def +50, Spd +50, Brn +50 (as Agumon) |
 | **Gazimon** | Battle/Earth | Sonic Jab ✓, Dynamite Kick ✓, War Cry ✓, Megaton Punch ✓, Tremar ✓, Fire Tower ✓, Heat Laser ✓ | Blue Blaster ✓ | HP +500, MP +500, Off +50, Def +100, Spd +100, Brn +50 (as Gabumon) |
 | **Gizamon** | Ice/Air | Ice Needle ✓, Winter Blast ✓, Water Blit ✓, Giga Freeze ✓, Aqua Magic ✓, Static Elect ✓, Electric Cloud ✓ | Electric Shock ✓ | HP +1000, MP +500, Off +50, Def +100, Spd +50, Brn +50 (as Betamon) |
-| **Gomamon** | Ice/Earth | Water Blit ✓, Ice Needle ✓, Winter Blast ✓, Giga Freeze ✓, Aqua Magic ✓, Charm Perfume ✓, Poison Claw ✓ | Super Slap ✓ | HP +500, MP +500, Off +50, Def +100, Spd +50, Brn +100 (as Penguinmon) |
+| **Gomamon** | Ice/Earth | Water Blit ✓, Ice Needle ✓, Winter Blast ✓, Giga Freeze ✓, Aqua Magic ✓, Charm Perfume ✓, Poison Claw ✓, Marching Fishes ~ | Super Slap ✓ | HP +500, MP +500, Off +50, Def +100, Spd +50, Brn +100 (as Penguinmon) |
 | **Candlemon** | Fire/Air | Spit Fire ✓, Heat Laser ✓, Electric Cloud ✓, Wind Cutter ✓, Spinning Shot ✓, Confused Storm ✓, Hurricane ✓ | Spiral Twister ✓ | HP +500, MP +1000, Off +50, Def +50, Spd +100, Brn +50 (as Biyomon) |
 | **Floramon** | Earth/Ice | Poison Claw ✓, Charm Perfume ✓, Poison Powder ✓, Mass Morph ✓, Tear Drop ✓, Water Blit ✓, Aqua Magic ✓ | Poison Ivy ✓ | HP +500, MP +1000, Off +50, Def +50, Spd +50, Brn +100 (as Palmon) |
 | **Crabmon** | Ice/Earth | Water Blit ✓, Ice Needle ✓, Giga Freeze ✓, Aqua Magic ✓, Winter Blast ✓, Bug ~, Insect Plague ~ | Electric Shock ✓ | HP +1000, MP +500, Off +50, Def +100, Spd +50, Brn +50 (as Betamon) |
 | **Tapirmon** | Air/Battle | Dynamite Kick ✓, Counter ✓, Muscle Charge ✓, Static Elect ✓, Megalo Spark ✓, Electric Cloud ✓, Wind Cutter ✓ | Super Thunder Strike ✓ | HP +500, MP +500, Off +100, Def +50, Spd +100, Brn +50 (as Elecmon) |
-| **DemiDevimon** | Air/Battle | Sonic Jab ✓, Dynamite Kick ✓, Buster Dive ✓, War Cry ✓, Wind Cutter ✓, Spinning Shot ✓, Confused Storm ✓ | Boom Bubble ✓ | HP +500, MP +500, Off +100, Def +50, Spd +50, Brn +100 (as Patamon) |
+| **DemiDevimon** | Air/Battle | Sonic Jab ✓, Dynamite Kick ✓, Buster Dive ✓, War Cry ✓, Wind Cutter ✓, Spinning Shot ✓, Confused Storm ✓, Demi Dart ~ | Boom Bubble ✓ | HP +500, MP +500, Off +100, Def +50, Spd +50, Brn +100 (as Patamon) |
 | **Mushroomon** | Earth/Ice | Poison Claw ✓, Charm Perfume ✓, Mass Morph ✓, Poison Powder ✓, Tear Drop ✓, Water Blit ✓, Aqua Magic ✓ | Poison Ivy ✓ | HP +500, MP +1000, Off +50, Def +50, Spd +50, Brn +100 (as Palmon) |
 
 ## New Champions: requirements
@@ -202,8 +202,8 @@ Share of 20,000 random partners (stats, care mistakes, weight, discipline, happi
 | Digimon | Specialties | Techs (✓ certain, ~ verify in game) | Finisher | Stat gains on evolving into it |
 |---|---|---|---|---|
 | **Veedramon** | Battle/Fire/Air | Spit Fire ✓, Fire Tower ✓, Magma Bomb ✓, Prominence Beam ✓, Heat Laser ✓, Red Inferno ✓, Meltdown ✓, Dynamite Kick ✓, Counter ✓, Muscle Charge ✓, Megalo Spark ✓, Spinning Shot ✓ | Mega Flame ✓ | HP +2000, MP +1500, Off +200, Def +150, Spd +150, Brn +150 |
-| **Flamedramon** | Fire/Battle | Spit Fire ✓, Prominence Beam ✓, Red Inferno ✓, Sonic Jab ✓, Dynamite Kick ✓, Megaton Punch ✓, Buster Dive ✓, Tremar ✓, War Cry ✓, Muscle Charge ✓ | Blaze Blast ✓ | HP +2000, MP +1500, Off +150, Def +200, Spd +150, Brn +150 (as Tyrannomon) |
-| **Raidramon** | Battle/Ice/Air | Megaton Punch ✓, Buster Dive ✓, War Cry ✓, Thunder Justice ~, Giga Freeze ✓, Ice Statue ✓, Winter Blast ✓, Ice Needle ✓, Aqua Magic ✓, Spit Fire ✓ | Howling Blaster ✓ | HP +1500, MP +1500, Off +150, Def +200, Spd +150, Brn +150 (as Garurumon) |
+| **Flamedramon** | Fire/Battle | Spit Fire ✓, Prominence Beam ✓, Red Inferno ✓, Sonic Jab ✓, Dynamite Kick ✓, Megaton Punch ✓, Buster Dive ✓, Tremar ✓, War Cry ✓, Muscle Charge ✓, Fire Rocket ~ | Blaze Blast ✓ | HP +2000, MP +1500, Off +150, Def +200, Spd +150, Brn +150 (as Tyrannomon) |
+| **Raidramon** | Battle/Ice/Air | Megaton Punch ✓, Buster Dive ✓, War Cry ✓, Thunder Justice ~, Giga Freeze ✓, Ice Statue ✓, Winter Blast ✓, Ice Needle ✓, Aqua Magic ✓, Spit Fire ✓, Blue Thunder ~ | Howling Blaster ✓ | HP +1500, MP +1500, Off +150, Def +200, Spd +150, Brn +150 (as Garurumon) |
 | **Kiwimon** | Air/Earth | Dynamite Kick ✓, Tremar ✓, War Cry ✓, Static Elect ✓, Megalo Spark ✓, Electric Cloud ✓, Wind Cutter ✓, Spinning Shot ✓, Confused Storm ✓, Hurricane ✓ | Frozen Fire Shot ✓ | HP +2500, MP +1500, Off +100, Def +150, Spd +150, Brn +150 (as Kokatorimon) |
 | **Apemon** | Battle/Earth | Sonic Jab ✓, Dynamite Kick ✓, Megaton Punch ✓, Buster Dive ✓, War Cry ✓, Tremar ✓, Poison Claw ✓, Insect Plague ✓, Spit Fire ✓, Magma Bomb ✓ | Pummel Whack ✓ | HP +2500, MP +1000, Off +250, Def +150, Spd +150, Brn +100 (as Ogremon) |
 | **Dolphmon** | Ice/Earth | Tear Drop ✓, Water Blit ✓, Ice Needle ✓, Winter Blast ✓, Giga Freeze ✓, Ice Statue ✓, Aurora Freeze ✓, Aqua Magic ✓, Charm Perfume ✓, Poison Powder ✓ | Blasting Spout ✓ | HP +2500, MP +1500, Off +100, Def +150, Spd +100, Brn +200 (as Whamon) |
@@ -220,7 +220,7 @@ Share of 20,000 random partners (stats, care mistakes, weight, discipline, happi
 | Digimon | Specialties | Techs (✓ certain, ~ verify in game) | Finisher | Stat gains on evolving into it |
 |---|---|---|---|---|
 | **Triceramon** | Earth/Fire/Battle | Tremar ✓, Green Trap ✓, Insect Plague ✓, Mass Morph ✓, Megaton Punch ✓, Counter ✓, Spit Fire ✓, Prominence Beam ✓, Heat Laser ✓, Red Inferno ✓, Meltdown ✓ | Volcanic Strike ✓ | HP +6000, MP +3000, Off +500, Def +600, Spd +300, Brn +500 |
-| **SaberLeomon** | Battle/Ice/Air | Megaton Punch ✓, Buster Dive ✓, War Cry ✓, Thunder Justice ~, Giga Freeze ✓, Ice Statue ✓, Winter Blast ✓, Ice Needle ✓, Aqua Magic ✓, Fire Tower ✓, Magma Bomb ✓, Spit Fire ✓ | Howling Blaster ✓ | HP +4000, MP +4000, Off +600, Def +400, Spd +600, Brn +400 |
+| **SaberLeomon** | Battle/Ice/Air | Megaton Punch ✓, Buster Dive ✓, War Cry ✓, Thunder Justice ~, Giga Freeze ✓, Ice Statue ✓, Winter Blast ✓, Ice Needle ✓, Aqua Magic ✓, Fire Tower ✓, Magma Bomb ✓, Spit Fire ✓, Howling Crusher ~ | Howling Blaster ✓ | HP +4000, MP +4000, Off +600, Def +400, Spd +600, Brn +400 |
 
 ## Changes to original Digimon
 

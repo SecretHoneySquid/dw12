@@ -1,0 +1,330 @@
+{
+  "_comment": "dw12 new techs (ids 122-127, free bits of the 128-bit learned-tech field). Visuals are DW2 skill effect models converted by tools/dw2_fx_efe.py; parts: fx = DW2 fxFiles slot (cast0-2, hit0-2), at = caster | projectile | target, on = hit (spawned where the projectile hits), frame = ticks after fire_frame, speed = DW2 playback speed, size = extra scale, bones = subset of the model's bones (block size), merge_cluts = store a static texture once with the most used palette, strip_travel = DW2 bone whose movement the carrier takes over. anchors = EfeTechBoneOffset rows per template type (copied from a DW1 tech of that template). stats = MOVE_DATA row.",
+  "techs": [
+    {
+      "id": 122,
+      "name": "Demi Dart",
+      "ja": "デビダーツ",
+      "owner": "DemiDevimon",
+      "dw2": 60,
+      "stats": {
+        "distance": 360000,
+        "power": 90,
+        "mp": 15,
+        "iframes": 1,
+        "range": 2,
+        "special": "Air",
+        "status": 0,
+        "accuracy": 70,
+        "statusChance": 0
+      },
+      "anchors": [
+        {
+          "type": 31,
+          "bone": 3,
+          "offset": [
+            105,
+            0,
+            -5
+          ],
+          "from": "Pepper Breath"
+        }
+      ],
+      "fire_frame": 11,
+      "speed": 40,
+      "timeout": 45,
+      "sounds": {
+        "start": 0,
+        "hit": 16
+      },
+      "parts": [
+        {
+          "fx": "cast1",
+          "at": "projectile",
+          "strip_travel": 0
+        },
+        {
+          "fx": "hit1",
+          "at": "caster",
+          "on": "hit"
+        }
+      ],
+      "hit": {
+        "mode": "projectile"
+      }
+    },
+    {
+      "id": 123,
+      "name": "Vee Headbutt",
+      "ja": "ブイヘッドバット",
+      "owner": "Veemon",
+      "dw2": 216,
+      "stats": {
+        "distance": 0,
+        "power": 80,
+        "mp": 12,
+        "iframes": 1,
+        "range": 1,
+        "special": "Battle",
+        "status": 0,
+        "accuracy": 75,
+        "statusChance": 0
+      },
+      "anchors": [
+        {
+          "type": 3,
+          "bone": 0,
+          "offset": [
+            0,
+            -85,
+            -335
+          ],
+          "from": "Sonic Jab"
+        }
+      ],
+      "fire_frame": 8,
+      "hit": {
+        "mode": "melee",
+        "from": 2,
+        "to": 12
+      },
+      "sounds": {
+        "start": 1,
+        "fire": 20,
+        "hit": 7
+      },
+      "parts": [
+        {
+          "fx": "cast2",
+          "at": "caster_ground",
+          "speed": 1.5
+        },
+        {
+          "fx": "cast1",
+          "at": "caster",
+          "on": "hit",
+          "speed": 2
+        }
+      ]
+    },
+    {
+      "id": 124,
+      "name": "Fire Rocket",
+      "ja": "ファイアロケット",
+      "owner": "Flamedramon",
+      "dw2": 217,
+      "stats": {
+        "distance": 0,
+        "power": 250,
+        "mp": 48,
+        "iframes": 1,
+        "range": 1,
+        "special": "Fire",
+        "status": 0,
+        "accuracy": 75,
+        "statusChance": 0
+      },
+      "anchors": [
+        {
+          "type": 8,
+          "bone": 0,
+          "offset": [
+            0,
+            -220,
+            -420
+          ],
+          "from": "Megaton Punch"
+        }
+      ],
+      "fire_frame": 6,
+      "hit": {
+        "mode": "melee",
+        "from": 6,
+        "to": 16
+      },
+      "sounds": {
+        "start": 2,
+        "fire": 14,
+        "hit": 16
+      },
+      "parts": [
+        {
+          "fx": "cast2",
+          "at": "caster_ground",
+          "speed": 1.5
+        },
+        {
+          "fx": "hit2",
+          "at": "target_ground",
+          "on": "hit"
+        }
+      ]
+    },
+    {
+      "id": 125,
+      "name": "Blue Thunder",
+      "ja": "ブルーサンダー",
+      "owner": "Raidramon",
+      "dw2": 218,
+      "stats": {
+        "distance": 360000,
+        "power": 230,
+        "mp": 44,
+        "iframes": 1,
+        "range": 2,
+        "special": "Air",
+        "status": 3,
+        "accuracy": 70,
+        "statusChance": 15
+      },
+      "anchors": [
+        {
+          "type": 22,
+          "bone": 4,
+          "offset": [
+            70,
+            0,
+            20
+          ],
+          "from": "Spit Fire"
+        }
+      ],
+      "fire_frame": 6,
+      "hit": {
+        "mode": "target",
+        "frame": 20
+      },
+      "sounds": {
+        "start": 23,
+        "fire": 32,
+        "hit": 26
+      },
+      "parts": [
+        {
+          "fx": "cast1",
+          "at": "caster",
+          "speed": 1.5,
+          "bones": [
+            0,
+            1
+          ]
+        },
+        {
+          "fx": "hit1",
+          "at": "target",
+          "on": "hit",
+          "bones": [
+            1,
+            2,
+            4,
+            5
+          ]
+        }
+      ]
+    },
+    {
+      "id": 126,
+      "name": "Marching Fishes",
+      "ja": "マーチングフィッシーズ",
+      "owner": "Gomamon",
+      "dw2": 35,
+      "stats": {
+        "distance": 360000,
+        "power": 100,
+        "mp": 18,
+        "iframes": 1,
+        "range": 2,
+        "special": "Ice",
+        "status": 0,
+        "accuracy": 65,
+        "statusChance": 0
+      },
+      "anchors": [
+        {
+          "type": 57,
+          "bone": 4,
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "from": "Ice Needle"
+        }
+      ],
+      "fire_frame": 11,
+      "speed": 30,
+      "timeout": 50,
+      "hit": {
+        "mode": "projectile"
+      },
+      "sounds": {
+        "start": 0,
+        "fire": 37,
+        "hit": 36
+      },
+      "parts": [
+        {
+          "fx": "cast1",
+          "at": "projectile",
+          "strip_travel": 2,
+          "size": 2
+        }
+      ]
+    },
+    {
+      "id": 127,
+      "name": "Howling Crusher",
+      "ja": "ハウリングクラッシャー",
+      "owner": "SaberLeomon",
+      "dw2": 28,
+      "stats": {
+        "distance": 0,
+        "power": 480,
+        "mp": 88,
+        "iframes": 1,
+        "range": 1,
+        "special": "Battle",
+        "status": 2,
+        "accuracy": 85,
+        "statusChance": 10
+      },
+      "anchors": [
+        {
+          "type": 22,
+          "bone": 0,
+          "offset": [
+            0,
+            -150,
+            -425
+          ],
+          "from": "Megaton Punch"
+        }
+      ],
+      "fire_frame": 6,
+      "hit": {
+        "mode": "melee",
+        "from": 8,
+        "to": 18
+      },
+      "sounds": {
+        "start": 1,
+        "fire": 20,
+        "hit": 7
+      },
+      "parts": [
+        {
+          "fx": "cast2",
+          "at": "caster_ground",
+          "speed": 1.5
+        },
+        {
+          "fx": "cast1",
+          "at": "caster",
+          "on": "hit",
+          "speed": 1.5,
+          "merge_cluts": true
+        }
+      ]
+    }
+  ]
+}

@@ -57,6 +57,16 @@ def main():
         data = path.read_bytes()
         offsets[stem] = (len(box) // 2048, len(data), data)
         box += data + bytes(-len(data) % 2048)
+    # G6: new tech effect blocks (0x5000 bytes = 10 sectors each, ids 122+ in order) follow the MMDs
+    techs_json = ROOT / "work/species/new_techs.json"
+    techs = sorted(json.loads(techs_json.read_text(encoding="utf-8"))["techs"], key=lambda t: t["id"])         if techs_json.exists() else []
+    efe_first, efe_blocks = len(box) // 2048, b""
+    for t in techs:
+        out_efe = MODS / f"T{t['id']}.EFE"
+        print(run([sys.executable, "-I", str(TOOLS / "dw2_fx_efe.py"), str(ROOT / "work/extracted/dw2"), str(DW1),
+                   str(techs_json), str(t["id"]), str(out_efe)]).strip())
+        efe_blocks += out_efe.read_bytes()
+    box += efe_blocks
     (MODS / "DW12.BIN").write_bytes(box)
     added = [("ALLTIMX.TIM", MODS / "ALLTIM.TIM"), ("DW12.BIN", MODS / "DW12.BIN")]
 
@@ -67,6 +77,7 @@ def main():
         pos += sectors(path.stat().st_size)
     for stem, (sec, size, _) in offsets.items():
         lba[f"{stem}.MMD"] = (lba["DW12.BIN"][0] + sec, size)
+    efe_sector = lba["DW12.BIN"][0] + efe_first
     vs_sector = pos
 
     chart_json = ROOT / "work/out/chart_icons.json"
@@ -94,6 +105,9 @@ def main():
             print(run([sys.executable, "-I", str(TOOLS / "g4_patch_sources.py"), str(DW1), str(ROOT / cfg["proposal"])]).strip())
             # G5: evolution chart page 2 (icons generated before the loop)
             print(run([sys.executable, "-I", str(TOOLS / "g5_patch_sources.py"), str(DW1), str(chart_json)]).strip())
+        if techs:   # G6: new techs (MOVE_DATA rows, names, EFE blocks in DW12.BIN, signature learning)
+            print(run([sys.executable, "-I", str(TOOLS / "g6_patch_sources.py"), str(DW1), str(techs_json),
+                       "--efe-sector", hex(efe_sector)]).strip())
         # 4. build
         run(WSL + ["bash", wsl_path(TOOLS / "wsl_make_dw1.sh"), f"BUILD_DIR={BUILD_DIR}"], log=MODS / "exe_build.log")
         got = {ovl: (out_dir / ovl).stat().st_size for ovl in sizes}
@@ -131,6 +145,15 @@ def main():
             if got[:size] != data:
                 sys.exit(f"{stem}.MMD does not read back at sector {sec}")
     print(f"all {len(offsets)} MMDs read back from {image.name} at their table sectors")
+    with open(image, "rb") as f:  # and the tech blocks where getEFEDATEntry looks for them
+        got = b""
+        for k in range(len(efe_blocks) // 2048):
+            f.seek((efe_sector + k) * 2352 + 24)
+            got += f.read(2048)
+        if got != efe_blocks:
+            sys.exit(f"tech effect blocks do not read back at sector {efe_sector}")
+    if techs:
+        print(f"{len(techs)} tech effect blocks read back at sector 0x{efe_sector:x}")
 
     # 6. symbols for the test helpers
     nm = run(WSL + ["bash", "-c", f"cd {wsl_path(DW1)} && mipsel-linux-gnu-nm {BUILD_DIR}/SLUS_010.32.elf"
@@ -156,6 +179,20 @@ def main():
     lines.append("DW12_SYM = {" + ", ".join(f"{k} = 0x{v:08X}" for k, v in sorted(syms.items()) if k not in main_syms) + "}")
     lines += ["DW12_LEVELS = {" + ", ".join(f"[{t}] = {lv}" for t, lv in sorted(levels.items())) + "}",
               "DW12_NAMES = {" + ", ".join(f'[{t}] = "{nm}"' for t, nm in sorted(names.items())) + "}"]
+    if test:   # the give-item window lists the remapped evolution items (G3 --evo-item-test: 0x47 + i -> type 180 + i)
+        tnames = {180: "Veedramon"}
+        tnames.update({181 + i: sp.get("name", sp["stem"]) for i, sp in enumerate(cfg["species"])})
+        for n in (json.loads((ROOT / cfg["proposal"]).read_text(encoding="utf-8"))["new"] if cfg.get("proposal") else []):
+            tnames[n["type"]] = n["name"]
+        rows = [f'    {{0x{0x47 + t - 180:02X}, "{tnames[t]}"}}' for t in sorted(tnames)]
+        (out / "items.lua").write_text(f"-- {name}: evolution items 0x47..0x{0x47 + max(tnames) - 180:02X} -> types "
+                                       f"180..{max(tnames)} (any partner, no level check)
+DW12_ITEMS = {{
+"
+                                       + ",
+".join(rows) + "
+}
+", encoding="utf-8")
     if (out / "items.lua").exists():
         lines.append(f"dofile('{out.as_posix()}/items.lua')")
     lines.append(f"dofile('{tools}/redux_evo_test.lua')")

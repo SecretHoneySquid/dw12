@@ -26,6 +26,14 @@ def main():
     def level_of(name):
         return new[name]["level"] if name in new else by_name[name]["level_name"]
 
+    # dw12 techs (ids 122+, new_techs.json beside the proposal) carry their own anchors for the owners' templates
+    nt_path = Path(a[1]).with_name("new_techs.json")
+    for t in (json.loads(nt_path.read_text(encoding="utf-8"))["techs"] if nt_path.exists() else []):
+        M += [None] * (t["id"] + 1 - len(M))
+        M[t["id"]] = {"id": t["id"], "name": t["name"], "power": t["stats"]["power"], "mp": t["stats"]["mp"],
+                      "range": t["stats"]["range"], "specialty": t["stats"]["special"], "status": t["stats"]["status"],
+                      "accuracy": t["stats"]["accuracy"], "efe_types": [e["type"] for e in t["anchors"]]}
+
     def tech(t):
         return M[t]["name"]
 
