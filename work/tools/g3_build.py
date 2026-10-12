@@ -186,13 +186,8 @@ def main():
             tnames[n["type"]] = n["name"]
         rows = [f'    {{0x{0x47 + t - 180:02X}, "{tnames[t]}"}}' for t in sorted(tnames)]
         (out / "items.lua").write_text(f"-- {name}: evolution items 0x47..0x{0x47 + max(tnames) - 180:02X} -> types "
-                                       f"180..{max(tnames)} (any partner, no level check)
-DW12_ITEMS = {{
-"
-                                       + ",
-".join(rows) + "
-}
-", encoding="utf-8")
+                                       f"180..{max(tnames)} (any partner, no level check)\nDW12_ITEMS = {{\n"
+                                       + ",\n".join(rows) + "\n}\n", encoding="utf-8")
     if (out / "items.lua").exists():
         lines.append(f"dofile('{out.as_posix()}/items.lua')")
     lines.append(f"dofile('{tools}/redux_evo_test.lua')")

@@ -1252,6 +1252,13 @@ These items move from [I] to verified-in-data.
 - **Tools:**
   - `tools/dw2_fx_preview.py`: DW2's original parts, one row each, to decide where a part plays.
   - `tools/efe_sim.py`: plays a generated block, including UV animations, and prints the hits.
+- **Tech chart page 2** (G6, `game_menu.c`; the Tech view grid is `MENU_STATE == 6`, verified; confirmed in game on g3_chart):
+  - **Retail grid:** 7 specialty rows × 8 cells. The cell → id mapping was duplicated in `getEquippedSlot`,
+    `equipMove` and `renderDigimonMovesSelected`, and the icons come from `renderDigimonMoveBox`.
+  - **Page 2:** all of those go through `dw12TechAtCell(column, row)`. Page 2 is `DW12_TECH_GRID` (new techs
+    in their specialty rows, −1 = empty cell). L1/R1 toggle `DW12_TECH_PAGE`, as on the evolution chart.
+  - **Why it matters:** equipping is cell-based, so without page 2 an unequipped new tech could never be
+    equipped again.
 - **Status:** all six techs confirmed in game (2026-10-12, g3_tech): Demi Dart, Vee Headbutt, Fire Rocket,
   Blue Thunder, Marching Fishes and Howling Crusher. They hit, do damage and play their animation and effects.
   First-pass stats are in `new_techs.json`.
