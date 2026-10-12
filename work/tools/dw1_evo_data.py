@@ -6,10 +6,37 @@ import struct
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent))
+import efe_disasm as E  # noqa: E402
+
 LEVELS = {0: "-", 1: "Fresh", 2: "In-Training", 3: "Rookie", 4: "Champion", 5: "Ultimate"}
 # special[] values (DIGIMON_DATA) and the tech id range evolution draws a first tech from (evl.c moveBase)
 SPECIALTIES = {0: "Fire", 1: "Battle", 2: "Air", 3: "Earth", 4: "Ice", 5: "Mech", 6: "Filth"}
 EFE_BLOCK = 0x5000   # getEFEDATEntry: 10 sectors per tech, indexed by tech id
+
+
+def us_only(src):
+    """Resolve the decomp's version conditionals for the US build (#if VERSION_IS(...) / #else / #endif; only the
+    forms the data tables use). MOVE_DATA has a JP-only row in an #if block; reading both rows shifted every tech
+    from id 31 on by one."""
+    out, stack = [], []
+    for line in src.splitlines(keepends=True):
+        t = line.strip()
+        if t.startswith("#if"):
+            cond = t[3:].strip()
+            us = all(("!" in c) != ("VERSION_IS(US)" in c or "VERSION_EQUAL_OR_NEWER(US)" in c)
+                     for c in re.findall(r"!?\s*VERSION_\w+\(\w+\)", cond)) if "||" not in cond else                 any(("!" in c) != ("(US)" in c) for c in re.findall(r"!?\s*VERSION_\w+\(\w+\)", cond))
+            stack.append(us)
+            continue
+        if t.startswith("#else"):
+            stack[-1] = not stack[-1]
+            continue
+        if t.startswith("#endif"):
+            stack.pop()
+            continue
+        if all(stack):
+            out.append(line)
+    return "".join(out)
 
 
 def body(src, decl):
@@ -57,31 +84,6 @@ def yaml_names(text, section):
     return out
 
 
-def efe_compat(efe, n_moves, n_types):
-    """Per tech: Digimon types listed in its EFE block's EfeTechBoneOffset lists ({type, bone, x, y, z} x n, -1 end;
-    BTL_checkTechCompatibility cancels the effect for unlisted types). Heuristic scan; see NOTES."""
-    out = []
-    for t in range(n_moves):
-        blk = efe[t * EFE_BLOCK:(t + 1) * EFE_BLOCK]
-        found = set()
-        for start in range(0, len(blk) - 20, 2):
-            p, ents = start, []
-            while p + 10 <= len(blk):
-                ty, bone, x, y, z = struct.unpack_from("<5h", blk, p)
-                if ty < 0:
-                    break
-                if not (1 <= ty < n_types and 0 <= bone < 40 and max(abs(x), abs(y), abs(z)) < 2000):
-                    ents = None
-                    break
-                ents.append(ty)
-                p += 10
-            if ents and len(ents) >= 1 and p + 2 <= len(blk) and struct.unpack_from("<h", blk, p)[0] == -1 \
-                    and len(set(ents)) == len(ents):
-                found |= set(ents)
-        out.append(sorted(found))
-    return out
-
-
 def main():
     a = sys.argv[1:]
     if len(a) != 3:
@@ -89,7 +91,7 @@ def main():
     root, disk, out = Path(a[0]), Path(a[1]), Path(a[2])
     main_c = (root / "src/main/main.c").read_text(encoding="utf-8")
     evo_c = (root / "src/main/evolution.c").read_text(encoding="utf-8")
-    item_c = (root / "src/main/item.c").read_text(encoding="utf-8")
+    item_c = us_only((root / "src/main/item.c").read_text(encoding="utf-8"))
     names = yaml_names((root / "text/main/main.yaml").read_text(encoding="utf-8"), "DIGIMON_NAMES")
     move_names = yaml_names((root / "text/main/item.yaml").read_text(encoding="utf-8"), "MOVE_NAMES")
 
@@ -125,8 +127,8 @@ def main():
         moves.append({"id": k, "name": move_names[k] if k < len(move_names) else f"tech {k}", "power": v[1],
                       "mp": v[2], "range": v[4], "specialty": SPECIALTIES.get(v[5]), "status": v[6], "accuracy": v[7]})
     efe = (disk / "ETCHI/EFEDAT.EFE").read_bytes()
-    for m, compat in zip(moves, efe_compat(efe, len(moves), len(digimon))):
-        m["efe_types"] = compat
+    for m in moves:   # the start script's BTL_checkTechCompatibility list (efe_disasm); unlisted types cancel the effect
+        m["efe_types"] = sorted({e[0] for e in E.compat_list(efe[m["id"] * EFE_BLOCK:(m["id"] + 1) * EFE_BLOCK])})
 
     for i, d in enumerate(digimon[:66]):
         d["partner"] = True

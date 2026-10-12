@@ -11,6 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import dw1_anim as A  # noqa: E402
+import dw1_evo_data  # noqa: E402
 import dw1_mmd as M  # noqa: E402
 import dw1_skin_from_dw2 as S  # noqa: E402
 import dw2_model as D  # noqa: E402
@@ -120,7 +121,7 @@ def load_new_techs(proposal_path):
 
 def load_move_data(dw1):
     """MOVE_DATA (src/main/item.c): per tech id {power, special}."""
-    src = (Path(dw1) / "src/main/item.c").read_text(encoding="utf-8")
+    src = dw1_evo_data.us_only((Path(dw1) / "src/main/item.c").read_text(encoding="utf-8"))
     body = src[src.index("Move MOVE_DATA["):]
     body = body[body.index("{") + 1:body.index("\n};")]
     rows = re.findall(r"\{([^{}]*)\}", body)
@@ -493,15 +494,71 @@ def travel(frames_world):
                for w in frames_world) / h
 
 
+def _scaled_rotation(d, s):
+    """Rotation matrix d with its angle scaled by s (same axis); s = 1 returns d."""
+    if s == 1.0:
+        return d
+    c = max(-1.0, min(1.0, (d[0][0] + d[1][1] + d[2][2] - 1) / 2))
+    ang = math.acos(c)
+    if ang < 1e-6:
+        return d
+    k = 2 * math.sin(ang)
+    ax = [(d[2][1] - d[1][2]) / k, (d[0][2] - d[2][0]) / k, (d[1][0] - d[0][1]) / k]
+    a = ang * s
+    ca, sa, t = math.cos(a), math.sin(a), 1 - math.cos(a)
+    x, y, z = ax
+    return [[t * x * x + ca, t * x * y - sa * z, t * x * z + sa * y],
+            [t * x * y + sa * z, t * y * y + ca, t * y * z - sa * x],
+            [t * x * z - sa * y, t * y * z + sa * x, t * z * z + ca]]
+
+
+def leg_chains(skel, feet):
+    """New-skeleton bones from each foot up to (not including) the bones shared by all feet (the body)."""
+    def anc(j):
+        out = []
+        while j:
+            out.append(j)
+            j = skel[j][1]
+        return out
+    chains = [anc(f) for f in feet]
+    shared = set(chains[0]).intersection(*chains[1:]) if chains else set()
+    return {j for c in chains for j in c if j not in shared}
+
+
+def foot_travel(worlds, feet):
+    """Mean forward (z) travel range of the given foot bones over the frames' world matrices."""
+    return sum(max(w[f][1][2] for w in worlds) - min(w[f][1][2] for w in worlds) for f in feet) / max(1, len(feet))
+
+
 def retarget(tblob, tbones, tskel, t_idle_w, skel, n_idle_w, n_idle_local, mapping, ratio, hub, feet, ticks,
-             hop=1.0, return_source=False):
+             hop=1.0, return_source=False, fit_stride=False):
     """Template animation -> new-skeleton track: each mapped new bone gets its template bone's world-space
     rotation change from idle (W = D * W_idle); unmapped bones keep their idle local rotation. Root-level bones
-    also follow the template bone's world translation change (scaled), so the body bobs and the feet step."""
+    also follow the template bone's world translation change (scaled), so the body bobs and the feet step.
+    fit_stride (locomotion): the body moves at the template's speed, so when the new legs step further than the
+    template's feet travel, the leg chains' rotation changes are scaled down until the strides match (else the
+    planted feet skate)."""
     if return_source:
         sim, timeline = A.play(tblob, tbones, ticks=ticks, keep_root=True, return_timeline=True)
     else:
         sim = A.play(tblob, tbones, ticks=ticks, keep_root=True)
+    legs = leg_chains(skel, feet[0]) if fit_stride and feet[0] and feet[1] else set()
+    out = _retarget_frames(sim, tskel, t_idle_w, skel, n_idle_w, n_idle_local, mapping, ratio, hub, feet, hop, set(), 1.0)
+    if legs:
+        want = foot_travel([M.world_matrices(tskel, pose_of(vals)) for vals in sim], feet[1])
+        stride = 1.0
+        for _ in range(3):          # angle scaling is not exactly proportional to stride: refine a few times
+            got = foot_travel([M.world_matrices(skel, pose_of([[0] * 9] + frame)) for frame in out], feet[0])
+            if want <= 0 or got <= 1.03 * want:
+                break
+            stride = max(0.4, stride * want / got)
+            out = _retarget_frames(sim, tskel, t_idle_w, skel, n_idle_w, n_idle_local, mapping, ratio, hub, feet, hop,
+                                   legs, stride)
+    A.unwrap_euler(out)
+    return (out, sim, timeline) if return_source else out
+
+
+def _retarget_frames(sim, tskel, t_idle_w, skel, n_idle_w, n_idle_local, mapping, ratio, hub, feet, hop, legs, stride):
     out = []
     for vals in sim:
         tw = M.world_matrices(tskel, pose_of(vals))
@@ -513,6 +570,8 @@ def retarget(tblob, tbones, tskel, t_idle_w, skel, n_idle_w, n_idle_local, mappi
                 k = mapping[j][0] if isinstance(mapping[j], tuple) else mapping[j]
                 if k is not None:
                     d = _mul(tw[k][0], _inv(t_idle_w[k][0]))
+                    if j in legs:
+                        d = _scaled_rotation(d, stride)
                     rot[j] = _mul(d, n_idle_w[j][0])
                 else:
                     par = skel[j][1]
@@ -546,8 +605,7 @@ def retarget(tblob, tbones, tskel, t_idle_w, skel, n_idle_w, n_idle_local, mappi
                 if skel[j][1] == 0:
                     frame[j - 1][7] += dy
         out.append(frame)
-    A.unwrap_euler(out)
-    return (out, sim, timeline) if return_source else out
+    return out
 
 
 def efe_bones(disk, tmpl):
@@ -594,6 +652,10 @@ def match_bones(tj, nj, pins):
 
 def main():
     a = sys.argv[1:]
+    if "--size" in a:          # extra size factor for this species (1.1 = 10 % bigger than DW2's proportions)
+        k = a.index("--size")
+        A.SCALE /= float(a[k + 1])
+        del a[k:k + 2]
     if len(a) not in (8, 9):
         sys.exit(__doc__ or "usage: see header")
     xdir, did, disk, dw1, tmpl, stem, moveset_path, out = a[0], int(a[1], 0), a[2], a[3], int(a[4], 0), a[5].upper(), a[6], Path(a[7])
@@ -875,6 +937,8 @@ def main():
                 # damp airborne phases only in locomotion (a bounding run); hit reactions keep the template's knock-up
                 locomotion = f"{slot:#04x}" in moveset.get("hop_slots", [])
                 hop = moveset.get("hop", 1.0) if locomotion else 1.0
+                # stride fitting (see retarget) only for species that opt in: it changes walks already approved
+                fit_stride = locomotion and f"{did:#x}" in moveset.get("fit_stride_by_dw2", [])
                 # mappings to try: the configured one; if its motion is far from the template's (under 50 % or over
                 # 160 %), also the others, keeping the one closest to the template (locomotion keeps the limb mapping)
                 # preference order; the first candidate whose motion is within 50-160 % of the template's wins, else
@@ -902,7 +966,7 @@ def main():
                         tgt_c, source_sim, timeline = retarget(
                             source_blob, ctx["bones"], ctx["skeleton"], ctx["idle_w"], skel, n_idle_w, n_idle_local,
                             anim_mapping, ctx["ratio"], ctx["hub"], ctx["feet"], None,
-                            hop, return_source=True)
+                            hop, return_source=True, fit_stride=fit_stride)
                         output_frames_c = len(tgt_c)
                         root_track_c = [frame[0] for frame in source_sim]
                         root_records_c = []
@@ -916,7 +980,7 @@ def main():
                     else:
                         tgt_c = retarget(source_blob, ctx["bones"], ctx["skeleton"], ctx["idle_w"], skel,
                                          n_idle_w, n_idle_local, anim_mapping, ctx["ratio"], ctx["hub"],
-                                         ctx["feet"], fc, hop)
+                                         ctx["feet"], fc, hop, fit_stride=fit_stride)
                     if want is None:
                         want = template_travel(ctx, source_blob, len(tgt_c))
                     got = target_travel(tgt_c)

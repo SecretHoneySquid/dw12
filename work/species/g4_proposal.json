@@ -446,7 +446,8 @@
    },
    "to": [
     "MetalGreymon",
-    "Andromon"
+    "Andromon",
+    "WarGreymon"
    ],
    "techs": [
     "0x02",
@@ -494,7 +495,6 @@
     "0x2e",
     "0x2f",
     "0x2a",
-    "0x08",
     "0x10",
     "0x11",
     "0x12",
@@ -705,7 +705,6 @@
     "0x2e",
     "0x2f",
     "0x2a",
-    "0x08",
     "0x10",
     "0x11",
     "0x12",
@@ -725,6 +724,53 @@
     "speed": 600,
     "brain": 400
    }
+  },
+  {
+   "type": 198,
+   "name": "WarGreymon",
+   "level": "Ultimate",
+   "specialties": [
+    "Fire",
+    "Battle"
+   ],
+   "template": 12,
+   "req": {
+    "stats": {
+     "hp": 5000,
+     "mp": 3000,
+     "offense": 600,
+     "defense": 500,
+     "speed": 500,
+     "brain": 300
+    },
+    "care": "<=3",
+    "weight": 50,
+    "bonus": {
+     "battles": ">=50",
+     "discipline": 95
+    }
+   },
+   "to": [],
+   "techs": [
+    "0x05",
+    "0x06",
+    "0x07",
+    "0x2e",
+    "0x2f",
+    "0x28",
+    "0x18",
+    "0x1b",
+    "0x4f"
+   ],
+   "gains": {
+    "hp": 5000,
+    "mp": 4000,
+    "offense": 700,
+    "defense": 500,
+    "speed": 600,
+    "brain": 400
+   },
+   "_note": "techs are placeholders compatible with MetalGreymon's effect anchors; DW2 moves come later"
   }
  ],
  "existing": {
@@ -771,6 +817,9 @@
    ],
    "Garurumon": [
     "SaberLeomon"
+   ],
+   "Greymon": [
+    "WarGreymon"
    ]
   },
   "requirements": {

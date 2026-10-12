@@ -43,7 +43,7 @@ New types in **bold**. Existing paths are unchanged; only targets are added.
 | Penguinmon | Rookie | Tsunomon | Whamon, Shellmon, Garurumon, Frigimon, Mojyamon, **Dolphmon** |
 | **Apemon** | Champion | Elecmon, **Gazimon**, **Tapirmon** | **SaberLeomon**, **Triceramon** |
 | **Dolphmon** | Champion | Penguinmon, **Gizamon**, **Gomamon**, **Crabmon** | MegaSeadramon, Mamemon |
-| **Flamedramon** | Champion | **Veemon**, **Candlemon** | MetalGreymon, Andromon |
+| **Flamedramon** | Champion | **Veemon**, **Candlemon** | MetalGreymon, Andromon, **WarGreymon** |
 | **Kiwimon** | Champion | Biyomon, Palmon, **Floramon**, **Mushroomon** | Phoenixmon, Piximon |
 | **Raidramon** | Champion | Elecmon, **Veemon** | **SaberLeomon**, Andromon |
 | **Veedramon** | Champion | Betamon, **Veemon** | MetalGreymon, Megadramon |
@@ -53,7 +53,7 @@ New types in **bold**. Existing paths are unchanged; only targets are added.
 | Devimon | Champion | **DemiDevimon** | SkullGreymon, Megadramon |
 | Drimogemon | Champion | Gabumon, Patamon, **Gazimon** | MetalGreymon, **Triceramon** |
 | Garurumon | Champion | Gabumon, Penguinmon, **Gazimon** | SkullGreymon, MegaSeadramon, **SaberLeomon** |
-| Greymon | Champion | Agumon, **Veemon** | MetalGreymon, SkullGreymon |
+| Greymon | Champion | Agumon, **Veemon** | MetalGreymon, SkullGreymon, **WarGreymon** |
 | Kokatorimon | Champion | Elecmon, Biyomon, **DemiDevimon** | Phoenixmon, Piximon |
 | Kuwagamon | Champion | Kunemon, Palmon, **Mushroomon** | H-Kabuterimon, Piximon |
 | Leomon | Champion | Elecmon, Patamon | Andromon, Mamemon, **SaberLeomon** |
@@ -68,6 +68,7 @@ New types in **bold**. Existing paths are unchanged; only targets are added.
 | Whamon | Champion | Betamon, Palmon, Penguinmon, **Gizamon**, **Gomamon**, **Floramon**, **Crabmon** | MegaSeadramon, Mamemon |
 | **SaberLeomon** | Ultimate | Garurumon, Leomon, **Raidramon**, **Apemon** | - |
 | **Triceramon** | Ultimate | Drimogemon, Monochromon, **Apemon** | - |
+| **WarGreymon** | Ultimate | Greymon, **Flamedramon** | - |
 | Andromon | Ultimate | Meramon, Angemon, Ogremon, Centarumon, Leomon, **Flamedramon**, **Raidramon** | - |
 | Mamemon | Ultimate | Frigimon, Whamon, Leomon, Mojyamon, Ninjamon, **Dolphmon** | - |
 | MegaSeadramon | Ultimate | Seadramon, Garurumon, Whamon, Shellmon, Coelamon, **Dolphmon** | - |
@@ -203,7 +204,7 @@ Share of 20,000 random partners (stats, care mistakes, weight, discipline, happi
 |---|---|---|---|---|
 | **Veedramon** | Battle/Fire/Air | Spit Fire ✓, Fire Tower ✓, Magma Bomb ✓, Prominence Beam ✓, Heat Laser ✓, Red Inferno ✓, Meltdown ✓, Dynamite Kick ✓, Counter ✓, Muscle Charge ✓, Megalo Spark ✓, Spinning Shot ✓ | Mega Flame ✓ | HP +2000, MP +1500, Off +200, Def +150, Spd +150, Brn +150 |
 | **Flamedramon** | Fire/Battle | Spit Fire ✓, Prominence Beam ✓, Red Inferno ✓, Sonic Jab ✓, Dynamite Kick ✓, Megaton Punch ✓, Buster Dive ✓, Tremar ✓, War Cry ✓, Muscle Charge ✓, Fire Rocket ~ | Blaze Blast ✓ | HP +2000, MP +1500, Off +150, Def +200, Spd +150, Brn +150 (as Tyrannomon) |
-| **Raidramon** | Battle/Ice/Air | Megaton Punch ✓, Buster Dive ✓, War Cry ✓, Thunder Justice ~, Giga Freeze ✓, Ice Statue ✓, Winter Blast ✓, Ice Needle ✓, Aqua Magic ✓, Spit Fire ✓, Blue Thunder ~ | Howling Blaster ✓ | HP +1500, MP +1500, Off +150, Def +200, Spd +150, Brn +150 (as Garurumon) |
+| **Raidramon** | Battle/Ice/Air | Megaton Punch ✓, Buster Dive ✓, War Cry ✓, Giga Freeze ✓, Ice Statue ✓, Winter Blast ✓, Ice Needle ✓, Aqua Magic ✓, Spit Fire ✓, Blue Thunder ~ | Howling Blaster ✓ | HP +1500, MP +1500, Off +150, Def +200, Spd +150, Brn +150 (as Garurumon) |
 | **Kiwimon** | Air/Earth | Dynamite Kick ✓, Tremar ✓, War Cry ✓, Static Elect ✓, Megalo Spark ✓, Electric Cloud ✓, Wind Cutter ✓, Spinning Shot ✓, Confused Storm ✓, Hurricane ✓ | Frozen Fire Shot ✓ | HP +2500, MP +1500, Off +100, Def +150, Spd +150, Brn +150 (as Kokatorimon) |
 | **Apemon** | Battle/Earth | Sonic Jab ✓, Dynamite Kick ✓, Megaton Punch ✓, Buster Dive ✓, War Cry ✓, Tremar ✓, Poison Claw ✓, Insect Plague ✓, Spit Fire ✓, Magma Bomb ✓ | Pummel Whack ✓ | HP +2500, MP +1000, Off +250, Def +150, Spd +150, Brn +100 (as Ogremon) |
 | **Dolphmon** | Ice/Earth | Tear Drop ✓, Water Blit ✓, Ice Needle ✓, Winter Blast ✓, Giga Freeze ✓, Ice Statue ✓, Aurora Freeze ✓, Aqua Magic ✓, Charm Perfume ✓, Poison Powder ✓ | Blasting Spout ✓ | HP +2500, MP +1500, Off +100, Def +150, Spd +100, Brn +200 (as Whamon) |
@@ -214,13 +215,15 @@ Share of 20,000 random partners (stats, care mistakes, weight, discipline, happi
 |---|---|---|---|---|---|
 | **Triceramon** | HP 5000, Off 400, Def 500 | max 5 | 60 (55–65) | 40 battles or 35 techs | MetalGreymon: HP 4000, MP 3000, Off 500, Def 500, Spd 300, Brn 300; max 10; 65 (60–70); discipline 95 or 30 battles or 30 techs |
 | **SaberLeomon** | HP 3000, MP 3000, Off 500, Spd 500, Brn 300 | max 3 | 30 (25–35) | discipline 95 or 50 battles or 40 techs | MetalGreymon: HP 4000, MP 3000, Off 500, Def 500, Spd 300, Brn 300; max 10; 65 (60–70); discipline 95 or 30 battles or 30 techs |
+| **WarGreymon** | HP 5000, MP 3000, Off 600, Def 500, Spd 500, Brn 300 | max 3 | 50 (45–55) | discipline 95 or 50 battles | MetalGreymon: HP 4000, MP 3000, Off 500, Def 500, Spd 300, Brn 300; max 10; 65 (60–70); discipline 95 or 30 battles or 30 techs |
 
 ## New Ultimates: specialties, techs and stat gains
 
 | Digimon | Specialties | Techs (✓ certain, ~ verify in game) | Finisher | Stat gains on evolving into it |
 |---|---|---|---|---|
 | **Triceramon** | Earth/Fire/Battle | Tremar ✓, Green Trap ✓, Insect Plague ✓, Mass Morph ✓, Megaton Punch ✓, Counter ✓, Spit Fire ✓, Prominence Beam ✓, Heat Laser ✓, Red Inferno ✓, Meltdown ✓ | Volcanic Strike ✓ | HP +6000, MP +3000, Off +500, Def +600, Spd +300, Brn +500 |
-| **SaberLeomon** | Battle/Ice/Air | Megaton Punch ✓, Buster Dive ✓, War Cry ✓, Thunder Justice ~, Giga Freeze ✓, Ice Statue ✓, Winter Blast ✓, Ice Needle ✓, Aqua Magic ✓, Fire Tower ✓, Magma Bomb ✓, Spit Fire ✓, Howling Crusher ~ | Howling Blaster ✓ | HP +4000, MP +4000, Off +600, Def +400, Spd +600, Brn +400 |
+| **SaberLeomon** | Battle/Ice/Air | Megaton Punch ✓, Buster Dive ✓, War Cry ✓, Giga Freeze ✓, Ice Statue ✓, Winter Blast ✓, Ice Needle ✓, Aqua Magic ✓, Fire Tower ✓, Magma Bomb ✓, Spit Fire ✓, Howling Crusher ~ | Howling Blaster ✓ | HP +4000, MP +4000, Off +600, Def +400, Spd +600, Brn +400 |
+| **WarGreymon** | Fire/Battle | Heat Laser ✓, Inifinity Burn ✓, Meltdown ✓, Megaton Punch ✓, Buster Dive ✓, Tremar ✓, Power Crane ✓, Pulse Laser ✓ | Giga Scissor Claw ✓ | HP +5000, MP +4000, Off +700, Def +500, Spd +600, Brn +400 |
 
 ## Changes to original Digimon
 
@@ -237,6 +240,7 @@ Share of 20,000 random partners (stats, care mistakes, weight, discipline, happi
 - Drimogemon (Champion) gains targets: Triceramon → 2/6 slots used.
 - Leomon (Champion) gains targets: SaberLeomon → 3/6 slots used.
 - Garurumon (Champion) gains targets: SaberLeomon → 3/6 slots used.
+- Greymon (Champion) gains targets: WarGreymon → 3/6 slots used.
 
 ## Reference: all original DW1 partners
 

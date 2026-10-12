@@ -1263,6 +1263,36 @@ These items move from [I] to verified-in-data.
   Blue Thunder, Marching Fishes and Howling Crusher. They hit, do damage and play their animation and effects.
   First-pass stats are in `new_techs.json`.
 
+## 19. WarGreymon and a tech-data fix (2026-10-12)
+
+- **WarGreymon** (type 198, DW2 0xD5, Ultimate from Greymon / Flamedramon):
+  - Size 1.1× via the builder's new `--size` (species.json `size`): 597 tall.
+  - Template MetalGreymon (12), used for the walk and all battle animations, tech timing and effect anchors.
+  - Andromon (40) donates the run, emotes, care and training slots.
+  - Tried and rejected: Leomon (ran "on ice"), Angemon (looked wrong) and Andromon alone (bad walk).
+  - DW2 Digimon have no walk animation (only idle, cheer, hit/knockdown/get-up, casts, finisher, sleep), so walks
+    always come from a DW1 donor.
+  - **Stride fitting** (`retarget(fit_stride=...)`, opt-in per species via `fit_stride_by_dw2`):
+    - The body moves at the template's speed, so a species with longer legs skates.
+    - Leg-chain rotation changes are scaled down until foot travel matches the template's.
+    - `tools/foot_slip.py` measures stride vs template. Opt-in, because applying it everywhere would change approved
+      walks (DemiDevimon, Floramon, Kiwimon, Mushroomon, Tapirmon).
+  - **Chart page 2:** medal-picture cells extended to the whole row (`chart_icons.py`), giving room for 28 new types.
+- **Tech-data bug (fixed):**
+  - `MOVE_DATA` has a JP-only row in an `#if VERSION_IS(JP)` block. The tools read both branches, so power / MP /
+    range / specialty were shifted by one from tech 31 on. The game itself was always right.
+  - Also, the extractor's EFE compatibility was a heuristic scan of the whole block: it was wrong for 98 of 122 techs
+    (201 false types).
+  - **Now:**
+    - `dw1_evo_data.us_only()` resolves the conditionals (also used by `dw1_new_species.load_move_data`);
+    - compatibility comes from the start script's `BTL_checkTechCompatibility` list (`efe_disasm.compat_list`);
+    - both are checked against the retail executable (`MOVE_DATA` at SLUS_010.32 file offset 0x9623C).
+  - **What it caught:**
+    - Sonic Jab is a melee attack (52 power), but its list lacks Andromon's type. That is why it did no damage on the
+      Andromon template.
+    - Thunder Justice can't run on Garurumon's template, so it was removed from Raidramon and SaberLeomon.
+- **Transitions:** plan for the G7 wipe in `work/TRANSITIONS_PLAN.md`.
+
 ## Appendix: handy numbers (US DW1)
 
 - Agumon: type 3, file `AGUM.MMD` at sector `0xA0B`, `0x1194C` bytes, 36 sectors allocated.

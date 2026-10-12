@@ -109,6 +109,8 @@ def compat_list(blk):
     h = header(blk)
     data = blk[0x34:]
     pc = h["startScript"]
+    if not 0 <= pc < len(data) - 2:          # unused block (tech 121 has a garbage header)
+        return []
     for _ in range(40):
         w = struct.unpack_from("<H", data, pc)[0]
         op = w & 0xFF

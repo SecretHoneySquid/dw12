@@ -12,9 +12,10 @@ import tim as T  # noqa: E402
 
 # SBOY.TIM (chart icon sheet): VRAM (512, 256), 4bpp, 256x256 pixels; tpage 0x18; 16 palettes at (112, 488+k), 0..4 = EVO_CHART_VIEW_COLORS
 FREE_CELLS = [(64 + 16 * k, 160) for k in range(12)]   # empty in retail: written once per chart visit
-MEDAL_CELLS = [(16 * k, 176) for k in range(6)]        # first medal pictures: overwritten while the chart is open
+MEDAL_CELLS = [(16 * k, 176) for k in range(16)]       # medal pictures (only the medal screen shows them):
+                                                        # overwritten while the chart is open, restored on leaving
 RECT_A = (64, 160, 192, 16)    # u, v, width px, height (covers FREE_CELLS)
-RECT_B = (0, 176, 96, 16)      # covers MEDAL_CELLS
+RECT_B = (0, 176, 96, 16)      # covers the MEDAL_CELLS in use (at least the first 6, as before)
 STEP_X, STEP_Y, TOP = 0x18, 0x13, 0x2B
 COLUMNS = {"Rookie": (0x1E, 2), "Champion": (0x97, 2), "Ultimate": (0x110, 1)}   # first box posX, columns
 
@@ -111,8 +112,9 @@ def main():
             boxes.append({"type": n["type"], "name": n["name"], "posX": x0 + (j % ncol) * STEP_X,
                           "posY": TOP + (j // ncol) * STEP_Y, "u": u, "v": v, "clut": k})
             tiles.append([[palettes[k][g][:3] if g else (40, 40, 48) for g in row] for row in grid])
-    data = {"rect_a": RECT_A, "rect_b": RECT_B, "icons_a": pack(RECT_A, FREE_CELLS[:len(grids_a)], grids_a),
-            "icons_b": pack(RECT_B, MEDAL_CELLS[:len(grids_b)], grids_b), "boxes": boxes}
+    rect_b = (RECT_B[0], RECT_B[1], max(RECT_B[2], 16 * len(grids_b)), RECT_B[3])
+    data = {"rect_a": RECT_A, "rect_b": rect_b, "icons_a": pack(RECT_A, FREE_CELLS[:len(grids_a)], grids_a),
+            "icons_b": pack(rect_b, MEDAL_CELLS[:len(grids_b)], grids_b), "boxes": boxes}
     Path(out).write_text(json.dumps(data), encoding="utf-8")
     scale = 5
     rows = []

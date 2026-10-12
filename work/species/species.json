@@ -1,5 +1,5 @@
 {
-  "_comment": "G3 species list: DW2 id, DW1 file stem (4 chars, unique), DW1 template type (body plan / timing / tech effects donor). New DW1 types are assigned in list order from 181 (180 = Veedramon).",
+  "_comment": "G3 species list: DW2 id, DW1 file stem (4 chars, unique), DW1 template type (body plan / timing / tech effects donor). New DW1 types are assigned in list order from 181 (180 = Veedramon). Optional per species: size = extra scale factor over DW2's proportions (builder --size).",
   "moveset": "work/species/standard_moveset.json",
   "species": [
     {
@@ -103,6 +103,13 @@
       "stem": "SABR",
       "template": 22,
       "_t": "Garurumon"
+    },
+    {
+      "dw2": "0xd5",
+      "stem": "WARG",
+      "template": 12,
+      "_t": "MetalGreymon (Andromon donor for run, emotes, care)",
+      "size": 1.1
     }
   ],
   "proposal": "work/species/g4_proposal.json"
