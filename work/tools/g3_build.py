@@ -6,6 +6,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent))
+import dw1_mmd as M  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 DW1 = ROOT / "work/dw1"
 TOOLS = ROOT / "work/tools"
@@ -68,7 +71,26 @@ def main():
         efe_blocks += out_efe.read_bytes()
     box += efe_blocks
     (MODS / "DW12.BIN").write_bytes(box)
-    added = [("ALLTIMX.TIM", MODS / "ALLTIM.TIM"), ("DW12.BIN", MODS / "DW12.BIN")]
+    # G7: every Digimon's texture slot (9 ALLTIM sectors) directly followed by its model, so loading an NPC reads the
+    # two back to back instead of seeking across the disc twice (loadDigimonTexture + readFile in loadMMD)
+    file_table = (DW1 / "src/main/file_table_us.c").read_text(encoding="utf-8")
+    retail = {t: stem for t, (stem, _, _) in enumerate(M.load_types(DW1)) if t > 0 and f'"{stem}.MMD"' in file_table}
+    npc_models = {t: (stem, M.mmd_path(DW1 / "disks/us", t, stem)) for t, stem in retail.items()}
+    npc_models[180] = ("VEED", G1_MODS / "VEED.MMD")
+    npc_models.update({181 + i: (s, SPECIES_BUILD / s / f"{s}.MMD") for i, s in enumerate(stems)})
+    slot = 9 * 2048
+    if len(alltim) < (max(npc_models) + 1) * slot:
+        sys.exit("ALLTIM.TIM has fewer texture slots than types")
+    npc_box, npc_tex, npc_mmd = bytearray(), {}, {}
+    for t in sorted(npc_models):
+        stem, path = npc_models[t]
+        npc_tex[t] = len(npc_box) // 2048
+        npc_box += alltim[t * slot:(t + 1) * slot]
+        data = path.read_bytes()
+        npc_mmd[stem] = (len(npc_box) // 2048, len(data), data)
+        npc_box += data + bytes(-len(data) % 2048)
+    (MODS / "DW12NPC.BIN").write_bytes(npc_box)
+    added = [("ALLTIMX.TIM", MODS / "ALLTIM.TIM"), ("DW12.BIN", MODS / "DW12.BIN"), ("DW12NPC.BIN", MODS / "DW12NPC.BIN")]
 
     # 2. layout: additions are appended in argument order from FIRST_FREE, then the moved VS overlay and exe
     lba, pos = {}, FIRST_FREE
@@ -77,6 +99,11 @@ def main():
         pos += sectors(path.stat().st_size)
     for stem, (sec, size, _) in offsets.items():
         lba[f"{stem}.MMD"] = (lba["DW12.BIN"][0] + sec, size)
+    npc_base = lba["DW12NPC.BIN"][0]
+    for stem, (sec, size, _) in npc_mmd.items():          # every model is read from beside its texture
+        lba[f"{stem}.MMD"] = (npc_base + sec, size)
+    tex_json = MODS / "npc_textures.json"
+    tex_json.write_text(json.dumps({str(t): npc_base + s for t, s in npc_tex.items()}), encoding="utf-8")
     efe_sector = lba["DW12.BIN"][0] + efe_first
     vs_sector = pos
 
@@ -94,6 +121,9 @@ def main():
         g1 = [sys.executable, "-I", str(TOOLS / "g1_patch_sources.py"), str(DW1),
               "--veed", "0x%x:0x%x" % lba["VEED.MMD"], "--alltim", "0x%x:0x%x" % lba["ALLTIMX.TIM"],
               "--file", f"VS_REL.BIN={vs_sector}:0x{vs_size:x}"]
+        for stem in npc_mmd:                                # retail models moved beside their textures
+            if stem != "VEED" and stem not in stems:
+                g1 += ["--file", f"{stem}.MMD=0x{lba[stem + '.MMD'][0]:x}:0x{lba[stem + '.MMD'][1]:x}"]
         for ovl, size in sizes.items():
             g1 += ["--size", f"{ovl}=0x{size:x}"]
         run(g1)
@@ -108,6 +138,8 @@ def main():
         if techs:   # G6: new techs (MOVE_DATA rows, names, EFE blocks in DW12.BIN, signature learning)
             print(run([sys.executable, "-I", str(TOOLS / "g6_patch_sources.py"), str(DW1), str(techs_json),
                        "--efe-sector", hex(efe_sector)]).strip())
+        # G7: walking screen changes wipe instead of fading
+        print(run([sys.executable, "-I", str(TOOLS / "g7_patch_sources.py"), str(DW1), "--npc-textures", str(tex_json)]).strip())
         # 4. build
         run(WSL + ["bash", wsl_path(TOOLS / "wsl_make_dw1.sh"), f"BUILD_DIR={BUILD_DIR}"], log=MODS / "exe_build.log")
         got = {ovl: (out_dir / ovl).stat().st_size for ovl in sizes}
@@ -137,14 +169,18 @@ def main():
     print("\n".join(line for line in log.splitlines() if "FILE_OFFSET_TABLE" in line or "problems" in line or line.startswith("  ")))
     image = ROOT / "work/out" / name / f"{name}.bin"
     with open(image, "rb") as f:  # each MMD must read back from the image at its table sector
-        for stem, (_, size, data) in offsets.items():
+        for stem, (_, size, data) in list(offsets.items()) + list(npc_mmd.items()):
             sec, got = lba[f"{stem}.MMD"][0], b""
             for k in range(sectors(size)):
                 f.seek((sec + k) * 2352 + 24)
                 got += f.read(2048)
             if got[:size] != data:
                 sys.exit(f"{stem}.MMD does not read back at sector {sec}")
-    print(f"all {len(offsets)} MMDs read back from {image.name} at their table sectors")
+        for t, sec in npc_tex.items():                    # and every texture slot beside its model
+            f.seek((npc_base + sec) * 2352 + 24)
+            if f.read(2048) != alltim[t * slot:t * slot + 2048]:
+                sys.exit(f"type {t} texture does not read back at sector {npc_base + sec}")
+    print(f"all {len(offsets) + len(npc_mmd)} MMDs and {len(npc_tex)} texture slots read back from {image.name}")
     with open(image, "rb") as f:  # and the tech blocks where getEFEDATEntry looks for them
         got = b""
         for k in range(len(efe_blocks) // 2048):
@@ -158,7 +194,8 @@ def main():
     # 6. symbols for the test helpers
     nm = run(WSL + ["bash", "-c", f"cd {wsl_path(DW1)} && mipsel-linux-gnu-nm {BUILD_DIR}/SLUS_010.32.elf"
                                   f" | grep -E ' (INVENTORY|PARTNER_PARA|PARTNER_ENTITY|CURRENT_FRAME|PARTNER_STATE|PARTNER_SUB_STATE"
-                                  f"|PARTNER_ANIMATION|STOP_DISTANCE_TIMER|EMOTION_ANIM_TIMEOUT|IS_STANDING_STILL)$'"])
+                                  f"|PARTNER_ANIMATION|STOP_DISTANCE_TIMER|EMOTION_ANIM_TIMEOUT|IS_STANDING_STILL"
+                                  f"|TAMER_STATE|TAMER_SUB_STATE|FADE_OUT_CURRENT|FADE_IN_CURRENT|CURRENT_SCREEN|DW12_WIPE_ENABLED|DW12_PROF|DW12_READS|DW12_READ_COUNT)$'"])
     syms = {line.split()[-1]: int(line.split()[0], 16) for line in nm.splitlines() if line.strip()}
     print(", ".join(f"{k} 0x{v:08X}" for k, v in sorted(syms.items()) if k in ("INVENTORY", "PARTNER_PARA", "PARTNER_ENTITY")))
     # one file to load in PCSX-Redux: addresses + item list + level/name per type for the test windows
@@ -193,6 +230,8 @@ def main():
     lines.append(f"dofile('{tools}/redux_evo_test.lua')")
     lines.append(f"DW12_ANIM_LOG = '{out.as_posix()}/anim_log.txt'")
     lines.append(f"dofile('{tools}/redux_anim_log.lua')")
+    lines.append(f"DW12_TRANSITION_LOG = '{out.as_posix()}/transition_log.txt'")
+    lines.append(f"dofile('{tools}/redux_transition_log.lua')")
     (out / "redux_prelude.lua").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"wrote {out / 'redux_prelude.lua'}")
 

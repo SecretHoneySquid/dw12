@@ -1293,6 +1293,40 @@ These items move from [I] to verified-in-data.
     - Thunder Justice can't run on Garurumon's template, so it was removed from Raidramon and SaberLeomon.
 - **Transitions:** plan for the G7 wipe in `work/TRANSITIONS_PLAN.md`.
 
+## 20. G7: screen-change wipe and load profiling (2026-10-12)
+
+- **Wipe** (`tools/g7_patch_sources.py`, walking exits = Tamer state 5):
+  - A vertical line in the direction of travel covers the screen (8 ticks); the load runs under full cover; the line
+    reveals the new screen (8 ticks).
+  - The wipe object drives itself, like `renderFadeIn`: a map's head script can take the Tamer out of state 5
+    (Green Gym does). The first version waited on the Tamer state and left the screen black.
+  - No run-in: the Tamer stays at the warp spawn. An offset start can leave him on the exit tile if a script takes
+    over.
+  - `DW12_WIPE_ENABLED` (runtime, "dw12 transitions" window) switches back to the original fades.
+  - Doors and script changes (`scriptTickChangeMap`) still fade.
+- **Load profile** (`DW12_PROF` marks and the `DW12_READS` read log, shown by `redux_transition_log.lua`):
+  - Each screen reads its `.MAP` (about 216 KB, ~1.0 s) and `.TFS` (493 KB, all real data, ~1.8–2.1 s).
+  - The effect bank (an `ESALL.VHB` section, 0.8–1.2 s) and the music font (`FAALL.VHB`, ~0.3 s) are read only when
+    the set changes; the game already skips identical ones.
+  - Each NPC is a 9-sector texture slot from `ALLTIM.TIM` plus its `.MMD`. Those were 0.6–1.3 s per NPC, almost all
+    of it seeks.
+  - Finally `DG.SCN` (script, 0.3–0.4 s).
+  - Measured in emulator VSyncs, which agree with 2× CD rates. The Lua host-frame count does not, so the absolute
+    seconds there are approximate.
+- **NPC models beside their textures:**
+  - `DW12NPC.BIN` holds each type's texture slot followed by its model (196 types).
+  - All `.MMD` file-table entries point into it; `loadDigimonTexture` reads `DW12_TEX_SECTOR`.
+  - NPC loading dropped from 2.5 s to 0.6 s entering File City. The `.TFS` read got ~0.3 s slower, a longer seek back
+    from the container at the disc end.
+  - The whole load into File City went from 6.4 s to 5.3 s, and into Green Gym from 4.7 s to 4.3 s.
+- **Linker gotcha:** this build drops `.sdata` from `file.c` (and probably other files). Initialized variables and
+  string literals of 8 bytes or less vanish ("defined in discarded section `.sdata`"), so use arrays or longer
+  literals.
+- **Conclusion:**
+  - On PS1 speed, a screen change is bounded by ~700 KB of background data at 300 KB/s.
+  - Further options: per-screen bundles (one seek; disc size risk) or streaming the `.TFS`. Both are big or risky.
+  - Instant transitions need a PC target.
+
 ## Appendix: handy numbers (US DW1)
 
 - Agumon: type 3, file `AGUM.MMD` at sector `0xA0B`, `0x1194C` bytes, 36 sectors allocated.

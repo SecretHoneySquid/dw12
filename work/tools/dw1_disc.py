@@ -101,7 +101,7 @@ def file_table(dw1_root):
 
 # Retail quirks, identical on the original disc: a leftover PSX.EXE entry with no file, and the size-0 terminator.
 EXPECTED_ABSENT = {"PSX.EXE", "NULL"}
-CONTAINERS = {"DW12.BIN"}  # dw12 packs new files here; table entries point inside it (no ISO directory entry each)
+CONTAINERS = {"DW12.BIN", "DW12NPC.BIN"}  # dw12 packs new files here; table entries point inside it (no ISO directory entry each)
 
 
 def exe_file_table(image, dw1_root):
