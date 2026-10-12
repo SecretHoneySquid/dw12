@@ -51,3 +51,6 @@ SLUS_*
 # Python
 __pycache__/
 .venv/
+
+# third-party sources cloned for evaluation (not ours; never commit)
+work/ext/
