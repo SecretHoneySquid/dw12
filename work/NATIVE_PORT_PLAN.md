@@ -1,0 +1,298 @@
+# Native PC port of DW1, built ourselves from the decomp: plan and handoff
+
+**Status (2026-10-13, end of the overnight run):** M1–M3 done, M4 mostly done. The vanilla and the modded (g3_wipe)
+game build and run natively, with sound and movies: title, menus, loading a PS1 save from a raw .mcd card, every map
+(242 of 255 screens load and render; the other 13 have no map file on the disc), NPCs and dialogue, items, battles with
+tech effects, evolution, training, the shop event and memory card writes. Still simplified: the subdividing TMD handlers
+(drawn undivided). Not compared with the PS1 yet: exact battle numbers and timings (M6). Details in "Progress log" at
+the end. Everything below marked *(verified)* was measured or read in this repository; *(inferred)* is reasoning that
+the milestones must confirm.
+
+## 1. Goal
+
+- **Instant loading.** A screen change reads about 700 KB at PS1 CD speed (`NOTES.md` §20); on PC the reads become file
+  reads, so the G7 wipe can become the whole transition.
+- **No PS1 limits** where the code allows it: the 100 KB model buffer, the 20 KB tech-effect blocks, the 128 learned-tech
+  bits (each is a code or data-format constant, not a hardware wall, once we are off the PS1).
+- **Optional extras:** widescreen and HD, from the DW2 port's renderer.
+- **The mod stays source-level.** Everything in G1–G7 is a patch script over the decomp; the same patched sources must
+  build natively. The PS1 build remains the reference and keeps working.
+
+## 2. Decisions, and why not the alternatives
+
+- **Chosen by the user on 2026-10-13: port DW1 ourselves from the decomp**, reusing the DW2 PC port's ideas and, after
+  review, its code (CC0).
+- **Rejected: the maintainer's "Digimon World Recompiled" (gitlab ethan4love/psx-recomp-port).**
+  - **The release is flagged.**
+    - Defender detected `Trojan:Win32/Suschil!rfn` (severity 5) on the 0.3.5 zip. The user reports 21 of 65 vendors on
+      VirusTotal for that upload.
+    - The package was uploaded twice under one version: Sept 4 20:34 UTC, 29,195,604 B, sha256
+      `be2484fc34708c154d28ac729470b12a99e8cdfc431524bd63b746e91e897e38`; and Sept 5 01:34 UTC, 29,195,790 B, sha256
+      `b5ac8a122bd57fa34004922db0455a74454f5688925bbedd4fd951774af8b3f1`. The flagged file was the second.
+    - The zip was never extracted or run. The maintainer's explanation (a new auto-updater plus no signing certificate)
+      is an unverified guess. No update code is in his game repo's v0.3.5 tag *(verified)*.
+  - **It is a recompiler of the retail executable.** 1,364 function seeds scanned from retail `SLUS_010.32`, 20 hook and
+    patch addresses in `game.toml`, patches guarded by expected bytes at retail addresses *(verified)*. Overlay code
+    cannot take hooks and has to be patched on the disc; a patched overlay runs interpreted until it is recompiled
+    in the background (`docs/INTERNALS.md`) *(verified)*.
+  - **It keeps emulated CD timing.** Its only speed-up, Fast Loading, is broken on this game (his README); the
+    framework doc says the runtime "emulates PSX CD-ROM timing faithfully" *(verified)*.
+  - **No license file was seen in his port repo.** Single maintainer.
+- **Rules for our port** (also in the memory notes):
+  1. Never run third-party binaries or setup packages. Read source, build ourselves.
+  2. No network code and no auto-updater in our program. After every build, list the exe's imported DLLs and confirm no
+     WinHTTP, WinInet or Winsock (`objdump -p`).
+  3. Adopt third-party source only after reading it. Record each review in the ledger (section 8).
+  4. Toolchain and SDL3 only from their official releases, checksum-verified. Ask the user before installing anything.
+  5. No game assets in git; build output goes under ignored paths (`work/out/`, `work/ext/`, `work/native/build/`).
+
+## 3. Measurements (all reproducible)
+
+- **DW1 US C:** 106 files, about 124,000 lines (excluding JP variants and BSS data blobs); only 1 file has inline
+  assembly; no `INCLUDE_ASM` *(verified)*.
+- **Baseline compile** with Cygwin gcc 11 (x86_64, LP64) against the decomp's own headers:
+  `python work/tools/native_syntax_check.py work/dw1 work/out/native/baseline_cygwin -j 8` *(verified)*.
+  - **85 of 106 files compile with no errors.**
+  - **172 errors in 21 files are all the same thing:** the GTE inline-assembly intrinsics from MWCC's `inline_n.h`
+    (`__asm_start`, `__asm_end`, `__evaluate`, `__I_lwc2`, `__I_swc2`, `__I_mfc2`, ...). These become calls into an
+    emulated GTE.
+  - **2 other errors:** `VS_initializeTrialBattle` and `VS_playDemo` undeclared in the vs overlay (trial-demo code).
+  - **64-bit pointer/int casts:** 579 pointer to int and 1,089 int to pointer. **1,506 of the 1,668 are in the three
+    near-identical tech-effect script engines**: `src/btl/battle_effect.c`, `src/std/std_effect.c` and
+    `src/vs/vs_effect.c`, 502 each (the VM keeps pointers on an `int32_t` data stack). The rest of the game has about
+    160: `evl.c` 48, `doo2.c` 26, `script_interp.c` 21, `dooa.c` 13, `model.c` 11, `map.c` 8, `sound_async.c` 8, `efe.c` 5,
+    `eab.c` 3.
+- **Overlays:** main plus 16 overlays define 5,689 global symbols and none is defined twice (nm over the last build's
+  objects), so everything can be linked into one program with no renaming *(verified)*. `loadDynamicLibrary` only reads
+  the overlay file to a fixed buffer (`utils2.c`); 22 call sites.
+- **SDK usage:** `python work/tools/psyq_coverage.py work/dw1 games/dw2/psyq` *(verified)*. DW1 uses 230 SDK names:
+  87 are covered by the DW2 port's SDK layer, 20 come from the C library, and **40 macros and 83 functions are missing**.
+  - **Functions missing:**
+    - libgs (30): GsClearOt GsDefDispBuff GsDrawOt GsGetActiveBuff GsGetLws GsGetWorkBase GsLinkObject4
+      GsMapModelingData GsMulCoord0 GsSetLightMatrix GsSetOrign GsSetView2 GsSetWorkBase GsSortBoxFill GsSortClear
+      GsSortFastSprite GsSortObject4 GsSortOt GsSortPoly GsSortSprite GsSwapDispBuff GsTMDdivTNF3 GsTMDdivTNF4
+      GsTMDdivTNG3 GsTMDdivTNG4 GsTMDfastNF4 GsTMDfastTNF3 GsTMDfastTNF4 GsTMDfastTNG3 GsTMDfastTNG4.
+    - libgte (14): ApplyMatrix ApplyTransposeMatrixLV CompMatrix MulMatrix0 NormalColorCol NormalColorCol3 RotMatrix
+      RotMatrixZYX RotNclip3 RotNclip4 RotTransPers3 RotTransPers4 SetLightMatrix TransMatrix.
+    - libgpu (15): GetClut GetTPage LoadClut OpenTIM ReadTIM SetDrawLoad SetDrawOffset SetLineF2 SetLineF3 SetLineF4
+      SetPolyFT3 SetPolyFT4 SetPolyG4 SetPolyGT4 SetSemiTrans.
+    - libsnd (13): SsEnd SsQuit SsSeqClose SsSeqOpen SsSeqPlay SsSeqSetVol SsSeqStop SsStart SsUtAutoVol
+      SsUtGetVBaddrInSB SsUtKeyOffV SsUtKeyOnV SsVabOpenHeadSticky.
+    - libcd (4): CdRead CdReadSync CdSearchFile StGetBackloc. libetc (2): PadInit PadRead. libmcrd (2):
+      MemCardDeleteFile MemCardGetDirentry. libspu (2): SpuGetKeyStatus SpuSetReverbDepth. libpress (1):
+      DecDCTvlcBuild.
+  - **Macros missing** (the original SDK headers are Sony's; write our own): gte_ldlzc gte_ldv3 gte_rtpt gte_stlzc
+    gte_stsxy3, getScratchAddr, and in libgpu: addPrim addVector copyVector getClut getTPage setClut setDrawTPage
+    setLineF2 setLineF3 setLineF4 setPolyF4 setPolyFT4 setPolyGT3 setPolyGT4 setRECT setRGB0 setRGB1 setRGB2 setRGB3
+    setSemiTrans setShadeTex setTPage setUV0 setUV3 setUV4 setUVWH setWH setXY0 setXY2 setXY3 setXY4 setXYWH setcode
+    setlen.
+- **Hardware coupling is small:** 32 hard-coded RAM addresses (0x80xxxxxx) in 13 files; no hardware register accesses;
+  scratchpad used in 14 files; frame pacing through `VSync(3)` (8 sites, the game logic runs at 20 fps on a 60 Hz sync),
+  `VSync(0)` (4) and `VSync(-1)` timers (3); the only BIOS-style call is `ResetCallback` (2) *(verified)*.
+
+## 4. Architecture
+
+- **Reference and reuse: the DW2 PC port** (`games/dw2`, user's clone, read-only, **never run**; LICENSE is CC0).
+  About 95,000 lines of C in `src/`, `psyq/`, `backend/` and `host/`:
+  - `psyq/` (8.6k lines): the SDK layer, including `gte.c` / `gte_core.h` / `gte_native.h` (GTE emulation),
+    `ps1mem.h` (a PS1-RAM arena plus the 24-bit ordering-table link trick), libgpu/libgs/libgte/libcd/libetc/libsnd/
+    libspu/libmcrd/libpad/libpress.
+  - `backend/` (5.3k): emulated GPU (`psxgpu.c`), HD renderer (`psxgpu_hd.c`, `pgxp.c`), SPU (`psxspu.c`), MDEC
+    movies (`mdec.c`), XA audio (`xadec.c`).
+  - `host/`: `sdl.c`, `input.c`, `audio.c`, `card.c`, `vblank.c`, `main.c`, `sha256.c`. **Do not take** `update.c` (a
+    self-updater: it checks GitHub, downloads a zip, verifies an Ed25519 signature, swaps files, restarts), `miniz/`,
+    `monocypher/`, or the dev tools; `imgui/` only if we want a debug overlay.
+  - `CMakeLists.txt` is the model: the game's main and all overlays linked into one program; MinGW i686 (`-m32`) or
+    x86_64; `-Wl,--image-base=0x01000000 -Wl,--disable-dynamicbase` keeps all game memory below 2 GB so the old
+    32-bit pointer idioms keep working; SDL3 from the official MinGW development release.
+  - `tools/windows/*` in that repo holds old prebuilt compilers. Do not run them.
+- **Our layout (proposal):** `work/native/` with `sdk/` (our SDK headers and implementation), `host/`, `backend/`,
+  `game/` (a generated, patched copy of the decomp sources) and `CMakeLists.txt`. Build output stays under
+  `work/native/build/` (add to `.gitignore`).
+- **Source flow:** export a patched copy of the decomp (G1–G7), compile with MinGW gcc plus our SDK headers. This needs
+  a small refactor of `g3_build.py` to export the patched tree before the MWCC build instead of patching in place and
+  restoring. **Data flow:** read the modded disc image that `g3_build.py` produces, through `FILE_OFFSET_TABLE`
+  (sector to file), so `DW12.BIN`, `DW12NPC.BIN` and the relocated overlays keep working.
+- **Memory:** a PS1-RAM arena plus the low image base. Map the 32 fixed addresses with `PS1_RAM()`. Add a debug check
+  that every int-to-pointer conversion lands inside the arena or the image. Later, widen the EFE VM's `int32_t` slots
+  to `intptr_t` with one script over the three EFE files.
+- **Overlays:** link them all; make `loadDynamicLibrary` set the completion flag instead of reading. Open question:
+  retail re-reads each overlay's initialized data every time it loads, so a native link must snapshot and restore each
+  overlay's data and BSS sections at "load" (*inferred*; check each overlay's init code).
+- **GTE:** replace the MWCC intrinsics (`gte_*` macros) with calls into the DW2 GTE core, after review.
+- **libgs:** the big new piece: the TMD sorters (GsSortObject4, GsLinkObject4, GsMapModelingData, GsTMD*), 2D sprites,
+  frame management. With the DW2 port's perspective-correct HD renderer, the subdividing "div" variants can use the
+  plain path. DW2's own game code builds packets by hand (`Gfx_AddQuadsGT4` in `games/dw2/src/main/model.c`), which is
+  the template.
+- **Audio and movies:** map the 13 libsnd calls onto the DW2 port's `snd_seq.c` / `snd_vm.c` plus the SPU backend;
+  MDEC and XA for movies.
+
+## 5. Milestones (each testable)
+
+- **M1 Toolchain and skeleton** *(needs installs; ask first)*: MinGW-w64 (MSYS2 or LLVM-MinGW), CMake, Ninja, SDL3 dev
+  release, all from official sources with checksums. Acceptance: a hello-window exe; imports listed. *(Done: Ubuntu's
+  mingw-w64 in WSL and Python instead of CMake / Ninja.)*
+- **M2 Compile and link:** our SDK macro headers, a GTE shim, and stubs for the 83 functions. Acceptance: all 106 files
+  compile, and the link errors are the exact work list. *(Done.)*
+- **M3 Platform:** disc-image file layer, memory card, pad, GPU and SPU backends, 60 Hz VSync pacing. Acceptance:
+  reaches the title screen. *(Done.)*
+- **M4 Bring-up:** new game, overworld (map load, NPC models), battle (EFE engines; the pointer fix), evolution,
+  training, shop; verify the overlay-data reset question. *(Done 2026-10-13 except: arena cups (the cup menu
+  opens; no tournament battle fought yet), fishing (the lake loads; no cast yet) and curling (not tried).)*
+- **M5 Polish:** instant loads (reads become copies), tune the G7 wipe, widescreen and HD, save-file compatibility with
+  PS1 memory cards.
+- **M6 Regression:** replay the same inputs on PS1 (PCSX-Redux) and native, and compare screenshots and game state.
+
+## 6. Risks and unknowns
+
+- libgs TMD sorting is a long tail of primitive types and lighting modes; the HD renderer must accept our packets.
+- Overlay data re-initialization (section 4).
+- Timing-coupled logic beyond the 12 `VSync` sites (event ordering, animation counters).
+- Pointer-in-int idioms my search missed; stack addresses above 2 GB on x64.
+- Sound sequencer behaviour (looping, volume, key-on timing) must match closely.
+- Minigames (fishing, curling, Meramon shake) and movies are late tests.
+- Our patches use `-requireprotos`-driven workarounds (arrays instead of `.sdata` variables) that are harmless on gcc.
+
+## 7. Next session checklist
+
+(Rewritten at the end of the 2026-10-13 overnight run; the first version planned M1–M2, which are done.)
+
+1. Build and play: `wsl -d Ubuntu-24.04 -- python3 /mnt/c/.../work/tools/native_build.py --patch work/patches/g3_wipe.diff`,
+   then `python work/tools/native_play.py --name g3_wipe --import-card <a .mcd>`. Have the user check sound, movies,
+   controls and feel by hand: everything so far was verified by screenshots, logs and recordings, not by playing.
+2. Decide what to commit (nothing was committed during the run): `work/native/**` (our code plus the reviewed CC0 parts
+   of the DW2 port), the new tools, the plan, the `.gitignore` entry. Build output stays ignored.
+3. M5: the G7 wipe on instant loads, window and pacing polish (a settings file, fullscreen default), widescreen / HD.
+4. M6: replay the same inputs on PCSX-Redux and native and compare battle numbers and screens.
+5. Make `g3_build.py` export the patched source tree directly (today the native build applies the mod's .diff).
+
+## 8. Trust ledger (third-party code we might adopt)
+
+| Component | Source | License | Reviewed? |
+|---|---|---|---|
+| `psyq/` SDK layer | `games/dw2` (Wyrelade/DW2-PC) | CC0 | no |
+| `backend/` GPU, SPU, MDEC, XA | same | CC0 | no |
+| `host/` (sdl, input, audio, card, vblank, main) | same | CC0 | no |
+| SDL3 dev release | libsdl.org / GitHub release | zlib | no (verify checksum) |
+| MinGW-w64 toolchain | official build | various | no |
+
+## 9. Tools and files in this repo
+
+`work/tools/native_syntax_check.py` (the baseline compile), `work/tools/psyq_coverage.py` (SDK gap),
+`work/tools/g3_build.py` and `g1..g7_patch_sources.py` (the mod pipeline), `work/tools/redux_transition_log.lua`
+(load profiling), `work/TRANSITIONS_PLAN.md`, `work/NOTES.md` §14–§20. Outputs live under `work/out/native/`
+(ignored).
+
+## 10. Progress log (overnight run, 2026-10-13)
+
+**Toolchain (M1, done).** Ubuntu's signed `gcc-mingw-w64-i686` (13.2, win32 threads) in WSL Ubuntu-24.04, installed
+with `wsl -u root apt-get` (user approved). SDL3 3.4.18 official MinGW release, sha256
+`cd98158c8d025a816f430a600b4e9526524e6219ee884ec72bd498b80fd3bf58` (matches GitHub's published digest), unpacked in
+`work/ext/sdl3/`. Target: 32-bit Windows (i686), so every game pointer fits the game's 32-bit ints.
+
+**Build.** `wsl -d Ubuntu-24.04 -- python3 /mnt/c/.../work/tools/native_build.py [--patch work/patches/NAME.diff]`:
+stages the clean decomp from git HEAD (plus the mod diff), generates text headers with the decomp's `gen_text.py`,
+applies the native source fixes (fixed PS1 addresses become `PS1_RAM(...)`; a few exact fixes), compiles with
+`-fdata-sections`, places every game variable at its PS1 address (`native_layout.py`, from the PS1 build's ELF), links
+`work/native/build/<name>/dw1.exe` and checks its imports (KERNEL32, msvcrt, SDL3 only). Test runs:
+`python work/tools/native_run.py <dir> -- --shot 300,600 --press 150:start:3 --quit-at 900` (hidden window, unpaced).
+
+**Design decisions taken (all reversible):**
+- Sony headers from the decomp (`-idirafter`), our wrappers in `work/native/sdk/include` (`#include_next`) override only
+  `nextPrim`, `getScratchAddr`, the GTE macros (`inline_n.h`), and add the Psy-Q heap / BSD functions msvcrt lacks.
+- PS1 memory layout: main's variables at their PS1 addresses inside `Ps1_Ram` (2 MB linker section), each overlay's in
+  its own window, restored on `loadDynamicLibrary` like the PS1's file reload. Needed: DW1 reads whole CD sectors into
+  exact-size buffers (MAPHEAD.SCN: 0x6800 bytes into 0x61A8) and relies on what lies behind them.
+- Low-memory mirror (host/main.c): NULL plus an offset is RAM on the PS1; access faults below 8 MB are redirected into
+  `Ps1_Ram` (base-register move plus single step, or emulated `mov` for folded constant addresses). Division by zero
+  gives the R3000 result instead of trapping.
+- SDK functions ported from DW1's own retail assembly (libgte, libgs, GsTMDfast* handlers, libgpu details); the DW2
+  port's GTE core, GPU rasterizer, libgpu, libetc and libmcrd were reviewed and adapted (CC0, no I/O beyond files).
+
+**Trust ledger update:** `games/dw2` psyq/gte.c, psyq/libgte.c, psyq/libgpu.c, psyq/libetc.c, psyq/libmcrd.c,
+backend/psxgpu.c, host/card.c and host/vblank.c reviewed 2026-10-13: no network, process or registry calls; file I/O
+only in card.c. The only network code in that repository is host/update.c and two "open link" buttons in
+host/settingsui.cpp, neither taken. Later the same night: backend/mdec.c, backend/xadec.c, psyq/libpress.c and the
+streaming part of psyq/libcd.c reviewed: computation and log lines only.
+
+**Open items (first written early in the night; sound, movies and the g3 build are done further down):** the
+subdividing TMD handlers (drawn undivided), performance and window polish.
+
+**Sound (done, 2026-10-13 night).** DW1's own retail libsnd + libspu (asm/us/main/psyq, 164 functions, 12,670
+instructions) are translated to C at build time by `work/tools/mips2c.py` (an R3000-to-C translator: register file,
+delay slots, computed jumps as switches over the function's labels, jalr dispatch by retail address; data symbols
+from the build's own ELF, so the modded build gets its shifted addresses). Runtime: `sdk/psx_cpu.c` (memory: KSEG0/1
+to Ps1_Ram, 0x1F801xxx hardware, else native pointer), `sdk/snd_hw.c` (SPU registers, DMA channel 4, the BIOS
+services the library calls; the root-counter-2 sequencer tick runs at 4.2336 MHz / 0x44E8 = 240 Hz from the VBlank),
+`sdk/spu.c` (the DW2 port's SPU emulator, reviewed, CD input silent), `host/audio.c` (SDL3 stream, 44.1 kHz).
+Verified by recording (`--wav`, `work/tools/wav_levels.py`): menu effects on button presses, map music after a save
+loads. Not verified by ear yet. DW1 starts sequenced music only from map scripts and battles (none on the title).
+
+**PS1 RAM at 0x80000000 (identity layout, done).** The exe's image base is now the PS1's RAM address: a 32-bit
+large-address-aware exe at 0x80000000 (Windows loads it there; checked with `work/native/tests/high_base.c`). The
+linker script is ld's default with `.ps1main` first: `Ps1_Ram` is the image base, main's variables sit at their real
+PS1 addresses (ENTITY_TABLE at 0x80133DDC as on the PS1), the rest of the exe follows from 0x80200000, overlay
+windows after `.bss`. Why: decompiled code compares pointers as signed ints, and PS1 pointers are negative.
+`BTL_spawnEFESubEffect` stops when `(int32_t)context >= (int32_t)model->modelPtr`; for an effect without a model
+(`modelPtr` NULL: Agumon's Spit Fire fireball) that is false on the PS1 and was true at the old 0x01000000 base, so
+every model-less tech effect silently never spawned and dealt no damage. With the identity layout the whole class
+behaves as on the PS1, and PS1 addresses (hard-coded, or in loaded data) are native pointers. The first page of
+`Ps1_Ram` is the PE header, so the low-memory mirror gives addresses below 0x1000 a page of its own.
+
+**Battles (working).** Verified with the modded build and the user's save: warp to Native Forest (screen 2), walk to
+Palmon (slot 4), its event dialogue, the battle start ("BATTLE" title, HP/MP HUD, "Your Call"), tech effects loaded
+(`DW1_BTL_LOG`), Agumon's Spit Fire hitting (Palmon 900 → 808 → 731 → 715), Palmon's techs hitting, the finisher gauge,
+Agumon fainting, the lost-battle state and the return to Jijimon's house. Damage values are not yet compared with the
+PS1 (PCSX-Redux), so their exactness is unverified.
+
+**Test hooks (host/testhooks.c, game/test_hooks_game.c).** `--log-pos N` (screen, game and Tamer state, partner HP/MP,
+every map Digimon with type, script, HP and animation), `--warp N:SCREEN:EXIT` (the game's own walk-off-an-exit path,
+once the Tamer walks freely), `--seek N:SLOT:LEN` (walks the Tamer to an entity, camera-aware, and taps Cross), and the
+env logs `DW1_BTL_LOG` (the battle's moves and effect slots) and `DW1_EFE_LOG` (every battle effect opcode). Runs are
+deterministic: the same inputs give the same frames. `work/tools/map_list.py` lists the 255 screens with their names;
+`work/tools/contact_sheet.py` tiles screenshots for review.
+
+**Movies (done).** The four STR movies (OP1, OP2, ED2, EDR) play with sound; `--no-movies` skips them (the test tools
+pass it unless a test asks for `--movies`). Pieces:
+- STR streaming in `sdk/libcd.c` (after the DW2 port's design): `CdRead2` starts a stream timed on the VBlank clock
+  (150 sectors per second at double speed); `StGetNext` assembles each frame's 2016-byte chunks into the ring and
+  lets a VBlank pass while the next frame is not due. DW1's movies are 320x176 at 30 fps (5 sectors a frame).
+- `DecDCTvlc2` and `DecDCTvlcBuild` are DW1's own retail libpress, translated by `mips2c.py` like the sound library
+  (`gen/press_gen.c`): DW1's frames are STR version 3 (DC values predicted per block type), which the DW2 port's
+  decoder (versions 1 and 2) rejects. `mips2c.py` now keeps COP0 moves as plain storage and reads data words out of a
+  code file (libpress keeps `break_cnt = 0x00FFFFFF` among its code).
+- The MDEC (run-length codes to 24-bit pixels) is the DW2 port's `backend/mdec.c`; XA-ADPCM decoding and the
+  37.8 → 44.1 kHz resampler its `backend/xadec.c`, feeding the SPU's CD input. Both reviewed 2026-10-13: computation only.
+- Finding (verified in the retail code): the game never sets the SPU's CD volume. Retail libcd's `CD_initvol`, which
+  `CdInit` → `CdReset(1)` runs (and `startMovie` calls `CdInit` before every movie), sets CD volume 0x3FFF and SPU
+  control 0xC001 (CD audio enable). Our native `CdInit` now does the same; without it the movies were silent.
+
+**Pause froze the game (fixed).** The pause screen (`handlePause`, Start) spins on `PadRead` without VSync. On the
+PS1 the pad state changes under it because the VBlank interrupt refreshes it; here time passes only inside VSync, so
+pausing hung the game for good (in a window too: no events pumped, no unpause). `PadRead` now lets one VBlank pass
+when the game polls it 64 times within one VBlank. Found by the crash hunt below: 11 of 16 random-play runs hung there.
+
+**Crash hunting.** `work/tools/native_monkey.py <dir> --card PATH [--seeds 1-24] [--vblanks 60000]` runs parallel
+sessions of random play (`--monkey SEED:N`: held directions, Cross / Circle / Triangle taps, rarely Start) with random
+warps (`--warp-every N`), from a save. `--watchdog SECONDS` ends a run that has had no VBlank for that long and writes
+the game thread's backtrace to `dw1_crash.txt` like a crash; the tool resolves both with addr2line.
+`work/tools/native_tour.py <dir> --card PATH` warps to every screen in turn and tiles the screenshots.
+`work/tools/native_play.py [--name g3_wipe] [--import-card PATH]` starts a build in a window with its saves in
+`%APPDATA%\DW1-Native\saves\<build>`.
+
+**Crash hunt results (modded build, 32 sessions of 60,000 VBlanks, about 9 game-hours of random play with warps).**
+- Fixed: a map tile with no image (`updateTileRow` tests one tile's id and uploads another tile's image, which can be
+  NULL) made `LoadImage` read address 0. On the PS1 that reads RAM, so `LoadImage` now reads the RAM mirror for
+  addresses below 8 MB. The low-memory mirror in host/main.c also no longer requires the base register to be low
+  (compiled code folds offsets into it: 0xFFFFF900 there).
+- Retail bug, not changed: `getSpeakerName` → `scriptIdToEntityId` returns 0xFF when the speaker is not on the map,
+  and `ENTITY_TABLE[0xFF]` reads the text "Mt. Panorama Theme" at 0x801341D8 (verified: the PS1 build has the same bytes
+  there) as a pointer, so the PS1 would crash too. Reached only through a random warp into an event screen (238).
+- The subdivision log (`[libgs] ... asks for subdivision`, added late) never appeared in the 8 sessions and the
+  vanilla screen tour run after it was added: as far as these runs show, DW1 never requests subdivided polygons, so
+  drawing the `GsTMDdiv*` cases undivided costs nothing (unverified for battles in every arena).
+
+**Native source fixes added.** `getEFEDATEntry` was declared `void` while its callers read the `CdlLOC *` that
+`CdIntToPos` leaves in the return register (a pointer into its dead stack frame); it now returns that pointer, to a
+static. The compiler reports 113 more non-void functions that end without a return (`-Wreturn-type`): each is a place
+where the PS1 returns whatever v0 holds; worth auditing where callers use the value.

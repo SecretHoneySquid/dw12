@@ -1327,6 +1327,24 @@ These items move from [I] to verified-in-data.
   - Further options: per-screen bundles (one seek; disc size risk) or streaming the `.TFS`. Both are big or risky.
   - Instant transitions need a PC target.
 
+## 21. Native PC port: feasibility (2026-10-13)
+
+- **Decision:** port DW1 to PC ourselves from the decomp (plan and handoff: `work/NATIVE_PORT_PLAN.md`).
+  - **Why not the maintainer's recompiled port:** its release zip is flagged (Defender `Trojan:Win32/Suschil!rfn`; the
+    user reports 21/65 on VirusTotal) and it was re-uploaded under the same version. It recompiles the retail
+    executable at retail addresses, so our modified game would not line up. It keeps emulated CD timing, so loading
+    stays slow.
+  - **Handling:** the zip was never extracted or run.
+- **Findings** (`tools/native_syntax_check.py`, `tools/psyq_coverage.py`):
+  - 85 of 106 DW1 C files compile as ordinary C under gcc; the rest fail only on the GTE inline-assembly intrinsics.
+  - 1,506 of 1,668 64-bit pointer-cast warnings sit in the three effect-script engines.
+  - Main plus 16 overlays have 5,689 global symbols with no duplicates.
+  - DW1 uses 230 SDK names; 83 functions and 40 macros are missing from the DW2 port's SDK layer (the 3D model
+    pipeline, `libgs`, is the largest part).
+  - Hardware coupling is small: 32 fixed RAM addresses, no hardware registers.
+- **Rules:** no third-party binaries run, no network code or updater in our port, read third-party source before
+  adopting it.
+
 ## Appendix: handy numbers (US DW1)
 
 - Agumon: type 3, file `AGUM.MMD` at sector `0xA0B`, `0x1194C` bytes, 36 sectors allocated.

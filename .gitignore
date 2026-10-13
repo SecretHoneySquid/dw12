@@ -54,3 +54,6 @@ __pycache__/
 
 # third-party sources cloned for evaluation (not ours; never commit)
 work/ext/
+
+# native PC build output: staged decomp sources, objects, the exe (work/tools/native_build.py)
+work/native/build/

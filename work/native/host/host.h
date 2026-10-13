@@ -1,0 +1,43 @@
+/* Host layer of the native DW1 build (SDL3). The SDK layer (work/native/sdk) calls these; SDL types
+ * stay inside host/. Single-threaded: the game runs on the main thread and the window, input and
+ * the VBlank clock are serviced at every VSync wait. */
+#ifndef DW1_HOST_H
+#define DW1_HOST_H
+
+#include <stdint.h>
+
+/* host/main.c: options from the command line. */
+const char *Host_DiscPath(void);   /* --disc: .cue or .bin of the game (modded or retail) */
+const char *Host_SaveDir(void);    /* folder for the memory card files */
+int Host_Fast(void);               /* --fast: no frame pacing (tests) */
+
+int Host_Hidden(void);             /* --hidden: no window, no input, no audio (test runs) */
+/* --watchdog SECONDS (test runs): no VBlank for that long ends the run with a backtrace (main.c). */
+const char *Host_WavPath(void);    /* --wav PATH: record the sound output (test runs) */
+
+/* host/audio.c: one VBlank of SPU output (n stereo s16 frames at 44.1 kHz). */
+void Host_AudioQueue(const int16_t *frames, int n);
+
+/* host/video.c */
+void Host_VideoInit(int hidden);   /* hidden: no visible window, no keyboard or gamepads (test runs) */
+void Host_DisplayChanged(void);    /* PutDispEnv: the display area moved or changed size */
+void Host_Present(void);           /* show the GPU's display area */
+void Host_PumpEvents(void);        /* window and input events; exits on close */
+
+/* host/input.c (in video.c): PS1 pad buttons held on `port` (0 or 1), active high, PadRead bit order. */
+uint16_t Host_PadButtons(int port);
+
+/* host/main.c: the 59.94 Hz VBlank clock. Host_WaitVBlank sleeps to the next VBlank, runs it
+ * (Psyq_VBlank), pumps events and presents. */
+void Host_WaitVBlank(void);
+uint32_t Host_VBlankCount(void);
+
+/* sdk: one VBlank "interrupt" (VSync counter, sound ticks, pad). */
+void Psyq_VBlank(void);
+
+/* host/testhooks.c: screenshots, VBlank limit and scripted input for unattended runs. */
+int Host_TestOption(int argc, char **argv, int *i);
+void Host_TestTick(void);
+uint16_t Host_ScriptedButtons(void);
+
+#endif /* DW1_HOST_H */
