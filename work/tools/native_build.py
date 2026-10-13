@@ -64,6 +64,11 @@ EXACT_FIXES = [
     ("src/main/efe.c", "void getEFEDATEntry(int32_t id)\n{\n\tint32_t sector;\n\tCdlLOC loc;\n",
      "CdlLOC *getEFEDATEntry(int32_t id)\n{\n\tint32_t sector;\n\tstatic CdlLOC loc;\n"),
     ("src/main/efe.c", "\tCdIntToPos(sector, &loc);\n", "\treturn CdIntToPos(sector, &loc);\n"),
+    # flipTextboxPage ends without a return after it flips: the PS1 then returns the caller's v0, in every
+    # caller a box pointer or the menu tick's own address (tickUIBox calls through v0), so the menus count the
+    # flip frame as busy, and tickItemKeeperWindow (which tests for 1) does not. 2 gives those same decisions.
+    ("src/main/script_common.c", "\tentry->flipCount++;\n\tentry->pageReady = 0;\n}\n",
+     "\tentry->flipCount++;\n\tentry->pageReady = 0;\n\treturn 2;\n}\n"),
     # test trace of the battle effect interpreter (work/native/game, DW1_EFE_LOG)
     ("src/btl/battle_effect.c", "\tEFE_SCRIPT_PTR = (int16_t *)script;\n",
      "\tEFE_SCRIPT_PTR = (int16_t *)script;\n\tNative_TraceEFE(EFE_SCRIPT_PTR, -1);\n"),

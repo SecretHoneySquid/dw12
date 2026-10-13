@@ -154,6 +154,7 @@ u_long *ClearOTagR(u_long *ot, int n)
 void DrawOTag(u_long *p)
 {
     unsigned int n = 0;
+    uint64_t t = Host_ProfileStart();
 
     for (;;) {
         u_long tag = *p;
@@ -171,6 +172,7 @@ void DrawOTag(u_long *p)
             break;
         }
     }
+    Host_ProfileEnd(HOST_PROF_DRAW, t);
 }
 
 void DrawPrim(void *p)

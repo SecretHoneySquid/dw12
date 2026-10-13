@@ -420,10 +420,57 @@ static Uint64 deadline(Uint64 k) { return clock_t0 + k * VBLANK_PERIOD_NUM / VBL
 
 uint32_t Host_VBlankCount(void) { return vblanks; }
 
+/* ---- DW1_PROFILE ---- */
+
+static int profiling = -1;
+static Uint64 prof_sum[HOST_PROF_COUNT], prof_t0;
+static ULONGLONG prof_cpu0;
+
+static ULONGLONG process_cpu(void) /* user + kernel time of all threads, 100 ns units */
+{
+    FILETIME c, e, k, u;
+    GetProcessTimes(GetCurrentProcess(), &c, &e, &k, &u);
+    return ((ULONGLONG)k.dwHighDateTime << 32 | k.dwLowDateTime) + ((ULONGLONG)u.dwHighDateTime << 32 | u.dwLowDateTime);
+}
+
+uint64_t Host_ProfileStart(void)
+{
+    if (profiling < 0) profiling = getenv("DW1_PROFILE") != NULL;
+    return profiling ? SDL_GetPerformanceCounter() : 0;
+}
+
+void Host_ProfileEnd(int what, uint64_t start)
+{
+    if (start != 0) prof_sum[what] += SDL_GetPerformanceCounter() - start;
+}
+
+static void profile_report(void)
+{
+    Uint64 now = SDL_GetPerformanceCounter();
+    ULONGLONG cpu = process_cpu();
+    if (prof_t0 != 0) {
+        double wall = (double)(now - prof_t0), pct[HOST_PROF_COUNT], game = 100;
+        int i;
+        for (i = 0; i < HOST_PROF_COUNT; i++) {
+            pct[i] = 100.0 * prof_sum[i] / wall;
+            game -= pct[i];
+        }
+        wall /= (double)SDL_GetPerformanceFrequency();
+        printf("[profile] %.2f s: game %.1f%%, drawing %.1f%%, sound %.1f%%, presenting %.1f%%, waiting %.1f%%; "
+               "process CPU %.1f%% of one core\n", wall, game, pct[HOST_PROF_DRAW], pct[HOST_PROF_SOUND],
+               pct[HOST_PROF_PRESENT], pct[HOST_PROF_WAIT], (cpu - prof_cpu0) / 1e5 / wall);
+    }
+    memset(prof_sum, 0, sizeof prof_sum);
+    prof_t0 = now;
+    prof_cpu0 = cpu;
+}
+
 void Host_WaitVBlank(void)
 {
     Uint64 now = SDL_GetTicksNS();
+    uint64_t t = Host_ProfileStart();
     int n;
+    if (t != 0 && vblanks % 600 == 0) profile_report();
     if (fast) {
         vblanks++;
         watchdog_vblanks = vblanks;
@@ -434,6 +481,7 @@ void Host_WaitVBlank(void)
             SDL_DelayPrecise(deadline(clock_next) - now);
             now = SDL_GetTicksNS();
         }
+        Host_ProfileEnd(HOST_PROF_WAIT, t);
         for (n = 0; n < MAX_CATCH_UP && now >= deadline(clock_next); n++) {
             vblanks++;
             watchdog_vblanks = vblanks;
@@ -447,8 +495,10 @@ void Host_WaitVBlank(void)
             clock_next = 1;
         }
     }
+    t = Host_ProfileStart();
     Host_PumpEvents();
     Host_Present();
+    Host_ProfileEnd(HOST_PROF_PRESENT, t);
 }
 
 __attribute__((force_align_arg_pointer)) int main(int argc, char **argv)

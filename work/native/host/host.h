@@ -48,6 +48,12 @@ uint16_t Host_PadButtons(int port);
 void Host_WaitVBlank(void);
 uint32_t Host_VBlankCount(void);
 
+/* host/main.c: with DW1_PROFILE set, every 600 VBlanks prints where the time went (drawing, sound,
+ * presenting, waiting; the rest is game code) and the process's CPU use. */
+enum { HOST_PROF_DRAW, HOST_PROF_SOUND, HOST_PROF_PRESENT, HOST_PROF_WAIT, HOST_PROF_COUNT };
+uint64_t Host_ProfileStart(void);               /* 0 when not profiling */
+void Host_ProfileEnd(int what, uint64_t start);
+
 /* sdk: one VBlank "interrupt" (VSync counter, sound ticks, pad). */
 void Psyq_VBlank(void);
 

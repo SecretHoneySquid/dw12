@@ -157,12 +157,13 @@ read in this repository; *(inferred)* is reasoning that the milestones must conf
 
 (Rewritten at the end of the 2026-10-13 overnight run; the first version planned M1–M2, which are done.)
 
-1. Build and play: `wsl -d Ubuntu-24.04 -- python3 /mnt/c/.../work/tools/native_build.py --patch work/patches/g3_wipe.diff`,
-   then `python work/tools/native_play.py --name g3_wipe --import-card <a .mcd>`. Have the user check sound, movies,
-   controls and feel by hand: everything so far was verified by screenshots, logs and recordings, not by playing.
-2. Decide what to commit (nothing was committed during the run): `work/native/**` (our code plus the reviewed CC0 parts
-   of the DW2 port), the new tools, the plan, the `.gitignore` entry. Build output stays ignored.
-3. M5: the G7 wipe on instant loads, window and pacing polish (a settings file, fullscreen default), widescreen / HD.
+1. Play: double-click `work/tools/play_dw1.bat` (or build first:
+   `wsl -d Ubuntu-24.04 -- python3 /mnt/c/.../work/tools/native_build.py --patch work/patches/g3_wipe.diff`). Have the
+   user check sound, movies, controls and feel by hand: everything so far was verified by screenshots, logs and
+   recordings, not by playing.
+2. Committed on `g4-evolution` (09fa6bd .. 6259aaf and later; not pushed): `work/native/**`, the tools, this plan.
+   Build output stays ignored.
+3. M5: the G7 wipe on instant loads, widescreen / HD.
 4. M6: replay the same inputs on PCSX-Redux and native and compare battle numbers and screens.
 5. Make `g3_build.py` export the patched source tree directly (today the native build applies the mod's .diff).
 
@@ -194,7 +195,8 @@ with `wsl -u root apt-get` (user approved). SDL3 3.4.18 official MinGW release, 
 stages the clean decomp from git HEAD (plus the mod diff), generates text headers with the decomp's `gen_text.py`,
 applies the native source fixes (fixed PS1 addresses become `PS1_RAM(...)`; a few exact fixes), compiles with
 `-fdata-sections`, places every game variable at its PS1 address (`native_layout.py`, from the PS1 build's ELF), links
-`work/native/build/<name>/dw1.exe` and checks its imports (KERNEL32, msvcrt, SDL3 only). Test runs:
+`work/native/build/<name>/dw1.exe` and checks its imports (KERNEL32, msvcrt, SDL3, and USER32 for the crash message
+box; no network DLL). Test runs:
 `python work/tools/native_run.py <dir> -- --shot 300,600 --press 150:start:3 --quit-at 900` (hidden window, unpaced).
 
 **Design decisions taken (all reversible):**
@@ -331,8 +333,33 @@ dump of each script seen) and `DW1_CARD_LOG` (memory card calls). The autopilots
 - `native_build.py` moves a running game's locked exe aside (`dw1.exe.old-*`) so a rebuild works while playing.
 - Measured: a screen change takes 26 VBlanks (0.43 s) with the G7 wipe and 56 (0.93 s) with the retail fade; the
   map load itself costs no VBlank. Real-time play in the field uses about 23% of one CPU core and 46 MB.
+- The exe is a Windows GUI program: no console window. Started without a console (play_dw1.bat), it writes its log to
+  `%APPDATA%\DW1-Native\dw1.log`; a crash writes `dw1_crash.txt` next to the exe and shows a message box.
+- `DW1_PROFILE=1` prints every 600 VBlanks where the time went. Measured in a window with the user's save and random
+  play (100 s): game code about 1% of real time, drawing (the software rasterizer, DrawOTag) 9% (19% on the title
+  screen), sound (sequencer and SPU) 2%, presenting (events, texture upload, Direct3D 11) 8%, waiting 80%; the whole
+  process 24 to 34% of one core. So nothing needs optimizing for full speed; if CPU use matters later, drawing and
+  presenting are where it goes.
 
 **Native source fixes added.** `getEFEDATEntry` was declared `void` while its callers read the `CdlLOC *` that
 `CdIntToPos` leaves in the return register (a pointer into its dead stack frame); it now returns that pointer, to a
 static. The compiler reports 113 more non-void functions that end without a return (`-Wreturn-type`): each is a place
-where the PS1 returns whatever v0 holds; worth auditing where callers use the value.
+where the PS1 returns whatever v0 holds.
+
+**Missing returns audited (2026-10-13, afternoon).** Every caller of the 113 was checked against the retail assembly
+(`work/dw1/asm/us`) and the native disassembly:
+- One differed in normal play and is fixed: `flipTextboxPage` ends without a return after it flips a text box page.
+  On the PS1 v0 is then still the caller's: a box pointer in `tickItemMenu`, `tickCardMenu` and
+  `renderItemMenuItemList`, or the menu tick's own address in the others (`tickUIBox` calls through v0), so those
+  menus count the flip frame as busy, while `tickItemKeeperWindow` (which tests for exactly 1) does not. Natively it
+  returned 0. It now returns 2, which gives every caller the PS1's decision. Checked: the shop's Buy list (screen
+  131, section 0x52) and the new-game naming box give the same frames as before, with held directions too; 16
+  random-play sessions of 40,000 VBlanks ran clean.
+- No difference: the 72 EFE variable operators (results never used); `_sin`, `getItemOptionColor`, the three
+  `calculateElementBonus` (every TYPE_FACTORS value is one of its cases), `playSound(8, 0)` and the sound-load
+  callback have no reachable path off the end; the three `startEFE` return `runEFEScript`'s value on the PS1 (tail
+  calls) and natively too (checked in the disassembly, so it rests on the compiler's code).
+- Left alone, garbage on both machines and only reachable through bad data: `getEntityFromScriptId` for a script id
+  that is not on the map (native gives 8, the PS1 the caller's v0), `VS_getFirstSpecialMove` for a Digimon without a
+  finisher (native -1; all of vanilla's playable Digimon have one; worth keeping in mind for new mod Digimon), and the
+  error paths of the three `setupLoadedEFEFile` load callbacks.

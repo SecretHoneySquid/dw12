@@ -273,8 +273,10 @@ void Snd_VBlank(void)
 {
     static int16_t buf[2 * 800];
     static double acc;
+    uint64_t t;
     int n;
     if (!ready) return;
+    t = Host_ProfileStart();
     if (snd_log()) {
         static unsigned k;
         if (k++ % 300 == 0) {
@@ -289,4 +291,5 @@ void Snd_VBlank(void)
     acc -= n;
     Spu_Render(buf, n);
     Host_AudioQueue(buf, n);
+    Host_ProfileEnd(HOST_PROF_SOUND, t);
 }
