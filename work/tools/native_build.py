@@ -213,15 +213,92 @@ int32_t dw12SweepRunning(void)
 	return 0;
 }
 
-/* Keeps the old screen's last frame, loads the new map now and starts the sweep. No area name: it belonged to the
-   black loading screen (a drop-down box for it is on the todo list, work/NATIVE_PORT_PLAN.md). */
-void dw12StartSweep(int32_t mapId, int32_t exitId)
+/* The area name, in a small dialogue-style box that drops down from the top once the sweep is done, stays 2 s and
+   slides back up (the PS1 showed the name on its black loading screen). sdk/banner.c keeps the name's pixels: the
+   text area it is drawn into is shared with dialogue boxes and menus. */
+#define DW12_BANNER_OBJ 0xfd1
+#define DW12_BANNER_IN 6        /* ticks to drop in (and to slide out) */
+#define DW12_BANNER_HOLD 40     /* ticks fully shown (2 s) */
+int16_t DW12_BANNER_T = 0;
+int16_t DW12_BANNER_W = 0;      /* the name's width in pixels */
+extern char *MAP_NAME_PTR[];
+void renderUIBoxBorder(RECT *rect, int32_t layer);
+void drawLine2P(int32_t color, int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t layer, int32_t blend);
+
+void dw12TickBanner(int32_t instanceId)
 {
+	DW12_BANNER_T++;
+	if (GAME_STATE != 0 || DW12_BANNER_T >= DW12_SWEEP + 2 * DW12_BANNER_IN + DW12_BANNER_HOLD) {
+		removeObject(DW12_BANNER_OBJ, 0);
+	}
+}
+
+void dw12RenderBanner(int32_t instanceId)
+{
+	RECT r;
+	GsBOXF box;
+	int32_t t;
+	int32_t hidden;
+
+	t = DW12_BANNER_T - DW12_SWEEP;   /* after the sweep */
+	if (t < 0 || GAME_STATE != 0) {
+		return;
+	}
+	if (t < DW12_BANNER_IN) {
+		hidden = DW12_BANNER_IN - t;                               /* dropping in */
+	} else if (t < DW12_BANNER_IN + DW12_BANNER_HOLD) {
+		hidden = 0;
+	} else {
+		hidden = t - DW12_BANNER_IN - DW12_BANNER_HOLD + 1;        /* sliding out */
+	}
+	/* UI layers draw around the screen centre (main.c applyDrawOffset) */
+	r.w = DW12_BANNER_W + 16;
+	r.h = 20;
+	r.x = -(r.w / 2);
+	if (r.x < -78) {
+		r.x = -78;   /* a long name: right of the clock (top left, to x 77) */
+	}
+	r.y = -116 - (r.h + 4) * hidden * hidden / (DW12_BANNER_IN * DW12_BANNER_IN);   /* eased */
+	/* as renderUIBoxStatic draws a dialogue box (colour 1, see-through) */
+	renderUIBoxBorder(&r, 1);
+	drawLine2P(0x20202, r.x + 3, r.y + 3, r.x + 3, r.y + r.h - 3, 1, 0);
+	drawLine2P(0x20202, r.x + r.w - 4, r.y + 3, r.x + r.w - 4, r.y + r.h - 3, 1, 0);
+	box.attribute = 0x40000000;
+	box.r = 0x2d;
+	box.g = 0x38;
+	box.b = 0x40;
+	box.x = r.x + 4;
+	box.y = r.y + 3;
+	setWH(&box, r.w - 8, r.h - 3);
+	GsSortBoxFill(&box, ACTIVE_ORDERING_TABLE, 1);
+	Native_BannerShow(r.x + 8 + 160, r.y + 4 + 120);   /* the name, in picture coordinates */
+}
+
+void dw12StartBanner(int32_t mapId)
+{
+	removeObject(DW12_BANNER_OBJ, 0);
+	Native_BannerBegin();
+	drawString(MAP_NAME_PTR[MAP_ENTRIES[mapId].loadingName], 0, 0);
+	DW12_BANNER_W = Native_BannerEnd(0x80, 0x80, 0x80);   /* TEXT_COLORS[0], as renderMapName */
+	DW12_BANNER_T = 0;
+	addObject(DW12_BANNER_OBJ, 0, (TickFunction)dw12TickBanner, (RenderFunction)dw12RenderBanner);
+}
+
+/* Keeps the old screen's last frame, loads the new map now and starts the sweep; the area-name banner when the
+   area changes (and a script change asks for the name). */
+void dw12StartSweep(int32_t mapId, int32_t exitId, int32_t showName)
+{
+	int32_t newArea;
+
 	FADE_PROTECTION = 1;
 	DW12_SWEEP_DIR = dw12SweepDirection();   /* on the old map, before it goes */
 	removeObject(DW12_WIPE_OBJ, 0);
 	Native_WipeSnapshot();
+	newArea = MAP_ENTRIES[mapId].loadingName != MAP_ENTRIES[CURRENT_SCREEN].loadingName;
 	changeMap(mapId, exitId);
+	if (newArea && showName) {
+		dw12StartBanner(mapId);
+	}
 	DW12_PROF[7] = VSync(-1);
 	DW12_WALK_PAUSE_FROM = VSync(-1);
 	STORED_TAMER_POS = TAMER_ENTITY.entity.posData->location;
@@ -235,13 +312,13 @@ void dw12StartSweep(int32_t mapId, int32_t exitId)
 
 /* A scripted map change (WARP_TO: doors, step-on exits, story moves; map.c scriptTickChangeMap) sweeps like a
    walking exit instead of fading. 0 while the last sweep still runs. */
-int32_t dw12ScriptSweep(int16_t mapId, int16_t exitId)
+int32_t dw12ScriptSweep(int16_t mapId, int16_t exitId, int32_t showName)
 {
 	if (dw12SweepRunning()) {
 		return 0;
 	}
 	stopGameTime();   /* as fadeToBlack */
-	dw12StartSweep(mapId, exitId);
+	dw12StartSweep(mapId, exitId, showName == 1);
 	return 1;
 }
 
@@ -258,13 +335,13 @@ SWEEP_START = '''	case 0:
 		if (dw12SweepRunning()) {
 			break;   /* an exit right after a change: the last sweep ends first, else its line is frozen in */
 		}
-		dw12StartSweep(TARGET_MAP, CURRENT_EXIT);   /* native: one sweep, no black cover */
+		dw12StartSweep(TARGET_MAP, CURRENT_EXIT, 1);   /* native: one sweep, no black cover */
 		TAMER_SUB_STATE = 3;
 		break;
 '''
 SCRIPT_CHANGE = ("int32_t scriptTickChangeMap(int16_t mapId, int16_t exitId, int32_t showName)\n{\n"
                  "\tswitch (SCRIPT_MAP_CHANGE_STATE) {\n\tcase 0:\n\t\tfadeToBlack(20);\n")
-SCRIPT_SWEEP = '''int32_t dw12ScriptSweep(int16_t mapId, int16_t exitId);
+SCRIPT_SWEEP = '''int32_t dw12ScriptSweep(int16_t mapId, int16_t exitId, int32_t showName);
 extern int8_t DW12_WIPE_ENABLED;
 extern int16_t FADE_IN_CURRENT;
 
@@ -273,11 +350,11 @@ int32_t scriptTickChangeMap(int16_t mapId, int16_t exitId, int32_t showName)
 	switch (SCRIPT_MAP_CHANGE_STATE) {
 	case 0:
 		/* native (work/tools/native_build.py): the map loads in no time, so no fades: one sweep as for walking
-		   exits (tamer.c dw12ScriptSweep), no area name. While a fade runs (the screen is already black after
+		   exits (tamer.c dw12ScriptSweep), the area name in its banner. While a fade runs (the screen is already black after
 		   fleeing a battle, which warps back through here) the original fade does the change. */
 		if (DW12_WIPE_ENABLED != 0 && FADE_OUT_CURRENT == 0 && FADE_IN_CURRENT == 0) {
 			PREVIOUS_EXIT = CURRENT_EXIT;
-			if (dw12ScriptSweep(mapId, exitId) == 0) {
+			if (dw12ScriptSweep(mapId, exitId, showName) == 0) {
 				break;   /* the last sweep still runs */
 			}
 			tamerSetState(6);

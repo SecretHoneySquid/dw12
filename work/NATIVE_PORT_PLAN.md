@@ -161,14 +161,13 @@ read in this repository; *(inferred)* is reasoning that the milestones must conf
    `wsl -d Ubuntu-24.04 -- python3 /mnt/c/.../work/tools/native_build.py --patch work/patches/g3_wipe.diff`). Have the
    user check sound, movies, controls and feel by hand: everything so far was verified by screenshots, logs and
    recordings, not by playing.
-2. Committed on `g4-evolution` (09fa6bd .. 6259aaf and later; not pushed): `work/native/**`, the tools, this plan.
+2. Committed on `g4-evolution` (09fa6bd .. 91ad80f and later; not pushed): `work/native/**`, the tools, this plan.
    Build output stays ignored.
-3. M5: widescreen / HD (the G7 wipe on instant loads is done: one sweep, see the progress log).
+3. M5: widescreen / HD (the G7 wipe on instant loads is done: one sweep and the area-name banner, see the progress
+   log).
 4. M6: replay the same inputs on PCSX-Redux and native and compare battle numbers and screens.
 5. Make `g3_build.py` export the patched source tree directly (today the native build applies the mod's .diff).
-6. Todo (the user's request, 2026-10-13): show the area name in a small box that drops down when the Tamer enters a
-   new area. The native sweep shows no area name for now (it was drawn on the PS1's black loading screen).
-7. Todo for the PS1 build: the G7 wipe can leave the area name on screen for good when the next exit comes within
+6. Todo for the PS1 build: the G7 wipe can leave the area name on screen for good when the next exit comes within
    its 2 s (it resets the timer without removing the name object): fix in `g7_patch_sources.py` at its next rebuild.
 
 ## 8. Trust ledger (third-party code we might adopt)
@@ -384,8 +383,8 @@ old screen's last frame. The screen is never black. The line crosses in 10 frame
   and the way into the forest still fading. Those are scripted changes (`WARP_TO` from a step-on area: area 51 of
   Green Gym runs script 108 section 0x33), as are doors and story moves; `scriptTickChangeMap` now sweeps too. While
   a fade runs it keeps the original fade: fleeing a battle fades to black and warps back through it.
-- No area name (the user's choice; a drop-down box for it is on the todo list in §7). It was drawn on the PS1's black
-  loading screen; over the swept-in screen it sat on the Tamer for 2 s.
+- The area name is no longer drawn in the middle of the screen: on the PS1 it sat on the black loading screen; over
+  the swept-in screen it sat on the Tamer for 2 s. It now comes in a drop-down box (the next entry).
 - The new screen comes in from the side the player walked toward on screen: left, right, top or bottom (the user's
   request; G7 only had left and right). Walking left, the line enters at the left edge and moves right; walking
   down, it enters at the bottom and moves up (the user's choice between that and "the line moves the way you
@@ -429,3 +428,18 @@ old screen's last frame. The screen is never black. The line crosses in 10 frame
   doors, ...), every one a sweep, no crash or stall; 16 more random-play sessions (142 sweeps), clean. Both play builds
   rebuilt: the modded one sweeps, vanilla keeps the retail fades. `DW1_WIPE_LOG=1` logs each sweep's start and its
   direction decision (screen, facing, heading on screen, D-pad, side).
+
+**Area-name banner (2026-10-13, evening).** The user's request: the area name in a small box that drops down when
+the Tamer enters a new area. When the area name changes (and a scripted change asks for the name, as the PS1 did),
+a box like the game's dialogue boxes (its border, colour 1, see-through) drops in from the top once the sweep is
+done (0.3 s, eased), stays 2 s and slides back up. Centred; a long name starts right of the clock (top left).
+- Game side (`MOD_FIXES`): object 0xFD1, `dw12StartBanner` / `dw12TickBanner` / `dw12RenderBanner`, started from
+  `dw12StartSweep`; it ends early when the game leaves the field.
+- `sdk/banner.c`: the game draws the name with its own `drawString` into its text area (VRAM 704, 256, 4-bit). That
+  area is shared with dialogue boxes and menus, so the row is saved first, the name copied out as pixels through the
+  font palette (unshaded, as `renderMapName` drew it), and the row put back. The copy is written over the box after
+  each frame's ordering table, like the sweep. The US names are padded with spaces for centring
+  ("        Green Gym       "): the blank columns are trimmed.
+- Verified: frames of the drop-in and slide-out; the longest name ("Mt. Panorama Spore Area", 182 px) clear of the
+  clock; exit tours on all 241 screens (2,204 changes, 1,482 banners of 42 to 182 px, none empty), no crash; 16
+  random-play sessions (82 banners), clean. `DW1_WIPE_LOG=1` logs each banner and its width.

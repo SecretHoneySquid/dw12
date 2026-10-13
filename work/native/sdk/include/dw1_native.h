@@ -42,6 +42,14 @@ void Native_TraceScriptCond(int cond_op, int cond);
 void Native_WipeSnapshot(void);
 void Native_WipeShow(int rows, int a0, int a1, int line);
 void Native_WipeLogDirection(int screen, int rotation, int dx, int dy, int pad, int dir); /* DW1_WIPE_LOG */
+/* sdk/banner.c: the area-name banner. Begin saves and clears the text area's first row; the game then draws the
+ * name there (drawString(name, 0, 0)); End copies it out as pixels in the text colour r, g, b (0x80 = the
+ * palette's own), puts the row back and returns the text's width. Show places the copy's top-left on the picture
+ * this frame; GsDrawOt applies it after the frame. */
+void Native_BannerBegin(void);
+int Native_BannerEnd(int r, int g, int b);
+void Native_BannerShow(int x, int y);
+void Native_BannerApply(void);
 void Native_WipeApply(void);
 
 /* The exe after the PS1's 2 MB: native code and data (native_build.py). */

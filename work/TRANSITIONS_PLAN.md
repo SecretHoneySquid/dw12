@@ -120,8 +120,9 @@ This tells us how long the covered hold is on Redux's normal CD speed, and wheth
 
 **Native build (2026-10-13):** loads take no time there, so the wipe has no black cover: one sweep from the old
 screen's last frame to the live new screen, for every map change (walking exits, doors, step-on exits, story warps),
-from whichever of the four sides the Tamer heads toward, with a thin soft line and without the area name
-(`work/NATIVE_PORT_PLAN.md`, progress log, "Screen-change wipe on instant loads").
+from whichever of the four sides the Tamer heads toward, with a thin soft line; a new area's name drops down in a
+small box at the top (`work/NATIVE_PORT_PLAN.md`, progress log, "Screen-change wipe on instant loads" and
+"Area-name banner").
 
 ## Test checklist (Phase 1)
 
