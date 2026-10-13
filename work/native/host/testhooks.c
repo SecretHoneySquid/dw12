@@ -20,12 +20,14 @@
  *   --log-pos N           log the screen and the entity positions every N VBlanks
  *   --monkey SEED:N       from VBlank N, random play: held directions, Cross taps, now and then the
  *                         menu (Triangle) and Circle, rarely Start (crash hunting)
- *   --warp-every N        every N VBlanks, warp to a random screen that has a map file */
+ *   --warp-every N        every N VBlanks, warp to a random screen that has a map file
+ *   --hd N                draw at N times the PS1 resolution (gpu_hd.h; shots at that size too) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "gpu.h"
+#include "gpu_hd.h"
 #include "host.h"
 
 #define MAX_SHOTS 256
@@ -167,6 +169,8 @@ int Host_TestOption(int argc, char **argv, int *i)
     }
     if (strcmp(a, "--shot-every") == 0) { shot_every = (unsigned)strtoul(argv[++*i], NULL, 0); return 1; }
     if (strcmp(a, "--shot-dir") == 0) { shot_dir = argv[++*i]; return 1; }
+    if (strcmp(a, "--hd") == 0) { GpuHd_SetScale(atoi(argv[++*i])); return 1; }
+    if (strcmp(a, "--backgrounds") == 0) { GpuHd_SetSmoothMaps(strcmp(argv[++*i], "sharp") != 0); return 1; }
     if (strcmp(a, "--quit-at") == 0) { quit_at = (unsigned)strtoul(argv[++*i], NULL, 0); return 1; }
     if (strcmp(a, "--log-pos") == 0) { log_pos = (unsigned)strtoul(argv[++*i], NULL, 0); return 1; }
     if (strcmp(a, "--warp") == 0) {
@@ -393,9 +397,20 @@ static int save_png(const char *path, const uint32_t *px, int w, int h)
 
 static void shot(unsigned v)
 {
-    static uint32_t px[640 * 480];
+    static uint32_t *px;
+    static size_t cap;
     char path[1024];
     int w, h;
+    Gpu_DisplaySize(&w, &h);
+    if ((size_t)w * h > cap) {
+        free(px);
+        cap = (size_t)w * h;
+        px = malloc(cap * sizeof(uint32_t));
+        if (px == NULL) {
+            cap = 0;
+            return;
+        }
+    }
     if (!Gpu_ReadDisplay(px, &w, &h)) {
         printf("[test] VBlank %u: display off, no shot\n", v);
         return;

@@ -9,6 +9,7 @@
 #include <libgpu.h>
 
 #include "gpu.h"
+#include "gpu_hd.h"
 #include "host.h"
 
 static int graph_debug;
@@ -161,6 +162,7 @@ void DrawOTag(u_long *p)
         int len = (int)(tag >> 24);
 
         if (len != 0) {
+            Gpu_SetSmooth(GpuHd_On() ? GpuHd_IsMapPrim(p) : 0); /* background art the game marked (gpu_hd.h) */
             Gpu_Gp0((const uint32_t *)(p + 1), len);
         }
         if ((tag & 0xFFFFFF) == 0xFFFFFF) {
@@ -172,6 +174,7 @@ void DrawOTag(u_long *p)
             break;
         }
     }
+    Gpu_SetSmooth(0);
     Host_ProfileEnd(HOST_PROF_DRAW, t);
 }
 
@@ -231,6 +234,7 @@ DRAWENV *PutDrawEnv(DRAWENV *env)
     cmd[4] = tex_window(&env->tw);
     cmd[5] = 0xE6000000;
     Gpu_Gp0((const uint32_t *)cmd, 6);
+    GpuHd_Register(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
     if (env->isbg) {
         Gpu_Fill(x0, y0, x1 - x0 + 1, y1 - y0 + 1, env->r0 | (env->g0 << 8) | (env->b0 << 16));
     }

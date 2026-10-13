@@ -22,8 +22,13 @@ void Gpu_StoreImage(int x, int y, int w, int h, uint16_t *dst);
 void Gpu_MoveImage(int sx, int sy, int dx, int dy, int w, int h);
 /* Display area (GP1 05-08) and display enable (GP1 03). */
 void Gpu_SetDisplay(int x, int y, int w, int h, int rgb24);
+/* The next packets are background art (gpu_hd.h smooth pages); libgpu.c DrawOTag sets it per packet. */
+void Gpu_SetSmooth(int on);
 void Gpu_SetDisplayEnable(int on);
-/* The visible picture as 0x00RRGGBB, w x h (at most 640 x 480). Returns 0 when the display is off. */
+int Gpu_DisplayOn(void);
+/* The visible picture as 0x00RRGGBB, w x h: at most 640 x 480, or that times the HD scale (gpu_hd.h); out must
+ * hold Gpu_DisplaySize's w x h. Returns 0 when the display is off. */
+void Gpu_DisplaySize(int *w, int *h);
 int Gpu_ReadDisplay(uint32_t *out, int *w, int *h);
 /* The current display area (for the host's window aspect). */
 void Gpu_DisplayArea(int *x, int *y, int *w, int *h);

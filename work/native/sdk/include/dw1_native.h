@@ -50,6 +50,9 @@ void Native_BannerBegin(void);
 int Native_BannerEnd(int r, int g, int b);
 void Native_BannerShow(int x, int y);
 void Native_BannerApply(void);
+/* sdk/gpu_hd.c: the game marks a primitive it just queued as background art, kind 1 a map tile, 2 a map overlay
+ * (EXACT_FIXES in native_build.py); the HD drawing takes such primitives from a smooth copy of their texture page. */
+void Native_MapPrim(void *prim, int kind);
 void Native_WipeApply(void);
 
 /* The exe after the PS1's 2 MB: native code and data (native_build.py). */

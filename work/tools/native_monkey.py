@@ -1,5 +1,5 @@
 # Crash hunt for the native DW1 exe (Windows python): parallel runs with random play (--monkey) and random warps from a save; reports each crash with its backtrace resolved to source lines.
-#   python native_monkey.py <out dir> --card PATH [--name g3_wipe] [--disc PATH] [--seeds 1-16] [--vblanks 60000] [--warp-every 2500] [-j 8]
+#   python native_monkey.py <out dir> --card PATH [--name g3_wipe] [--disc PATH] [--seeds 1-16] [--vblanks 60000] [--warp-every 2500] [--hd N] [-j 8]
 import re
 import shutil
 import subprocess
@@ -25,7 +25,7 @@ def resolve(exe, addrs):
     return [re.sub(r" at /mnt/\S+/src/", " at ", line) for line in r.stdout.splitlines()]
 
 
-def run(exe, disc, card, out, seed, vblanks, warp_every):
+def run(exe, disc, card, out, seed, vblanks, warp_every, hd):
     d = out / f"seed{seed:03d}"
     if d.exists():
         shutil.rmtree(d)
@@ -34,7 +34,7 @@ def run(exe, disc, card, out, seed, vblanks, warp_every):
     cmd = [str(exe), "--disc", disc, "--hidden", "--fast", "--no-movies", "--save-dir", str(d / "cards"),
            "--shot-dir", str(d)] + LOAD
     cmd += ["--monkey", f"{seed}:1200", "--warp-every", str(warp_every), "--log-pos", "600",
-            "--quit-at", str(vblanks), "--watchdog", "15"]
+            "--quit-at", str(vblanks), "--watchdog", "15"] + (["--hd", hd] if hd else [])
     with open(d / "out.txt", "w", encoding="utf-8") as f:
         try:
             code = subprocess.run(cmd, cwd=d, stdout=f, stderr=subprocess.STDOUT, timeout=900).returncode
@@ -50,7 +50,7 @@ def main():
     a = sys.argv[1:]
     if not a or "--card" not in a:
         sys.exit("usage: native_monkey.py <out dir> --card PATH [--name N] [--disc PATH] [--seeds 1-16] "
-                 "[--vblanks 60000] [--warp-every 2500] [-j 8]")
+                 "[--vblanks 60000] [--warp-every 2500] [--hd N] [-j 8]")
     opt = lambda k, d=None: a[a.index(k) + 1] if k in a else d   # noqa: E731
     out = Path(a[0]).resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -60,7 +60,7 @@ def main():
     seeds = parse_range(opt("--seeds", "1-16"))
     vblanks, warp_every = int(opt("--vblanks", "60000")), int(opt("--warp-every", "2500"))
     with ThreadPoolExecutor(int(opt("-j", "8"))) as ex:
-        results = list(ex.map(lambda s: run(exe, disc, opt("--card"), out, s, vblanks, warp_every), seeds))
+        results = list(ex.map(lambda s: run(exe, disc, opt("--card"), out, s, vblanks, warp_every, opt("--hd")), seeds))
     lines = []
     for seed, code, last, crash in results:
         where = f"last seen VBlank {last[0]} on screen {last[1]}" if last else "no position"

@@ -23,6 +23,8 @@ typedef struct {
     int fullscreen;
     int window_scale;            /* window = 320x240 times this */
     int picture;                 /* HOST_PICTURE_* */
+    int hd_scale;                /* drawing resolution: the PS1's times this (sdk/gpu_hd.h; 1 = off, 0 = auto) */
+    int sharp_backgrounds;       /* 1: background art drawn blocky as on the PS1, not smoothed (gpu_hd.h) */
     int keys[2][HOST_BUTTONS][HOST_KEYS_PER_BUTTON]; /* SDL scancodes per player and button */
     int key_count[2][HOST_BUTTONS];
 } HostSettings;

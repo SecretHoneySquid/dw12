@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include <libgte.h>
 #include <libgpu.h>
@@ -15,6 +16,7 @@
 
 #include "dw1_native.h"
 #include "gpu.h"
+#include "gpu_hd.h"
 #include "host.h"
 
 /* The line: the brightness of the columns (or rows) across the boundary, in 1/256. It scales what lies there,
@@ -24,15 +26,38 @@ static const int LINE[] = { 192, 128, 128, 192 };
 
 static uint16_t snap[640 * 480];
 static int snap_w, snap_h;
+static uint16_t *snap_hd; /* the same frame drawn at the HD scale (gpu_hd.h), when on */
+static size_t snap_hd_cap;
+static int snap_hd_scale; /* 0: no HD snapshot */
 static int show, show_rows, show_a0, show_a1, show_line, logged;
 
 void Native_WipeSnapshot(void)
 {
+    uint16_t *hd;
+    int pitch, k, y;
+
     /* The frame drawn last is in the current drawing area: the game shows each frame one loop after
      * drawing it (GsSwapDispBuff shows the buffer drawn before, GsDrawOt then draws into the other one). */
     snap_w = GsDRAWENV.clip.w < 640 ? GsDRAWENV.clip.w : 640;
     snap_h = GsDRAWENV.clip.h < 480 ? GsDRAWENV.clip.h : 480;
     Gpu_StoreImage(GsDRAWENV.clip.x, GsDRAWENV.clip.y, snap_w, snap_h, snap);
+    snap_hd_scale = 0;
+    hd = GpuHd_Pixels(GsDRAWENV.clip.x, GsDRAWENV.clip.y, snap_w, snap_h, &pitch);
+    k = GpuHd_Scale();
+    if (hd != NULL && (size_t)snap_w * k * snap_h * k > snap_hd_cap) {
+        free(snap_hd);
+        snap_hd_cap = (size_t)snap_w * k * snap_h * k;
+        snap_hd = malloc(snap_hd_cap * sizeof(uint16_t));
+        if (snap_hd == NULL) {
+            snap_hd_cap = 0;
+        }
+    }
+    if (hd != NULL && snap_hd != NULL) {
+        for (y = 0; y < snap_h * k; y++) {
+            memcpy(&snap_hd[(size_t)y * snap_w * k], &hd[(size_t)y * pitch], (size_t)snap_w * k * sizeof(uint16_t));
+        }
+        snap_hd_scale = k;
+    }
     show = 0;
     logged = 0;
 }
@@ -72,6 +97,46 @@ static uint16_t *pixel(int x, int y)
     return &Gpu_Vram[(GsDRAWENV.clip.y + y) & (GPU_VRAM_H - 1)][(GsDRAWENV.clip.x + x) & (GPU_VRAM_W - 1)];
 }
 
+/* The same over the HD surface (gpu_hd.h): each 1x row or column is k surface rows or columns. */
+static void apply_hd(int n, int a0, int a1)
+{
+    uint16_t *hd;
+    int k = snap_hd_scale, w, h, pitch, x, y, i;
+
+    if (k == 0 || GpuHd_Scale() != k) {
+        return; /* no HD snapshot, or the scale changed (F2) during the sweep: the new screen alone */
+    }
+    hd = GpuHd_Pixels(GsDRAWENV.clip.x, GsDRAWENV.clip.y, snap_w, snap_h, &pitch);
+    if (hd == NULL) {
+        return;
+    }
+    w = snap_w * k;
+    h = snap_h * k;
+    for (y = 0; y < h; y++) {
+        if (show_rows) {
+            if (y / k >= a0 && y / k < a1) {
+                memcpy(&hd[(size_t)y * pitch], &snap_hd[(size_t)y * w], (size_t)w * sizeof(uint16_t));
+            }
+        } else if (a1 > a0) {
+            memcpy(&hd[(size_t)y * pitch + (size_t)a0 * k], &snap_hd[(size_t)y * w + (size_t)a0 * k],
+                   (size_t)(a1 - a0) * k * sizeof(uint16_t));
+        }
+    }
+    for (i = 0; i < LINE_W; i++) {
+        int a = show_line - LINE_W / 2 + i, j;
+        if (a < 0 || a >= n) {
+            continue;
+        }
+        for (j = a * k; j < (a + 1) * k; j++) {
+            if (show_rows) {
+                for (x = 0; x < w; x++) hd[(size_t)j * pitch + x] = scale(hd[(size_t)j * pitch + x], LINE[i]);
+            } else {
+                for (y = 0; y < h; y++) hd[(size_t)y * pitch + j] = scale(hd[(size_t)y * pitch + j], LINE[i]);
+            }
+        }
+    }
+}
+
 void Native_WipeApply(void)
 {
     int n, a0, a1, x, y, i;
@@ -105,4 +170,5 @@ void Native_WipeApply(void)
             for (y = 0; y < snap_h; y++) *pixel(a, y) = scale(*pixel(a, y), LINE[i]);
         }
     }
+    apply_hd(n, a0, a1);
 }

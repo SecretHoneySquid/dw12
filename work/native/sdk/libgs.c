@@ -12,6 +12,7 @@
 #include <libgs.h>
 
 #include "dw1_native.h"
+#include "gpu_hd.h"
 #include "gte.h"
 
 /* ---- globals (names as libgs.h declares them) ---- */
@@ -244,6 +245,7 @@ void GsDrawOt(GsOT *ot)
     DrawOTag((u_long *)ot->tag);
     Native_WipeApply(); /* the mod's screen-change wipe: the old screen over part of this frame (wipe.c) */
     Native_BannerApply(); /* its area-name banner's text (banner.c) */
+    GpuHd_ClearMapPrims(); /* the background marks were for this frame's packets (gpu_hd.c) */
 }
 
 /* Link the whole of ot_src (from its tag down to org[0]'s chain) into ot_dest at ot_src->point. */

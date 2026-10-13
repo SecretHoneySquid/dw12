@@ -15,6 +15,7 @@
 
 #include "dw1_native.h"
 #include "gpu.h"
+#include "gpu_hd.h"
 #include "host.h"
 
 /* the game's text area (font.c): 256 x 256 4-bit texels at VRAM (704, 256); the font palette at (208, 488) */
@@ -80,21 +81,31 @@ void Native_BannerShow(int x, int y)
 
 void Native_BannerApply(void)
 {
-    int x, y;
+    uint16_t *hd;
+    int x, y, k, pitch;
 
     if (!show) {
         return;
     }
     show = 0;
+    /* the HD surface of the drawing area (gpu_hd.h), when on: each text pixel is a k x k block there, as the
+     * game's own text, whose font is read from the 1x VRAM */
+    hd = GpuHd_Pixels(GsDRAWENV.clip.x, GsDRAWENV.clip.y, GsDRAWENV.clip.w, GsDRAWENV.clip.h, &pitch);
+    k = GpuHd_Scale();
     for (y = 0; y < ROWS; y++) {
         int py = show_y + y;
         if (py < 0 || py >= GsDRAWENV.clip.h) continue;
         for (x = 0; x < width; x++) {
-            int px = show_x + x;
+            int px = show_x + x, i, j;
             uint16_t c = pix[y * 256 + x];
             if (c == 0 || px < 0 || px >= GsDRAWENV.clip.w) continue;
             Gpu_Vram[(GsDRAWENV.clip.y + py) & (GPU_VRAM_H - 1)][(GsDRAWENV.clip.x + px) & (GPU_VRAM_W - 1)] =
                 (uint16_t)(c & 0x7FFF);
+            for (j = 0; hd != NULL && j < k; j++) {
+                for (i = 0; i < k; i++) {
+                    hd[(size_t)(py * k + j) * pitch + px * k + i] = (uint16_t)(c & 0x7FFF);
+                }
+            }
         }
     }
 }

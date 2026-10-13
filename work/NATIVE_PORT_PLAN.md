@@ -163,8 +163,9 @@ read in this repository; *(inferred)* is reasoning that the milestones must conf
    recordings, not by playing.
 2. Committed on `g4-evolution` (09fa6bd .. 91ad80f and later; not pushed): `work/native/**`, the tools, this plan.
    Build output stays ignored.
-3. M5: widescreen / HD (the G7 wipe on instant loads is done: one sweep and the area-name banner, see the progress
-   log).
+3. M5: AI-upscaled backgrounds (the user's plan: after the smoothing filter, see the progress log; the smooth pages
+   are the place to load upscaled art from; needs an upscaler installed, ask first), widescreen. Done: the G7 wipe on
+   instant loads, the area-name banner, HD drawing, smooth backgrounds.
 4. M6: replay the same inputs on PCSX-Redux and native and compare battle numbers and screens.
 5. Make `g3_build.py` export the patched source tree directly (today the native build applies the mod's .diff).
 6. Todo for the PS1 build: the G7 wipe can leave the area name on screen for good when the next exit comes within
@@ -179,6 +180,8 @@ read in this repository; *(inferred)* is reasoning that the milestones must conf
 | `host/` (sdl, input, audio, card, vblank, main) | same | CC0 | no |
 | SDL3 dev release | libsdl.org / GitHub release | zlib | no (verify checksum) |
 | MinGW-w64 toolchain | official build | various | no |
+| `backend/psxgpu_hd.c`, `psxgpu_hd.h`, `psxgpu_hd_int.h` (HD surfaces) | `games/dw2` | CC0 | yes, 2026-10-13: computation, SDL threads and semaphores, malloc, log lines; no I/O, network or processes. Adopted as `sdk/gpu_hd.c` without its GPU path, 16:9 and sharpening |
+| `backend/psxgpu_hw.c`, `psxgpu_hw_spv.h`, `shaders/` (GPU renderer) | `games/dw2` | CC0 | not adopted: the SPIR-V shaders come precompiled as byte arrays |
 
 ## 9. Tools and files in this repo
 
@@ -443,3 +446,56 @@ done (0.3 s, eased), stays 2 s and slides back up. Centred; a long name starts r
 - Verified: frames of the drop-in and slide-out; the longest name ("Mt. Panorama Spore Area", 182 px) clear of the
   clock; exit tours on all 241 screens (2,204 changes, 1,482 banners of 42 to 182 px, none empty), no crash; 16
   random-play sessions (82 banners), clean. `DW1_WIPE_LOG=1` logs each banner and its width.
+
+**HD drawing (2026-10-13, evening).** The user found the picture low-res and pixelated. The game now draws at 1x to
+8x the PS1's 320x240 (`hd_scale` in settings.ini; `auto`, the default, follows the window up to 4x; F2 switches
+1x-4x while playing). Sharp: the Digimon, the Tamer, NPCs, technique effects, text, menus and the HUD. Not sharper:
+the pre-drawn backgrounds, which are 320x240 pictures (the next step when the user wants it; see §7).
+- `sdk/gpu_hd.c` / `gpu_hd.h`: the DW2 port's HD surfaces (`backend/psxgpu_hd.c`, CC0, reviewed, see §8), software
+  renderer only. Each draw / display buffer is drawn a second time at S x S pixels per VRAM pixel, with the PS1's
+  rules per pixel; textures and palettes are read from the 1x VRAM, which stays exactly as the PS1 would leave it
+  (the game reads it back; with scale 1 nothing of the HD path runs). Primitives are queued and drawn at each sync
+  on up to 8 threads (rows split between them, every thread walks the queue in order, so the result does not depend
+  on the thread count). Sprite-like textured quads keep their texels on the 1x pixel grid, so pixel art stays exact.
+- `sdk/gpu.c` passes every primitive, fill, upload and VRAM copy on after its 1x work (the DW2 port's hook points);
+  `libgpu.c` `PutDrawEnv` and `Gpu_SetDisplay` register the buffers. `Gpu_ReadDisplay` returns the HD picture.
+- The sweep (`wipe.c`) keeps an HD copy of the old screen too; the banner (`banner.c`) writes its text into the
+  HD surface as S x S blocks, as the game's own text is drawn.
+- `host/video.c`: the window scales an HD picture smoothly (a 1x picture by the `picture` setting) and converts and
+  uploads it only when it changed (`GpuHd_Serial`: the game draws 20 frames a second, the window shows 60).
+- Test option `--hd N`; `native_monkey.py --hd N`.
+- Measured (i5-13400F, random play): 3x in a window about 1.0 to 1.2 cores, 4x about 1.2 to 1.5 cores of 16 (1x:
+  0.2); 4x fullscreen at 1080 rows 1.2 to 2.8, with time to spare each frame. Drawing the surfaces runs on the
+  threads (the game thread waits about 7 to 20% of real time for them). `auto` picked 1x to 4x for window scales 1
+  to 4 and 4x for the 1080-row fullscreen, and followed a window resize.
+- Not sharper either: effects that copy the frame into a texture (they read the 1x VRAM) and the movies (24-bit,
+  shown at 1x).
+- Verified: the same screen at 1x and 4x (Green Gym; the 4x picture sampled at the 1x pixel positions differs in 3% of
+  the pixels, the edges of 3D models); a battle at 3x (effects, HUD, damage numbers, dialogue); the sweep and the
+  banner at 3x; 16 random-play sessions of 30,000 VBlanks at 3x with warps, clean; both play builds in a window.
+
+**Smooth backgrounds (2026-10-13, night).** The user's next step after HD drawing: the backgrounds, first with a
+filter (AI upscaling later). DW1's backgrounds are 128x128 tiles of 8-bit pixels with one palette per map (day,
+evening and night versions, and 25-frame transitions between them), plus overlays: pieces of the same art drawn in
+front of characters. Drawn at the HD scale, they now come from a smooth copy instead of their blocky pixels.
+- The game marks them (`EXACT_FIXES`, so vanilla too): `Native_MapPrim(prim, 1)` after each map tile in
+  `renderMap`, `(prim, 2)` after each map overlay in `renderMapOverlays` (not snowflakes, not the mist). `DrawOTag`
+  passes the mark to the GPU per packet (`Gpu_SetSmooth`); `GsDrawOt` clears the marks after the frame.
+- `sdk/gpu_hd.c` "smooth pages": a marked primitive is drawn from a copy of its 4- or 8-bit texture page through its
+  palette, resampled to 256*S square with Catmull-Rom. A copy is rebuilt (on the drawing threads) when a VRAM write
+  touches its page, its palette or, for the tiles, the tile area: a tile scrolling in, an evening palette, each step
+  of a transition. The tile slots (VRAM 768..1023 x 0..383, slot = tile x mod 4, y mod 3) hold neighbouring tiles, so
+  the tile pages read across slot borders with wrap-around and the tiles join without seams.
+- Overlays: their empty parts are black with the semi-transparent bit, drawn additive (no change): such texels are
+  never blended into a neighbour, and stay exactly as they were. Where an overlay pixel is the same art as the tile
+  under it (the 1x texels match; the tiles record theirs per surface pixel), it takes the tile's smooth colour, so the
+  cut-outs do not show their outline. The first version showed a light and dark fringe around Jijimon's box.
+- Drawn with the interpolated texture coordinates of the HD pixel, without the PS1's dither (it would bring back a 1x
+  grid). Their texture coordinates wrap by modulo: the copies are 256*S wide, a power of two only for S = 2, 4, 8 (the
+  first version masked, and 3x showed scrambled tiles).
+- Settings: `backgrounds = smooth` (default) or `sharp`; F3 switches while playing; test option `--backgrounds`.
+  `DW1_HD_DEBUG=1` paints overlay pixels that are not the tile's art magenta.
+- Verified: Green Gym at 4x, File City, Jijimon's house, Native Forest at 3x and 2x; a 7,800-VBlank walk with warps
+  at 1x and 3x (the 3x frames shrunk to 1x match the 1x frames: no wrong or stale tile); the 16:00 evening transition
+  (the 3x frames track the 1x colours within 0.1 on average); CPU at 3x the same as sharp backgrounds (about one core);
+  16 random-play sessions of 30,000 VBlanks at 3x with warps, clean; both play builds in a window.

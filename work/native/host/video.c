@@ -8,17 +8,40 @@
 #include <SDL3/SDL.h>
 
 #include "gpu.h"
+#include "gpu_hd.h"
 #include "host.h"
 
 static SDL_Window *window;
 static SDL_Renderer *renderer;
 static SDL_Texture *texture;
 static int tex_w, tex_h;
-static uint32_t pixels[640 * 480];
+static uint32_t *pixels; /* the picture: up to 640 x 480 times the HD scale */
+static size_t pixels_cap;
 static SDL_Gamepad *pads[2];
 static const HostSettings *settings;
 
 static int hidden;
+static int auto_scale;      /* hd_scale auto: the drawing resolution follows the window's height */
+static int shown_hd;        /* the texture holds an HD picture of this serial (gpu_hd.h) */
+static unsigned shown_serial;
+
+/* hd_scale auto: the smallest scale whose 240 rows reach the picture's height in the window, at most 4. */
+static void apply_auto_scale(void)
+{
+    int ww, wh, k;
+    if (!auto_scale || !SDL_GetRenderOutputSize(renderer, &ww, &wh)) {
+        return;
+    }
+    if (ww * 3 < wh * 4) {
+        wh = ww * 3 / 4; /* a tall window: the 4:3 picture's height */
+    }
+    k = (wh + 239) / 240;
+    k = k < 1 ? 1 : k > 4 ? 4 : k;
+    if (k != GpuHd_Scale()) {
+        GpuHd_SetScale(k);
+        printf("[host] drawing at %dx (auto, the picture is %d rows)\n", k, wh);
+    }
+}
 
 void Host_VideoInit(int hide)
 {
@@ -42,6 +65,16 @@ void Host_VideoInit(int hide)
     if (!hidden && settings->fullscreen) SDL_SetWindowFullscreen(window, true);
     SDL_SetRenderVSync(renderer, 0);
     printf("[host] renderer %s\n", SDL_GetRendererName(renderer));
+    if (!hidden) { /* test runs: --hd */
+        auto_scale = settings->hd_scale == 0;
+        if (auto_scale) {
+            apply_auto_scale();
+        } else {
+            GpuHd_SetScale(settings->hd_scale);
+        }
+        printf("[host] drawing at %dx (hd_scale %s; F2 switches)\n", GpuHd_Scale(), auto_scale ? "auto" : "set");
+        GpuHd_SetSmoothMaps(!settings->sharp_backgrounds);
+    }
 }
 
 static void toggle_fullscreen(void)
@@ -62,16 +95,36 @@ void Host_Present(void)
     }
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
     SDL_RenderClear(renderer);
-    if (Gpu_ReadDisplay(pixels, &w, &h)) {
+    Gpu_DisplaySize(&w, &h);
+    if ((size_t)w * h > pixels_cap) {
+        free(pixels);
+        pixels_cap = (size_t)w * h;
+        pixels = malloc(pixels_cap * sizeof(uint32_t));
+        if (pixels == NULL) {
+            pixels_cap = 0;
+        }
+    }
+    /* the game draws 20 frames a second: an HD picture is converted and uploaded only when it changed */
+    if (texture != NULL && shown_hd && Gpu_DisplayOn() && GpuHd_On() && GpuHd_Serial() == shown_serial && w == tex_w &&
+        h == tex_h) {
+        /* the texture already shows it */
+    } else if (pixels != NULL && Gpu_ReadDisplay(pixels, &w, &h)) {
+        shown_hd = GpuHd_On() && w > 640;
+        shown_serial = GpuHd_Serial();
         if (texture == NULL || w != tex_w || h != tex_h) {
             if (texture != NULL) SDL_DestroyTexture(texture);
             texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, w, h);
-            SDL_SetTextureScaleMode(texture, settings->picture == HOST_PICTURE_SMOOTH ? SDL_SCALEMODE_LINEAR
-                                                                                      : SDL_SCALEMODE_NEAREST);
+            /* an HD picture is scaled smoothly (no rows dropped or doubled); the PS1's own by the setting */
+            SDL_SetTextureScaleMode(texture, (settings->picture == HOST_PICTURE_SMOOTH || w > 640)
+                                                 ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
             tex_w = w;
             tex_h = h;
         }
         SDL_UpdateTexture(texture, NULL, pixels, w * 4);
+    } else {
+        w = 0;
+    }
+    if (w > 0 && texture != NULL) {
         SDL_GetRenderOutputSize(renderer, &ww, &wh);
         if (ww * 3 > wh * 4) {
             dst.h = (float)wh;
@@ -105,6 +158,18 @@ void Host_PumpEvents(void)
             if (ev.key.key == SDLK_F11 || (ev.key.key == SDLK_RETURN && (ev.key.mod & SDL_KMOD_ALT) && !ev.key.repeat)) {
                 toggle_fullscreen();
             }
+            if (ev.key.key == SDLK_F3 && !ev.key.repeat) { /* smooth or blocky background art (gpu_hd.h) */
+                GpuHd_SetSmoothMaps(!GpuHd_SmoothMaps());
+                printf("[host] backgrounds %s\n", GpuHd_SmoothMaps() ? "smooth" : "sharp");
+            }
+            if (ev.key.key == SDLK_F2 && !ev.key.repeat) { /* drawing resolution 1x .. 4x (gpu_hd.h) */
+                auto_scale = 0;
+                GpuHd_SetScale(GpuHd_Scale() >= 4 ? 1 : GpuHd_Scale() + 1);
+                printf("[host] drawing at %dx\n", GpuHd_Scale());
+            }
+            break;
+        case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+            apply_auto_scale();
             break;
         case SDL_EVENT_GAMEPAD_ADDED:
             if (pads[0] == NULL) pads[0] = SDL_OpenGamepad(ev.gdevice.which);

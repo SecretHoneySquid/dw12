@@ -9,30 +9,20 @@
  * Rasterization: pixel centres on integer coordinates, top and left edges included, right and
  * bottom excluded; quads are triangles (v0 v1 v2) and (v1 v2 v3); polygons wider than 1023 or
  * taller than 511 are dropped; texel 0 is transparent; textured primitives are semi-transparent
- * only where the texel's bit 15 is set; modulation is texel * colour / 128, clamped. */
+ * only where the texel's bit 15 is set; modulation is texel * colour / 128, clamped.
+ *
+ * HD (gpu_hd.c): when on, every primitive and every VRAM write is passed on after the 1x work, which stays
+ * unchanged. */
 #include <stdio.h>
 #include <string.h>
 
 #include "gpu.h"
+#include "gpu_hd.h"
 
 uint16_t Gpu_Vram[GPU_VRAM_H][GPU_VRAM_W];
 
-typedef struct {
-    int clip_x0, clip_y0, clip_x1, clip_y1;
-    int ofs_x, ofs_y;
-    uint32_t tpage;
-    int dither, draw_disp, flip_x, flip_y;
-    int tw_mask_x, tw_mask_y, tw_off_x, tw_off_y;
-    int set_mask, check_mask;
-} GpuState;
-
-typedef struct {
-    int x, y, r, g, b, u, v;
-} Vtx;
-
-typedef struct {
-    int mode, tx, ty, cx, cy, raw;
-} Tex;
+typedef GpuVtx Vtx;
+typedef GpuTex Tex;
 
 static GpuState st;
 
@@ -310,6 +300,17 @@ static void polygon(const uint32_t *w, int op)
     if (quad) {
         triangle(&v[1], &v[2], &v[3], gouraud, textured ? &tex : NULL, semi, (tpage >> 5) & 3);
     }
+    if (GpuHd_On()) {
+        for (k = 0; k < nv; k++) { /* no precise positions: the integer corners */
+            v[k].px = (float)v[k].x;
+            v[k].py = (float)v[k].y;
+            v[k].pz = 0;
+        }
+        GpuHd_Triangle(&st, &v[0], &v[1], &v[2], gouraud, textured ? &tex : NULL, semi, (tpage >> 5) & 3, 0);
+        if (quad) {
+            GpuHd_Triangle(&st, &v[1], &v[2], &v[3], gouraud, textured ? &tex : NULL, semi, (tpage >> 5) & 3, 0);
+        }
+    }
 }
 
 static void rectangle(const uint32_t *w, int op)
@@ -353,6 +354,9 @@ static void rectangle(const uint32_t *w, int op)
                   semi, (st.tpage >> 5) & 3, 0);
         }
     }
+    if (GpuHd_On()) {
+        GpuHd_Rect(&st, x0, y0, rw, rh, textured ? &tex : NULL, u0, v0, r, g, b, semi, (st.tpage >> 5) & 3);
+    }
 }
 
 /* ---- transfers ---- */
@@ -362,11 +366,17 @@ void Gpu_Fill(int x, int y, int w, int h, uint32_t rgb24)
     uint16_t c = (uint16_t)(((rgb24 >> 3) & 31) | (((rgb24 >> 11) & 31) << 5) | (((rgb24 >> 19) & 31) << 10));
     int i, j;
 
+    if (GpuHd_On()) {
+        GpuHd_Sync();
+    }
     for (j = 0; j < h; j++) {
         uint16_t *row = Gpu_Vram[(y + j) & (GPU_VRAM_H - 1)];
         for (i = 0; i < w; i++) {
             row[(x + i) & (GPU_VRAM_W - 1)] = c;
         }
+    }
+    if (GpuHd_On()) {
+        GpuHd_Fill(x, y, w, h, c);
     }
 }
 
@@ -374,11 +384,17 @@ void Gpu_LoadImage(int x, int y, int w, int h, const uint16_t *src)
 {
     int i, j;
 
+    if (GpuHd_On()) {
+        GpuHd_Sync();
+    }
     for (j = 0; j < h; j++) {
         uint16_t *row = Gpu_Vram[(y + j) & (GPU_VRAM_H - 1)];
         for (i = 0; i < w; i++) {
             row[(x + i) & (GPU_VRAM_W - 1)] = *src++;
         }
+    }
+    if (GpuHd_On()) {
+        GpuHd_Refresh(x, y, w, h);
     }
 }
 
@@ -402,6 +418,9 @@ void Gpu_MoveImage(int sx, int sy, int dx, int dy, int w, int h)
     if (w > GPU_VRAM_W) {
         w = GPU_VRAM_W;
     }
+    if (GpuHd_On()) {
+        GpuHd_Sync();
+    }
     /* Row order chosen so an overlapping copy reads each row before it is overwritten. */
     for (j = 0; j < h; j++) {
         int jj = dy > sy ? h - 1 - j : j;
@@ -413,6 +432,9 @@ void Gpu_MoveImage(int sx, int sy, int dx, int dy, int w, int h)
         for (i = 0; i < w; i++) {
             d[(dx + i) & (GPU_VRAM_W - 1)] = line[i];
         }
+    }
+    if (GpuHd_On()) {
+        GpuHd_Refresh(dx, dy, w, h);
     }
 }
 
@@ -483,6 +505,9 @@ static void line(const uint32_t *w, int op)
         i++;
         if (k > 0) {
             line_seg(&v[(k - 1) & 1], p, gouraud, semi, abr);
+            if (GpuHd_On()) {
+                GpuHd_Line(&st, &v[(k - 1) & 1], p, gouraud, semi, abr);
+            }
         }
         k++;
         if (!(op & 0x08) && k == 2) {
@@ -622,6 +647,9 @@ void Gpu_Gp0(const uint32_t *words, int count)
 
 void Gpu_SetDisplay(int x, int y, int w, int h, int rgb24)
 {
+    if (!rgb24) {
+        GpuHd_Register(x, y, w, h > 480 ? 480 : h);
+    }
     disp.x = x;
     disp.y = y;
     disp.w = w;
@@ -629,9 +657,19 @@ void Gpu_SetDisplay(int x, int y, int w, int h, int rgb24)
     disp.rgb24 = rgb24;
 }
 
+void Gpu_SetSmooth(int on)
+{
+    st.smooth = on;
+}
+
 void Gpu_SetDisplayEnable(int on)
 {
     disp.on = on;
+}
+
+int Gpu_DisplayOn(void)
+{
+    return disp.on;
 }
 
 void Gpu_DisplayArea(int *x, int *y, int *w, int *h)
@@ -642,6 +680,17 @@ void Gpu_DisplayArea(int *x, int *y, int *w, int *h)
     *h = disp.h;
 }
 
+void Gpu_DisplaySize(int *pw, int *ph)
+{
+    int w = disp.w < 1 ? 1 : disp.w > 640 ? 640 : disp.w;
+    int h = disp.h < 1 ? 1 : disp.h > 480 ? 480 : disp.h;
+
+    if (disp.rgb24 || !GpuHd_ReadDisplay(disp.x, disp.y, w, h, NULL, pw, ph)) {
+        *pw = w;
+        *ph = h;
+    }
+}
+
 int Gpu_ReadDisplay(uint32_t *out, int *pw, int *ph)
 {
     int w = disp.w < 1 ? 1 : disp.w > 640 ? 640 : disp.w;
@@ -650,6 +699,9 @@ int Gpu_ReadDisplay(uint32_t *out, int *pw, int *ph)
 
     if (!disp.on) {
         return 0;
+    }
+    if (!disp.rgb24 && GpuHd_ReadDisplay(disp.x, disp.y, w, h, out, pw, ph)) {
+        return 1; /* the HD surface */
     }
     for (y = 0; y < h; y++) {
         const uint16_t *row = Gpu_Vram[(disp.y + y) & (GPU_VRAM_H - 1)];

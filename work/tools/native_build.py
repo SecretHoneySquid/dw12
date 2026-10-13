@@ -80,6 +80,12 @@ EXACT_FIXES = [
      "\t\top = *SCRIPT_POINTER++;\n\t\tNative_TraceScript(ACTIVE_SCRIPT, SCRIPT_POINTER - 1);\n"),
     ("src/main/script_interp.c", "\t\tif (condOp & 0x80) {\n",
      "\t\tNative_TraceScriptCond(condOp, cond);\n\t\tif (condOp & 0x80) {\n"),
+    # HD backgrounds: the map tiles and map overlays (not snowflakes) are marked as background art, which the HD
+    # drawing takes from a smooth copy of their texture page (sdk/gpu_hd.c)
+    ("src/main/map.c", "\t\t\tAddPrim(&ot[0xfff], prim);\n", "\t\t\tAddPrim(&ot[0xfff], prim);\n\t\t\tNative_MapPrim(prim, 1);\n"),
+    ("src/main/overworld.c", "\t\t\t\tAddPrim(&org[instances->orderValue], prim);\n",
+     "\t\t\t\tAddPrim(&org[instances->orderValue], prim);\n"
+     "\t\t\t\tif ((instances->flag & 0x80) == 0) {\n\t\t\t\t\tNative_MapPrim(prim, 2);\n\t\t\t\t}\n"),
     # test log of the battle's tech effects once loaded (work/native/game, DW1_BTL_LOG)
     ("src/main/btl.c", "\thandleBattleIdle(&PARTNER_ENTITY.digimonEntity,\n\t\t\t &PARTNER_ENTITY.digimonEntity.stats, 0);\n"
      "\tGAME_STATE = 2;\n",
