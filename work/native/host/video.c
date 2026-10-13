@@ -143,14 +143,16 @@ uint16_t Host_PadButtons(int port)
     uint16_t bits = 0;
     size_t i;
     if (hidden) {
-        return port == 0 ? Host_ScriptedButtons() : 0;
+        return Host_ScriptedButtons(port);
     }
     if (port == 0) {
         const bool *keys = SDL_GetKeyboardState(NULL);
         for (i = 0; i < sizeof(key_map) / sizeof(key_map[0]); i++) {
             if (keys[key_map[i].key]) bits |= key_map[i].bit;
         }
-        bits |= Host_ScriptedButtons();
+        bits |= Host_ScriptedButtons(0);
+    } else {
+        bits |= Host_ScriptedButtons(port);
     }
     if (pads[port] != NULL) {
         SDL_Gamepad *g = pads[port];

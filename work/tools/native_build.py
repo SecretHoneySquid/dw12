@@ -70,6 +70,11 @@ EXACT_FIXES = [
     ("src/btl/battle_effect.c", "\t\tEFE_SCRIPT_CURRENT_VALUE = **(int16_t **)&EFE_SCRIPT_PTR;\n",
      "\t\tEFE_SCRIPT_CURRENT_VALUE = **(int16_t **)&EFE_SCRIPT_PTR;\n"
      "\t\tNative_TraceEFE(EFE_SCRIPT_PTR, EFE_SCRIPT_CURRENT_VALUE);\n"),
+    # test trace of the map script interpreter: each op, each IF condition (work/native/game, DW1_SCRIPT_LOG)
+    ("src/main/script_interp.c", "\t\top = *SCRIPT_POINTER++;\n",
+     "\t\top = *SCRIPT_POINTER++;\n\t\tNative_TraceScript(ACTIVE_SCRIPT, SCRIPT_POINTER - 1);\n"),
+    ("src/main/script_interp.c", "\t\tif (condOp & 0x80) {\n",
+     "\t\tNative_TraceScriptCond(condOp, cond);\n\t\tif (condOp & 0x80) {\n"),
     # test log of the battle's tech effects once loaded (work/native/game, DW1_BTL_LOG)
     ("src/main/btl.c", "\thandleBattleIdle(&PARTNER_ENTITY.digimonEntity,\n\t\t\t &PARTNER_ENTITY.digimonEntity.stats, 0);\n"
      "\tGAME_STATE = 2;\n",

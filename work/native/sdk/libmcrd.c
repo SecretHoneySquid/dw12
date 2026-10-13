@@ -11,6 +11,7 @@
  * - Cards stay inserted: a missing card file is created formatted on first use. Signatures are
  *   ABI-compatible with libmcrd.h and DW1's own declarations (which return long). */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "host.h"
@@ -129,8 +130,19 @@ static int card_status(long chan, Card **out)
     return McErrNone;
 }
 
+static int card_log(void)
+{
+    static int on = -1;
+    if (on < 0) on = getenv("DW1_CARD_LOG") != NULL;
+    return on;
+}
+
 static int start(int cmd, int result, int vblanks)
 {
+    if (card_log()) {
+        printf("[card] VBlank %u: command %d (result %d)%s\n", Host_VBlankCount(), cmd, result,
+               op.busy || op.done ? ": refused, one is pending" : "");
+    }
     if (op.busy || op.done) return 0;
     op.busy = 1;
     op.cmd = cmd;
@@ -196,6 +208,7 @@ void MemCardEnd(void) {}
 long MemCardExist(long chan)
 {
     Card *c = card(port_of(chan));
+    if (card_log()) printf("[card] VBlank %u: exist slot %d\n", Host_VBlankCount(), port_of(chan) + 1);
     return start(McFuncExist, c != NULL ? McErrNone : McErrCardInvalid, 1);
 }
 
@@ -251,6 +264,7 @@ long MemCardSync(long mode, unsigned long *cmds, unsigned long *rslt)
     op.done = 0;
     if (cmds != NULL) *cmds = (unsigned long)op.cmd;
     if (rslt != NULL) *rslt = (unsigned long)op.result;
+    if (card_log()) printf("[card] VBlank %u: sync -> command %d, result %d\n", Host_VBlankCount(), op.cmd, op.result);
     return 1;
 }
 

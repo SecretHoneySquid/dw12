@@ -1,12 +1,12 @@
 # Native PC port of DW1, built ourselves from the decomp: plan and handoff
 
-**Status (2026-10-13, end of the overnight run):** M1–M3 done, M4 mostly done. The vanilla and the modded (g3_wipe)
-game build and run natively, with sound and movies: title, menus, loading a PS1 save from a raw .mcd card, every map
-(242 of 255 screens load and render; the other 13 have no map file on the disc), NPCs and dialogue, items, battles with
-tech effects, evolution, training, the shop event and memory card writes. Still simplified: the subdividing TMD handlers
-(drawn undivided). Not compared with the PS1 yet: exact battle numbers and timings (M6). Details in "Progress log" at
-the end. Everything below marked *(verified)* was measured or read in this repository; *(inferred)* is reasoning that
-the milestones must confirm.
+**Status (2026-10-13, day session):** M1–M4 done. The vanilla and the modded (g3_wipe) game build and run natively,
+with sound and movies: title, menus, PS1 saves from raw .mcd cards, every map (242 of 255 screens; the other 13 have
+no map file), NPCs, items, battles, evolution, training, arena tournaments, Battle Mode, fishing, curling, death and
+rebirth, the final boss and the ending; every one of the 16 overlays has run. Still simplified: the subdividing TMD
+handlers (drawn undivided; no use of them seen). Not compared with the PS1 yet: exact battle numbers and timings (M6).
+Not yet played by a person. Details in "Progress log" at the end. Everything below marked *(verified)* was measured or
+read in this repository; *(inferred)* is reasoning that the milestones must confirm.
 
 ## 1. Goal
 
@@ -137,8 +137,8 @@ the milestones must confirm.
 - **M3 Platform:** disc-image file layer, memory card, pad, GPU and SPU backends, 60 Hz VSync pacing. Acceptance:
   reaches the title screen. *(Done.)*
 - **M4 Bring-up:** new game, overworld (map load, NPC models), battle (EFE engines; the pointer fix), evolution,
-  training, shop; verify the overlay-data reset question. *(Done 2026-10-13 except: arena cups (the cup menu
-  opens; no tournament battle fought yet), fishing (the lake loads; no cast yet) and curling (not tried).)*
+  training, shop; verify the overlay-data reset question. *(Done 2026-10-13: every overlay exercised, see the
+  progress log.)*
 - **M5 Polish:** instant loads (reads become copies), tune the G7 wipe, widescreen and HD, save-file compatibility with
   PS1 memory cards.
 - **M6 Regression:** replay the same inputs on PS1 (PCSX-Redux) and native, and compare screenshots and game state.
@@ -291,6 +291,32 @@ the game thread's backtrace to `dw1_crash.txt` like a crash; the tool resolves b
 - The subdivision log (`[libgs] ... asks for subdivision`, added late) never appeared in the 8 sessions and the
   vanilla screen tour run after it was added: as far as these runs show, DW1 never requests subdivided polygons, so
   drawing the `GsTMDdiv*` cases undivided costs nothing (unverified for battles in every arena).
+
+**Every overlay exercised (2026-10-13, day session).** With new test options and a script disassembler, the rest of
+the game was driven to: arena tournaments (STD), Battle Mode (VS), fishing (FISH), curling (KAR), death of old age and
+the egg (DOOA, DOO2), a lost life (MURD), the final boss (EAB), the ending (ENDI) and the outer-gym training (TRN2), on
+top of BTL, EVL, TRN, SHOP, DGET and MOV from before. All ran without a crash or hang; no new port bug turned up. What
+each needed (verified in the scripts and code; useful for players and tests):
+- Arena: register with Greymon before 10:00; from 10:00 to 23:00 on that day, step onto the left stairs (step-on
+  area 54, script 213 section 0x36), which runs built-in routine 6 (the tournament). A Grade D match ran to the result.
+- Battle Mode: two players; the second answers on controller 2 (`tickMenuInput(cursor, 2)`). Each player picks a
+  registered Digimon with the face button of its slot (Triangle for the first), then Start. Agumon vs Agumon ran to the
+  results screen. Players need a second gamepad (the keyboard is controller 1 only).
+- Fishing: the Triangle menu gains FISH on maps 6 and 8 with trigger 45 (the Old Rod) and any food.
+- Curling: step-on area 51 of screen 136 once pstat 0x71 is set (talking to the curling Digimon sets it).
+- Final boss: step-on area 51 of screen 225 (script 184): Analogman, routine 0x33 (loads EAB), Machinedramon.
+- Ending: script 192 section 0x33 (reached by a warp with that section after the boss): routine 0x34 (ENDI), the
+  farewell, the Tamer dissolving, then the ending movie and the title.
+
+**Script disassembler.** `python work/tools/dw1_script_disasm.py <disc .cue/.bin> <script id> [--section N]` decodes
+DW1's event scripts (SCN\MAPHEAD.SCN = script 0, SCN\DG.SCN = the rest; the map head's SET_SCRIPT tells which script a
+screen uses) after the decomp's script.h: conditions, jumps, text, entity moves. It found all of the above; it is also
+the tool for reading events while modding.
+
+**More test options (host/testhooks.c).** `--time N:HH:MM`, `--trigger N:ID`, `--pstat N:ID:VALUE`,
+`--lifetime N:HOURS`, `--section N:SECTION` (run a section of the current map's script), `--dump-tiles N` (the map's
+trigger tiles), `--press2` (controller 2), and the env traces `DW1_SCRIPT_LOG` (every script op and condition, plus a
+dump of each script seen) and `DW1_CARD_LOG` (memory card calls). The autopilots walk around obstacles.
 
 **Native source fixes added.** `getEFEDATEntry` was declared `void` while its callers read the `CdlLOC *` that
 `CdIntToPos` leaves in the return register (a pointer into its dead stack frame); it now returns that pointer, to a

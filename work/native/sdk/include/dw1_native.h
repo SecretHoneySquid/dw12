@@ -33,6 +33,8 @@ int Host_MoviesOn(void);
 /* game/test_hooks_game.c: test logs called from the staged game sources (native_build.py). */
 void Native_LogBattleLoad(int state, short *moves, short *effects);
 void Native_TraceEFE(const void *ip, int value);
+void Native_TraceScript(const unsigned char *script, const unsigned char *ip);
+void Native_TraceScriptCond(int cond_op, int cond);
 
 /* The exe after the PS1's 2 MB: native code and data (native_build.py). */
 #define NATIVE_IMAGE_START 0x80200000u

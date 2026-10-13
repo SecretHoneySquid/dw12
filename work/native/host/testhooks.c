@@ -5,9 +5,16 @@
  *   --quit-at N           exit at VBlank N
  *   --press N:BUTTONS:LEN hold BUTTONS (start, cross, circle, square, triangle, up, down, left, right,
  *                         l1, r1, l2, r2, select; joined with +) from VBlank N for LEN VBlanks
+ *   --press2 N:BUTTONS:LEN  the same on controller 2 (Battle Mode's second player)
  *   --seek N:SLOT:LEN     from VBlank N for LEN VBlanks, walk the Tamer to entity SLOT and tap Cross
  *   --warp N:SCREEN:EXIT  from VBlank N, as soon as the Tamer walks freely, go to SCREEN by EXIT
  *   --give N:ITEM:COUNT   at VBlank N, put COUNT of item ITEM (0x47: Grey Claws) in the inventory
+ *   --time N:HH:MM        from VBlank N, once the Tamer walks freely, set the clock (earlier = next day)
+ *   --dump-tiles N        at VBlank N, list the map's trigger tiles (value, count, centre)
+ *   --trigger N:ID        at VBlank N, set story trigger ID (45: has the Old Rod)
+ *   --pstat N:ID:VALUE    at VBlank N, set script variable ID (0x71 = 1: curling paid for)
+ *   --lifetime N:HOURS    at VBlank N, set the partner's remaining lifetime (0: dies of old age)
+ *   --section N:SECTION   from VBlank N, once the Tamer walks freely, run SECTION of the map's script
  *   --seek-tile N:LO:HI:LEN  from VBlank N for LEN VBlanks, walk onto the nearest tile whose trigger
  *                         is LO..HI (80..109: press Cross there, 110..119: exits) and tap Cross
  *   --log-pos N           log the screen and the entity positions every N VBlanks
@@ -21,8 +28,8 @@
 #include "gpu.h"
 #include "host.h"
 
-#define MAX_SHOTS 64
-#define MAX_PRESSES 128
+#define MAX_SHOTS 256
+#define MAX_PRESSES 1024
 
 static unsigned shots[MAX_SHOTS], n_shots, shot_every, quit_at, log_pos;
 static unsigned seek_at, seek_len, tile_at, tile_len;
@@ -87,11 +94,38 @@ void Game_LogPosition(unsigned vblank);
 uint16_t Game_SeekButtons(int slot, unsigned vblank);
 int Game_Warp(int screen, int exit);
 int Game_GiveItem(int item, int count);
+int Game_SetTime(int hour, int minute);
+void Game_DumpTiles(void);
+static unsigned dump_tiles_at[8], n_dump_tiles;
+void Game_SetTrigger(int trigger);
+static struct {
+    unsigned at;
+    int trigger;
+} triggers[16];
+static unsigned n_triggers;
+void Game_SetPStat(int id, int value);
+void Game_SetLifetime(int hours);
+static unsigned lifetime_at;
+static int lifetime_hours = -1;
+int Game_RunSection(int section);
+static unsigned section_at;
+static int section_id = -1;
+static struct {
+    unsigned at;
+    int id, value;
+} pstats[16];
+static unsigned n_pstats;
+static struct {
+    unsigned at;
+    int hour, minute, done;
+} times[8];
+static unsigned n_times;
 uint16_t Game_SeekTileButtons(int lo, int hi, unsigned vblank);
 static const char *shot_dir = ".";
 static struct {
     unsigned at, len;
     uint16_t bits;
+    int port;
 } presses[MAX_PRESSES];
 static unsigned n_presses;
 
@@ -124,7 +158,7 @@ int Host_TestOption(int argc, char **argv, int *i)
     const char *a = argv[*i];
     if (*i + 1 >= argc) return 0;
     if (strcmp(a, "--shot") == 0) {
-        char buf[512], *tok, *save = NULL;
+        char buf[4096], *tok, *save = NULL;
         snprintf(buf, sizeof(buf), "%s", argv[++*i]);
         for (tok = strtok_r(buf, ",", &save); tok && n_shots < MAX_SHOTS; tok = strtok_r(NULL, ",", &save)) {
             shots[n_shots++] = (unsigned)strtoul(tok, NULL, 0);
@@ -143,6 +177,51 @@ int Host_TestOption(int argc, char **argv, int *i)
             warps[n_warps].screen = screen;
             warps[n_warps].exit = exit;
             n_warps++;
+        }
+        return 1;
+    }
+    if (strcmp(a, "--section") == 0) {
+        if (sscanf(argv[++*i], "%u:%i", &section_at, &section_id) != 2) section_id = -1;
+        return 1;
+    }
+    if (strcmp(a, "--lifetime") == 0) {
+        if (sscanf(argv[++*i], "%u:%d", &lifetime_at, &lifetime_hours) != 2) lifetime_hours = -1;
+        return 1;
+    }
+    if (strcmp(a, "--pstat") == 0) {
+        unsigned at = 0;
+        int id = 0, value = 0;
+        if (sscanf(argv[++*i], "%u:%i:%i", &at, &id, &value) == 3 && n_pstats < 16) {
+            pstats[n_pstats].at = at;
+            pstats[n_pstats].id = id;
+            pstats[n_pstats].value = value;
+            n_pstats++;
+        }
+        return 1;
+    }
+    if (strcmp(a, "--trigger") == 0) {
+        unsigned at = 0;
+        int trigger = 0;
+        if (sscanf(argv[++*i], "%u:%d", &at, &trigger) == 2 && n_triggers < 16) {
+            triggers[n_triggers].at = at;
+            triggers[n_triggers].trigger = trigger;
+            n_triggers++;
+        }
+        return 1;
+    }
+    if (strcmp(a, "--dump-tiles") == 0) {
+        if (n_dump_tiles < 8) dump_tiles_at[n_dump_tiles++] = (unsigned)strtoul(argv[++*i], NULL, 0);
+        else ++*i;
+        return 1;
+    }
+    if (strcmp(a, "--time") == 0) {
+        unsigned at = 0;
+        int hour = 0, minute = 0;
+        if (sscanf(argv[++*i], "%u:%d:%d", &at, &hour, &minute) == 3 && n_times < 8) {
+            times[n_times].at = at;
+            times[n_times].hour = hour;
+            times[n_times].minute = minute;
+            n_times++;
         }
         return 1;
     }
@@ -179,16 +258,19 @@ int Host_TestOption(int argc, char **argv, int *i)
         }
         return 1;
     }
-    if (strcmp(a, "--press") == 0 && n_presses < MAX_PRESSES) {
+    if (strcmp(a, "--press") == 0 || strcmp(a, "--press2") == 0) {
         char buf[256], *c1, *c2;
         snprintf(buf, sizeof(buf), "%s", argv[++*i]);
         c1 = strchr(buf, ':');
         c2 = c1 ? strchr(c1 + 1, ':') : NULL;
-        if (c1 && c2) {
+        if (n_presses == MAX_PRESSES) {
+            fprintf(stderr, "[test] more than %d --press options: %s ignored\n", MAX_PRESSES, argv[*i]);
+        } else if (c1 && c2) {
             *c1 = *c2 = 0;
             presses[n_presses].at = (unsigned)strtoul(buf, NULL, 0);
             presses[n_presses].bits = parse_buttons(c1 + 1);
             presses[n_presses].len = (unsigned)strtoul(c2 + 1, NULL, 0);
+            presses[n_presses].port = a[7] == '2';
             n_presses++;
         }
         return 1;
@@ -196,13 +278,15 @@ int Host_TestOption(int argc, char **argv, int *i)
     return 0;
 }
 
-uint16_t Host_ScriptedButtons(void)
+/* Scripted buttons of controller `port` (0 or 1); the autopilots drive controller 1. */
+uint16_t Host_ScriptedButtons(int port)
 {
     unsigned v = Host_VBlankCount(), k;
     uint16_t bits = 0;
     for (k = 0; k < n_presses; k++) {
-        if (v >= presses[k].at && v < presses[k].at + presses[k].len) bits |= presses[k].bits;
+        if (presses[k].port == port && v >= presses[k].at && v < presses[k].at + presses[k].len) bits |= presses[k].bits;
     }
+    if (port != 0) return bits;
     if (seek_slot >= 0 && v >= seek_at && v < seek_at + seek_len) bits |= Game_SeekButtons(seek_slot, v);
     if (tile_hi >= 0 && v >= tile_at && v < tile_at + tile_len) bits |= Game_SeekTileButtons(tile_lo, tile_hi, v);
     if (monkey_on && v >= monkey_at) bits |= monkey_buttons(v);
@@ -334,6 +418,20 @@ void Host_TestTick(void)
     }
     for (k = 0; k < n_gives; k++) {
         if (gives[k].at == v) Game_GiveItem(gives[k].item, gives[k].count);
+    }
+    for (k = 0; k < n_dump_tiles; k++) {
+        if (dump_tiles_at[k] == v) Game_DumpTiles();
+    }
+    for (k = 0; k < n_triggers; k++) {
+        if (triggers[k].at == v) Game_SetTrigger(triggers[k].trigger);
+    }
+    for (k = 0; k < n_pstats; k++) {
+        if (pstats[k].at == v) Game_SetPStat(pstats[k].id, pstats[k].value);
+    }
+    if (lifetime_hours >= 0 && lifetime_at == v) Game_SetLifetime(lifetime_hours);
+    if (section_id >= 0 && v >= section_at && Game_RunSection(section_id)) section_id = -1;
+    for (k = 0; k < n_times; k++) {
+        if (!times[k].done && v >= times[k].at && Game_SetTime(times[k].hour, times[k].minute)) times[k].done = 1;
     }
     if (warp_every && v >= warp_every && monkey_on && v >= monkey_at) {
         static unsigned last_warp;

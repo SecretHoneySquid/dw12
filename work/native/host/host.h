@@ -38,6 +38,6 @@ void Psyq_VBlank(void);
 /* host/testhooks.c: screenshots, VBlank limit and scripted input for unattended runs. */
 int Host_TestOption(int argc, char **argv, int *i);
 void Host_TestTick(void);
-uint16_t Host_ScriptedButtons(void);
+uint16_t Host_ScriptedButtons(int port); /* controller 0 or 1 */
 
 #endif /* DW1_HOST_H */
