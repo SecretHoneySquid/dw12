@@ -454,7 +454,7 @@ def link(out, srcdir, unit_files, elf):
     defsyms = [f"-Wl,--defsym=_{n}_START=_Ps1_Ram+0x{b & 0x1FFFFF:x}" for n, b in sorted(bases.items())]
     exe = out / "dw1.exe"
     cmd = [CC, "-o", str(exe)] + [str(o) for o in objs] + defsyms + ["-Wl,-T," + str(out / "ps1layout.ld")] + [
-        "-L", str(SDL / "lib"), "-lSDL3", "-lwinmm", "-static-libgcc", "-mconsole", "-Wl,--stack,0x800000",
+        "-L", str(SDL / "lib"), "-lSDL3", "-lwinmm", "-static-libgcc", "-mwindows", "-Wl,--stack,0x800000",
         f"-Wl,--image-base=0x{IMAGE_BASE:x}", "-Wl,--large-address-aware", "-Wl,--disable-dynamicbase",
         "-Wl,-Map=" + str(out / "dw1.map")]
     set_aside_running(exe)

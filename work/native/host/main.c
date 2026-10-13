@@ -323,7 +323,33 @@ static LONG WINAPI crash_filter(EXCEPTION_POINTERS *ep)
         fflush(o);
     }
     if (f != NULL) fclose(f);
+    if (!hidden) {
+        /* a windowed game has no console: say what happened and where the details are */
+        char full[MAX_PATH], text[MAX_PATH + 160];
+        if (GetFullPathNameA("dw1_crash.txt", sizeof(full), full, NULL) == 0) snprintf(full, sizeof(full), "dw1_crash.txt");
+        snprintf(text, sizeof(text), "The game crashed (exception 0x%08lX).\n\nThe details are in %s.",
+                 (unsigned long)ep->ExceptionRecord->ExceptionCode, full);
+        MessageBoxA(NULL, text, "Digimon World (native)", MB_ICONERROR | MB_OK);
+    }
     return EXCEPTION_EXECUTE_HANDLER;
+}
+
+/* A windowed start (no console, output not redirected): the log goes to
+ * %APPDATA%\DW1-Native\dw1.log, so a problem can be looked into afterwards. */
+static void log_to_file_if_no_console(void)
+{
+    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    const char *appdata = getenv("APPDATA");
+    char path[MAX_PATH];
+    if (out != NULL && out != INVALID_HANDLE_VALUE) return;
+    if (appdata == NULL) return;
+    snprintf(path, sizeof(path), "%s\\DW1-Native", appdata);
+    CreateDirectoryA(path, NULL);
+    snprintf(path, sizeof(path), "%s\\DW1-Native\\dw1.log", appdata);
+    if (freopen(path, "w", stdout) != NULL) {
+        setvbuf(stdout, NULL, _IONBF, 0);
+        freopen(path, "a", stderr);
+    }
 }
 
 /* ---- hang watchdog (--watchdog SECONDS, test runs) ----
@@ -428,6 +454,7 @@ void Host_WaitVBlank(void)
 __attribute__((force_align_arg_pointer)) int main(int argc, char **argv)
 {
     int i;
+    log_to_file_if_no_console();
     setvbuf(stdout, NULL, _IONBF, 0);
     for (i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--disc") == 0 && i + 1 < argc) {

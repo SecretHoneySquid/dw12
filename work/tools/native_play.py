@@ -44,7 +44,14 @@ def main():
           "Space start.\n"
           f"keys, window size and picture style: {Path(os.environ['APPDATA']) / 'DW1-Native/settings.ini'} "
           "(written on the first run)", flush=True)
-    subprocess.run([str(exe), "--disc", str(disc), "--save-dir", str(saves)] + theirs, cwd=exe.parent)
+    cmd = [str(exe), "--disc", str(disc), "--save-dir", str(saves)] + theirs
+    if "--detach" in ours:
+        # started from play_dw1.bat: no console window stays open; the game's log goes to %APPDATA%\DW1-Native\dw1.log
+        log = open(Path(os.environ["APPDATA"]) / "DW1-Native/dw1.log", "w")
+        subprocess.Popen(cmd, cwd=exe.parent, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                         creationflags=subprocess.DETACHED_PROCESS)
+        return
+    subprocess.run(cmd, cwd=exe.parent)
 
 
 if __name__ == "__main__":
