@@ -118,6 +118,11 @@ This tells us how long the covered hold is on Redux's normal CD speed, and wheth
 
 **Recommendation:** decide after playing Phase 1. If the hold is short on your setup, Phase 2 isn't worth the risk.
 
+**Native build (2026-10-13):** loads take no time there, so the wipe has no black cover: one sweep from the old
+screen's last frame to the live new screen, for every map change (walking exits, doors, step-on exits, story warps),
+from whichever of the four sides the Tamer heads toward, with a thin soft line and without the area name
+(`work/NATIVE_PORT_PLAN.md`, progress log, "Screen-change wipe on instant loads").
+
 ## Test checklist (Phase 1)
 
 - Walk exits in all four screen directions, plus diagonal and mid-screen exits.

@@ -163,9 +163,13 @@ read in this repository; *(inferred)* is reasoning that the milestones must conf
    recordings, not by playing.
 2. Committed on `g4-evolution` (09fa6bd .. 6259aaf and later; not pushed): `work/native/**`, the tools, this plan.
    Build output stays ignored.
-3. M5: the G7 wipe on instant loads, widescreen / HD.
+3. M5: widescreen / HD (the G7 wipe on instant loads is done: one sweep, see the progress log).
 4. M6: replay the same inputs on PCSX-Redux and native and compare battle numbers and screens.
 5. Make `g3_build.py` export the patched source tree directly (today the native build applies the mod's .diff).
+6. Todo (the user's request, 2026-10-13): show the area name in a small box that drops down when the Tamer enters a
+   new area. The native sweep shows no area name for now (it was drawn on the PS1's black loading screen).
+7. Todo for the PS1 build: the G7 wipe can leave the area name on screen for good when the next exit comes within
+   its 2 s (it resets the timer without removing the name object): fix in `g7_patch_sources.py` at its next rebuild.
 
 ## 8. Trust ledger (third-party code we might adopt)
 
@@ -363,3 +367,65 @@ where the PS1 returns whatever v0 holds.
   that is not on the map (native gives 8, the PS1 the caller's v0), `VS_getFirstSpecialMove` for a Digimon without a
   finisher (native -1; all of vanilla's playable Digimon have one; worth keeping in mind for new mod Digimon), and the
   error paths of the three `setupLoadedEFEFile` load callbacks.
+
+**Screen-change wipe on instant loads (2026-10-13, evening).** The user's first play test: sound and controls good,
+but the wipe showed black behind its line. On the PS1 the G7 wipe covers the old screen with black, loads under the
+cover (4–5 s) and then uncovers the new screen; natively the load takes no time, so the black only looked wrong. Now
+one sweep goes straight from the old screen to the new one: behind the line the new screen (live), ahead of it the
+old screen's last frame. The screen is never black. The line crosses in 10 frames (0.5 s).
+- `sdk/wipe.c`: `Native_WipeSnapshot` copies the frame drawn last (the current drawing area: the game shows each frame
+  one loop after drawing it, so that frame is complete and is the next one shown). `Native_WipeShow` asks for columns
+  of it over the frame being built; `GsDrawOt` writes them right after the frame's ordering table
+  (`Native_WipeApply`), so the window and test screenshots show the same picture. It also draws the line.
+- Game side: `MOD_FIXES` in `native_build.py`, edits applied only to builds with that mod code (markers
+  `dw12TickChangeMap`, `DW12_PROF`; vanilla has no wipe). Mode 3 of the G7 wipe object: `dw12StartSweep` takes the
+  snapshot, works out the direction as before, calls `changeMap` at once and starts the sweep.
+- Every map change sweeps, not only walking exits (tiles 110–119): the user's second test found Green Gym → File City
+  and the way into the forest still fading. Those are scripted changes (`WARP_TO` from a step-on area: area 51 of
+  Green Gym runs script 108 section 0x33), as are doors and story moves; `scriptTickChangeMap` now sweeps too. While
+  a fade runs it keeps the original fade: fleeing a battle fades to black and warps back through it.
+- No area name (the user's choice; a drop-down box for it is on the todo list in §7). It was drawn on the PS1's black
+  loading screen; over the swept-in screen it sat on the Tamer for 2 s.
+- The new screen comes in from the side the player walked toward on screen: left, right, top or bottom (the user's
+  request; G7 only had left and right). Walking left, the line enters at the left edge and moves right; walking
+  down, it enters at the bottom and moves up (the user's choice between that and "the line moves the way you
+  walk"). A vertical sweep crosses the 240 rows in the same 0.5 s.
+- How the direction is found (`dw12SweepDirection`): the D-pad the player last walked with (DW1's D-pad is
+  screen-relative), recorded every walking frame (`dw12NoteDpad`) and used when it is under 3 s old. A diagonal
+  picks the screen edge of the two that the Tamer is nearer, in proportion to the screen (his picture position is
+  the GTE projection plus `DRAWING_OFFSET_X/Y`: DW1 offsets drawing on the GPU). Without recent walking (story warps)
+  his heading decides, projected on screen.
+- The first version used only the heading, and the user found three wrong directions around File City (back up
+  from screen 180 swept from the left; the way to the forest from the left or from the bottom). Exits that run a
+  script (step-on areas) walk the Tamer on to a warp point first, so his facing at the change is the script's
+  walk: File City's way to the forest ends walking down-left (heading on screen -7, +15: "down"). With the D-pad:
+  that exit sweeps from the left, 180 back up to File City from the top, File City down to 180 from the bottom.
+  Exit tours on all 241 screens (step-on areas and walking exits, 2,204 changes): all swept, no crash; five diagonal
+  decisions checked against screenshots; 16 random-play sessions, clean.
+- The line is a thin soft dark seam (the user's choice, less noticeable than the G7 silver line): `sdk/wipe.c`
+  scales the brightness of 4 columns across the boundary to 75%, 50%, 50%, 75% (`LINE`). A first version drew it
+  black with the GPU's subtractive blend: that subtracts a fixed amount, so dark grass next to it turned pitch black
+  and the line read as a 12-pixel black band; scaling fades dark and bright ground alike.
+- No walking for 0.5 s after any change (the user's request: a direction still held from the last screen walked the
+  Tamer straight on, into a wall or back out of the exit). `dw12WalkPaused` (30 VBlanks from the change, by the VSync
+  counter, so it always runs out) hides the D-pad from `tamerTickWalkingState` only; talking, menus and scripts still
+  see it. Measured walking off screen 2 into screen 0 with the direction held: before, the Tamer walked again 6
+  VBlanks after arriving and was back on the exit tile after 12; now he stands for exactly 30 VBlanks, then walks.
+  16 random-play sessions of 40,000 VBlanks with it (137 sweeps): clean.
+- The frame drawn in the loop of the change shows the new map with the old camera's origin and view (`gameLoop` sets
+  them before `tickObjects`); on Green Gym its background sat 48 px off with black above. The sweep starts at step
+  -1, so that frame stays under the old screen and the line. From the next frame the new map is settled.
+- Edge cases: an exit reached during a sweep waits until the sweep ends (else the frozen frame would contain the
+  first line); a running sweep is checked by its object, so a removed object never blocks an exit. The sweep ends
+  when the game leaves the field (`GAME_STATE`).
+- Map head scripts often give control back at once (`setMovementEnabled` → Tamer state 0), so the player can move
+  during the sweep, as during the PS1 reveal.
+- Verified: every screen id by warp (242 ok; ids 50, 61, 239–246 and 250–252 are not screens and crash the same on
+  the build before); on each screen the first new-screen strip shown matches the settled picture except where the
+  Tamer, the partner or drifting fog (Misty Trees, Sewer) move; real exits walked back and forth between screens 0
+  and 2 (`--seek-tile`), one line per frame; 32 random-play sessions of 40,000 VBlanks with warps, clean.
+- Verified after the scripted changes joined: on each of the 241 screens, warped in and walked onto the nearest
+  step-on area 51, areas 52–59 and the walking exits: 2,926 map changes (Green Gym ↔ File City, the forest screens,
+  doors, ...), every one a sweep, no crash or stall; 16 more random-play sessions (142 sweeps), clean. Both play builds
+  rebuilt: the modded one sweeps, vanilla keeps the retail fades. `DW1_WIPE_LOG=1` logs each sweep's start and its
+  direction decision (screen, facing, heading on screen, D-pad, side).

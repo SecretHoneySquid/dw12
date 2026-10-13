@@ -87,6 +87,237 @@ EXACT_FIXES = [
      "\t\t\t &PARTNER_ENTITY.digimonEntity.stats, 0);\n\tGAME_STATE = 2;\n"),
 ]
 
+# Native changes to mod code (work/tools/g*_patch_sources.py): (file, marker, old, new), applied when the file has the
+# marker (a build with that mod code), else skipped.
+SWEEP_RENDER = '''/* native (work/tools/native_build.py): the map loads in no time, so there is no black cover. One sweep goes
+   from the old screen to the new one: behind the line the new screen, ahead of it the old screen's last frame,
+   which sdk/wipe.c draws into this frame after its ordering table. */
+#define DW12_SWEEP 10           /* ticks for the line to cross the screen */
+#define DW12_WALK_PAUSE 30      /* VBlanks (0.5 s) without walking after a change: a direction still held from the
+                                   last screen does not walk the Tamer straight on (tamerTickWalkingState) */
+int32_t DW12_WALK_PAUSE_FROM = -1000;   /* VSync count of the last change */
+int8_t DW12_SWEEP_DIR = 0;              /* the side the new screen comes in from: 0 left, 1 right, 2 top, 3 bottom */
+int32_t DW12_DPAD = 0;                  /* the D-pad the player last walked with (PadRead bits), and when */
+int32_t DW12_DPAD_AT = -1000;
+#define DW12_DPAD_RECENT 180            /* VBlanks (3 s): long enough for an exit script's walk to its warp point */
+extern int32_t DRAWING_OFFSET_X;
+extern int32_t DRAWING_OFFSET_Y;
+void dw12RenderSweep(void);
+
+int32_t dw12WalkPaused(void)
+{
+	return VSync(-1) - DW12_WALK_PAUSE_FROM < DW12_WALK_PAUSE;
+}
+
+/* tamerTickWalkingState, every frame the player walks: the D-pad is screen-relative in DW1, so it says which way
+   on screen the player goes */
+void dw12NoteDpad(void)
+{
+	if ((POLLED_INPUT & 0xf000) != 0) {
+		DW12_DPAD = POLLED_INPUT & 0xf000;
+		DW12_DPAD_AT = VSync(-1);
+	}
+}
+
+/* The side the new screen comes in from: the side the player walked toward on screen (left, right, top, bottom).
+   It is the D-pad the player last walked with: an exit that runs a script walks the Tamer on to its warp point
+   first, so his facing at the change can point another way (File City's way to the forest ends walking down).
+   A diagonal picks the screen edge of the two that the Tamer is nearer. Without recent walking (a story warp)
+   his heading decides, projected on screen: up or down when that is the larger move. */
+int32_t dw12SweepDirection(void)
+{
+	SVECTOR a;
+	SVECTOR b;
+	long sa;
+	long sb;
+	long p;
+	long flag;
+	VECTOR *loc;
+	int32_t ry;
+	int32_t dx;
+	int32_t dy;
+	int32_t vertical;
+	int32_t horizontal;
+	int32_t sx;
+	int32_t sy;
+	int32_t dir;
+
+	loc = &TAMER_ENTITY.entity.posData->location;
+	ry = TAMER_ENTITY.entity.posData->rotation.vy;
+	a.vx = loc->vx;
+	a.vy = loc->vy;
+	a.vz = loc->vz;
+	b.vx = loc->vx - ((rsin(ry) * 200) >> 12);
+	b.vy = loc->vy;
+	b.vz = loc->vz - ((rcos(ry) * 200) >> 12);
+	SetRotMatrix(&GsWSMATRIX);
+	SetTransMatrix(&GsWSMATRIX);
+	RotTransPers(&a, &sa, &p, &flag);
+	RotTransPers(&b, &sb, &p, &flag);
+	dx = (int16_t)sb - (int16_t)sa;
+	dy = (int16_t)(sb >> 16) - (int16_t)(sa >> 16);   /* screen y grows downward */
+	if (VSync(-1) - DW12_DPAD_AT < DW12_DPAD_RECENT) {
+		vertical = (DW12_DPAD & 0x1000) ? 2 : (DW12_DPAD & 0x4000) ? 3 : -1;
+		horizontal = (DW12_DPAD & 0x8000) ? 0 : (DW12_DPAD & 0x2000) ? 1 : -1;
+		dir = vertical < 0 ? horizontal : vertical;
+		if (vertical >= 0 && horizontal >= 0) {
+			/* the Tamer on the picture (the GTE projects around the drawing origin) */
+			sx = (int16_t)sa + DRAWING_OFFSET_X;
+			sy = (int16_t)(sa >> 16) + DRAWING_OFFSET_Y;
+			sx = horizontal == 0 ? sx : 320 - sx;          /* distance to the left or right edge */
+			sy = vertical == 2 ? sy : 240 - sy;            /* distance to the top or bottom edge */
+			dir = sy * 320 < sx * 240 ? vertical : horizontal;   /* nearer, in screen proportion */
+		}
+		Native_WipeLogDirection(CURRENT_SCREEN, ry, dx, dy, DW12_DPAD, dir);
+		return dir;
+	}
+	dir = dw12WipeDirection();   /* 1: right, 0: left */
+	if ((dy < 0 ? -dy : dy) > (dx < 0 ? -dx : dx) && (dy > 8 || dy < -8)) {
+		dir = dy > 0 ? 3 : 2;
+	}
+	Native_WipeLogDirection(CURRENT_SCREEN, ry, dx, dy, 0, dir);
+	return dir;
+}
+
+void dw12RenderSweep(void)
+{
+	int32_t n;
+	int32_t p;
+
+	if (GAME_STATE != 0) {
+		return;   /* not the field any more (a battle): the sweep ends (dw12TickWipe) */
+	}
+	n = DW12_SWEEP_DIR >= 2 ? 240 : 320;    /* picture rows or columns to cross */
+	p = n * DW12_WIPE_STEP / DW12_SWEEP;    /* how far the line has come */
+	/* the old screen ahead of the line; sdk/wipe.c draws the line too */
+	if (DW12_SWEEP_DIR & 1) {
+		Native_WipeShow(DW12_SWEEP_DIR >= 2, 0, n - p, n - p);   /* from the right or the bottom */
+	} else {
+		Native_WipeShow(DW12_SWEEP_DIR >= 2, p, n, p);           /* from the left or the top */
+	}
+}
+
+/* 1 while a sweep runs (its object, which steps it, still exists) */
+int32_t dw12SweepRunning(void)
+{
+	int32_t i;
+
+	if (DW12_WIPE_MODE != 3) {
+		return 0;
+	}
+	for (i = 0; i < NUM_WORLD_OBJECTS; i++) {
+		if (WORLD_OBJECTS[i].objectId == DW12_WIPE_OBJ) {
+			return 1;
+		}
+	}
+	return 0;
+}
+
+/* Keeps the old screen's last frame, loads the new map now and starts the sweep. No area name: it belonged to the
+   black loading screen (a drop-down box for it is on the todo list, work/NATIVE_PORT_PLAN.md). */
+void dw12StartSweep(int32_t mapId, int32_t exitId)
+{
+	FADE_PROTECTION = 1;
+	DW12_SWEEP_DIR = dw12SweepDirection();   /* on the old map, before it goes */
+	removeObject(DW12_WIPE_OBJ, 0);
+	Native_WipeSnapshot();
+	changeMap(mapId, exitId);
+	DW12_PROF[7] = VSync(-1);
+	DW12_WALK_PAUSE_FROM = VSync(-1);
+	STORED_TAMER_POS = TAMER_ENTITY.entity.posData->location;
+	DW12_WIPE_MODE = 3;
+	/* a walking exit changes the map during tickObjects, after gameLoop set the camera's origin and view, so this
+	   loop's frame of the new map is drawn with the old ones: step 0 keeps that frame under the old screen and the
+	   line (-1: the new object ticks this loop). A scripted change (tickScript, before) only loses one frame. */
+	DW12_WIPE_STEP = -1;
+	addObject(DW12_WIPE_OBJ, 0, (TickFunction)dw12TickWipe, (RenderFunction)dw12RenderWipe);
+}
+
+/* A scripted map change (WARP_TO: doors, step-on exits, story moves; map.c scriptTickChangeMap) sweeps like a
+   walking exit instead of fading. 0 while the last sweep still runs. */
+int32_t dw12ScriptSweep(int16_t mapId, int16_t exitId)
+{
+	if (dw12SweepRunning()) {
+		return 0;
+	}
+	stopGameTime();   /* as fadeToBlack */
+	dw12StartSweep(mapId, exitId);
+	return 1;
+}
+
+'''
+WIPE_RENDER_HEAD = ("void dw12RenderWipe(int32_t instanceId)\n{\n\tint32_t n;\n\tint32_t x;\n\tint32_t side;\n\tint32_t k;\n\n"
+                    "\tif (DW12_WIPE_MODE == 0) {\n\t\treturn;\n\t}\n")
+WIPE_TICK = ("\tif (DW12_WIPE_MODE == 1 && DW12_WIPE_STEP < DW12_WIPE_OUT) {\n\t\tDW12_WIPE_STEP++;\n"
+             "\t} else if (DW12_WIPE_MODE == 2) {\n\t\tDW12_WIPE_STEP++;\n\t\tif (DW12_WIPE_STEP >= DW12_WIPE_IN) {\n")
+WIPE_START = ("\tcase 0:\n\t\tFADE_PROTECTION = 1;\n\t\tDW12_WIPE_RTL = dw12WipeDirection();\n\t\tDW12_WIPE_MODE = 1;\n"
+              "\t\tDW12_WIPE_STEP = 0;\n\t\tDW12_NAME_TIMER = 0;\n\t\tremoveObject(DW12_WIPE_OBJ, 0);\n"
+              "\t\taddObject(DW12_WIPE_OBJ, 0, (TickFunction)dw12TickWipe, (RenderFunction)dw12RenderWipe);\n"
+              "\t\tstartAnimationTamer(3);\n\t\tTAMER_SUB_STATE = 1;\n\t\tbreak;\n")
+SWEEP_START = '''	case 0:
+		if (dw12SweepRunning()) {
+			break;   /* an exit right after a change: the last sweep ends first, else its line is frozen in */
+		}
+		dw12StartSweep(TARGET_MAP, CURRENT_EXIT);   /* native: one sweep, no black cover */
+		TAMER_SUB_STATE = 3;
+		break;
+'''
+SCRIPT_CHANGE = ("int32_t scriptTickChangeMap(int16_t mapId, int16_t exitId, int32_t showName)\n{\n"
+                 "\tswitch (SCRIPT_MAP_CHANGE_STATE) {\n\tcase 0:\n\t\tfadeToBlack(20);\n")
+SCRIPT_SWEEP = '''int32_t dw12ScriptSweep(int16_t mapId, int16_t exitId);
+extern int8_t DW12_WIPE_ENABLED;
+extern int16_t FADE_IN_CURRENT;
+
+int32_t scriptTickChangeMap(int16_t mapId, int16_t exitId, int32_t showName)
+{
+	switch (SCRIPT_MAP_CHANGE_STATE) {
+	case 0:
+		/* native (work/tools/native_build.py): the map loads in no time, so no fades: one sweep as for walking
+		   exits (tamer.c dw12ScriptSweep), no area name. While a fade runs (the screen is already black after
+		   fleeing a battle, which warps back through here) the original fade does the change. */
+		if (DW12_WIPE_ENABLED != 0 && FADE_OUT_CURRENT == 0 && FADE_IN_CURRENT == 0) {
+			PREVIOUS_EXIT = CURRENT_EXIT;
+			if (dw12ScriptSweep(mapId, exitId) == 0) {
+				break;   /* the last sweep still runs */
+			}
+			tamerSetState(6);
+			if (IS_SCRIPT_PAUSED == 1) {
+				partnerSetState(1);
+				tamerSetState(0);
+				setCameraFollowPlayer();
+			}
+			checkMapInteraction();
+			return 1;
+		}
+		fadeToBlack(20);
+'''
+WALK_HEAD = "void tamerTickWalkingState(void)\n{\n\tint16_t rotation;\n\tint16_t quadrant;\n\n\ttickTamerWaypoints();\n"
+WALK_DPAD = "\t\tsetPartnerIdling();\n\t\treturn;\n\t}\n\n\tif (((POLLED_INPUT & 0x1000) != 0) ||\n"
+WALK_END = "\t}\n\n\tcheckItemPickup();\n\tcheckMapInteraction();\n"
+MOD_FIXES = [
+    # walking pauses for 0.5 s after a screen change (dw12WalkPaused): only the walking code loses the D-pad
+    ("src/main/tamer.c", "void dw12TickChangeMap(void)", WALK_HEAD,
+     "int32_t dw12WalkPaused(void);\nvoid dw12NoteDpad(void);\n\n" +
+     WALK_HEAD.replace("\tint16_t quadrant;\n", "\tint16_t quadrant;\n\tuint32_t held;\n")),
+    ("src/main/tamer.c", "void dw12TickChangeMap(void)", WALK_DPAD,
+     WALK_DPAD.replace("\n\tif (((POLLED_INPUT", "\n\theld = POLLED_INPUT;\n\tif (dw12WalkPaused()) {\n"
+                       "\t\tPOLLED_INPUT &= ~0xf000;   /* native: no walking just after a screen change */\n\t}\n"
+                       "\tdw12NoteDpad();   /* native: which way the player walks, for the screen-change sweep */\n"
+                       "\tif (((POLLED_INPUT")),
+    ("src/main/tamer.c", "void dw12TickChangeMap(void)", WALK_END,
+     WALK_END.replace("\tcheckItemPickup();\n", "\tPOLLED_INPUT = held;\n\tcheckItemPickup();\n")),
+    # G7 wipe (g7_patch_sources.py) on instant loads: one sweep from the old screen to the new one (mode 3)
+    ("src/main/tamer.c", "void dw12TickChangeMap(void)", WIPE_RENDER_HEAD,
+     SWEEP_RENDER + WIPE_RENDER_HEAD + "\tif (DW12_WIPE_MODE == 3) {\n\t\tdw12RenderSweep();\n\t\treturn;\n\t}\n"),
+    ("src/main/tamer.c", "void dw12TickChangeMap(void)", WIPE_TICK,
+     WIPE_TICK.replace("(DW12_WIPE_MODE == 2)", "(DW12_WIPE_MODE == 2 || DW12_WIPE_MODE == 3)")
+     .replace(">= DW12_WIPE_IN)", ">= (DW12_WIPE_MODE == 3 ? DW12_SWEEP : DW12_WIPE_IN) || "
+              "(DW12_WIPE_MODE == 3 && GAME_STATE != 0))")),
+    ("src/main/tamer.c", "void dw12TickChangeMap(void)", WIPE_START, SWEEP_START),
+    # scripted map changes (doors, step-on exits such as Green Gym to File City) sweep too
+    ("src/main/map.c", "int32_t DW12_PROF[8]", SCRIPT_CHANGE, SCRIPT_SWEEP),
+]
+
 
 def log(msg):
     print(msg, flush=True)
@@ -126,9 +357,12 @@ def apply_fixes(root):
             n = sum(1 for a, b in zip(text.splitlines(), new.splitlines()) if a != b)
             changes.append(f"{p.relative_to(root)}: {n} line(s)")
             p.write_text(new, encoding="utf-8", errors="surrogateescape")
-    for rel, old, new in EXACT_FIXES:
+    fixes = [(rel, None, old, new) for rel, old, new in EXACT_FIXES] + MOD_FIXES
+    for rel, marker, old, new in fixes:
         p = root / rel
         text = p.read_text(encoding="utf-8", errors="surrogateescape")
+        if marker is not None and marker not in text:
+            continue   # a build without that mod code
         if text.count(old) != 1:
             sys.exit(f"native fix for {rel} expects its text once, found {text.count(old)}: {old!r}")
         p.write_text(text.replace(old, new), encoding="utf-8", errors="surrogateescape")

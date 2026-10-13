@@ -35,6 +35,14 @@ void Native_LogBattleLoad(int state, short *moves, short *effects);
 void Native_TraceEFE(const void *ip, int value);
 void Native_TraceScript(const unsigned char *script, const unsigned char *ip);
 void Native_TraceScriptCond(int cond_op, int cond);
+/* sdk/wipe.c: the mod's screen-change wipe on instant loads (native_build.py MOD_FIXES). Snapshot keeps
+ * the frame drawn last; Show puts its columns [a0, a1) (rows when `rows` is set; from the picture's left or
+ * top edge) over the frame being built and a thin soft line centred on column (row) `line`; GsDrawOt applies
+ * both after the frame. */
+void Native_WipeSnapshot(void);
+void Native_WipeShow(int rows, int a0, int a1, int line);
+void Native_WipeLogDirection(int screen, int rotation, int dx, int dy, int pad, int dir); /* DW1_WIPE_LOG */
+void Native_WipeApply(void);
 
 /* The exe after the PS1's 2 MB: native code and data (native_build.py). */
 #define NATIVE_IMAGE_START 0x80200000u
