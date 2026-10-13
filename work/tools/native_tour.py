@@ -41,7 +41,8 @@ def run(exe, disc, card, out, screen):
         except subprocess.TimeoutExpired:
             code = "timeout"
     log = (d / "out.txt").read_text(encoding="utf-8", errors="replace")
-    reached = re.findall(r"\[pos\] VBlank (\d+): screen (\d+), game state (-?\d+), Tamer state (-?\d+)", log)
+    reached = re.findall(r"\[pos\] VBlank (\d+): (?:day \d+ \d+:\d+, )?screen (\d+), game state (-?\d+), "
+                         r"Tamer state (-?\d+)", log)
     last = reached[-1] if reached else None
     status = "ok"
     if code != 0:

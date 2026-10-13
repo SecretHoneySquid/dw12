@@ -444,12 +444,14 @@ __attribute__((force_align_arg_pointer)) int main(int argc, char **argv)
             hidden = 1;
         } else if (strcmp(argv[i], "--wav") == 0 && i + 1 < argc) {
             wav_path = argv[++i];
+        } else if (strcmp(argv[i], "--settings") == 0 && i + 1 < argc) {
+            Host_SettingsPath(argv[++i]);
         } else if (strcmp(argv[i], "--watchdog") == 0 && i + 1 < argc) {
             watchdog_secs = (unsigned)strtoul(argv[++i], NULL, 0);
         } else if (Host_TestOption(argc, argv, &i)) {
             continue;
         } else {
-            fprintf(stderr, "usage: dw1 --disc <game.cue|game.bin> [--save-dir DIR] [--no-movies] [--fast] "
+            fprintf(stderr, "usage: dw1 --disc <game.cue|game.bin> [--save-dir DIR] [--settings FILE] [--no-movies] [--fast] "
                             "[--hidden] [--wav FILE] [test options: host/testhooks.c]\n");
             return 2;
         }

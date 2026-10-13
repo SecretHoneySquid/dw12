@@ -423,6 +423,24 @@ def layout(out, game_objs, elf):
     return objs + [gobj]
 
 
+def set_aside_running(exe):
+    """A running game keeps its exe locked; Windows still lets a running exe be renamed, so the new build can be
+    written while the old one plays on. Older set-aside copies are removed when they are free."""
+    for old in exe.parent.glob("dw1.exe.old-*"):
+        try:
+            old.unlink()
+        except OSError:
+            pass
+    if exe.exists():
+        try:
+            with open(exe, "r+b"):
+                return
+        except OSError:
+            aside = exe.with_name(f"dw1.exe.old-{time.strftime('%H%M%S')}")
+            exe.rename(aside)
+            log(f"the old exe is in use (a game is running): moved it to {aside.name}")
+
+
 def link(out, srcdir, unit_files, elf):
     game = []
     for files in unit_files.values():
@@ -439,6 +457,7 @@ def link(out, srcdir, unit_files, elf):
         "-L", str(SDL / "lib"), "-lSDL3", "-lwinmm", "-static-libgcc", "-mconsole", "-Wl,--stack,0x800000",
         f"-Wl,--image-base=0x{IMAGE_BASE:x}", "-Wl,--large-address-aware", "-Wl,--disable-dynamicbase",
         "-Wl,-Map=" + str(out / "dw1.map")]
+    set_aside_running(exe)
     r = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
     (out / "logs/link.log").write_text(r.stdout + r.stderr, encoding="utf-8")
     if r.returncode:
@@ -450,7 +469,9 @@ def link(out, srcdir, unit_files, elf):
         for l in other[:20]:
             log("  " + l)
         sys.exit(1)
-    shutil.copy2(SDL / "bin/SDL3.dll", out / "SDL3.dll")
+    dll = out / "SDL3.dll"
+    if not dll.exists() or dll.read_bytes() != (SDL / "bin/SDL3.dll").read_bytes():   # a running game holds it
+        shutil.copy2(SDL / "bin/SDL3.dll", dll)
     dump = subprocess.run([OBJDUMP, "-p", str(exe)], capture_output=True, text=True).stdout
     dlls = sorted(set(re.findall(r"DLL Name: (\S+)", dump)), key=str.lower)
     bad = [d for d in dlls if d.lower() in NETWORK_DLLS]

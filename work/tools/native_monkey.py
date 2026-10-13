@@ -41,7 +41,7 @@ def run(exe, disc, card, out, seed, vblanks, warp_every):
         except subprocess.TimeoutExpired:
             code = "timeout"
     log = (d / "out.txt").read_text(encoding="utf-8", errors="replace")
-    screens = re.findall(r"\[pos\] VBlank (\d+): screen (\d+)", log)
+    screens = re.findall(r"\[pos\] VBlank (\d+): (?:day \d+ \d+:\d+, )?screen (\d+)", log)
     crash = d / "dw1_crash.txt"
     return seed, code, screens[-1] if screens else None, crash.read_text(errors="replace") if crash.exists() else ""
 

@@ -25,6 +25,10 @@ def main():
     saves = Path(os.environ["APPDATA"]) / "DW1-Native/saves" / name
     saves.mkdir(parents=True, exist_ok=True)
     card = opt("--import-card")
+    redux_card = ROOT / "work/vendor/pcsx-redux-data/memcard1.mcd"
+    if not card and not (saves / "card1.mcd").exists() and redux_card.exists():
+        card = str(redux_card)   # first run of this build: start from the emulator's card (never overwrites)
+        print("no card yet for this build: importing your PCSX-Redux memory card", flush=True)
     if card:
         dst = saves / "card1.mcd"
         if dst.exists():
@@ -35,7 +39,11 @@ def main():
         print(f"imported {card} as {dst}", flush=True)
     print(f"playing {exe.name} ({name}) with {disc}, saves in {saves}", flush=True)
     print("keys: arrows move, X cross, C circle, Z square, V triangle, Q/E L1/R1, 1/3 L2/R2, Enter start, "
-          "Backspace select, F11 fullscreen; gamepads work too", flush=True)
+          "Backspace select, F11 or Alt+Enter fullscreen; gamepads work too.\n"
+          "player 2 (Battle Mode): I J K L move, number pad 2/6/4/8 (or N M B H) cross/circle/square/triangle, "
+          "Space start.\n"
+          f"keys, window size and picture style: {Path(os.environ['APPDATA']) / 'DW1-Native/settings.ini'} "
+          "(written on the first run)", flush=True)
     subprocess.run([str(exe), "--disc", str(disc), "--save-dir", str(saves)] + theirs, cwd=exe.parent)
 
 

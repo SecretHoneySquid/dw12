@@ -15,8 +15,24 @@ int Host_Hidden(void);             /* --hidden: no window, no input, no audio (t
 /* --watchdog SECONDS (test runs): no VBlank for that long ends the run with a backtrace (main.c). */
 const char *Host_WavPath(void);    /* --wav PATH: record the sound output (test runs) */
 
-/* host/audio.c: one VBlank of SPU output (n stereo s16 frames at 44.1 kHz). */
+/* host/settings.c: the player's settings (%APPDATA%\DW1-Native\settings.ini, or --settings PATH). */
+#define HOST_BUTTONS 14         /* up down left right cross circle square triangle l1 r1 l2 r2 start select */
+#define HOST_KEYS_PER_BUTTON 4
+enum { HOST_PICTURE_SHARP, HOST_PICTURE_INTEGER, HOST_PICTURE_SMOOTH };
+typedef struct {
+    int fullscreen;
+    int window_scale;            /* window = 320x240 times this */
+    int picture;                 /* HOST_PICTURE_* */
+    int keys[2][HOST_BUTTONS][HOST_KEYS_PER_BUTTON]; /* SDL scancodes per player and button */
+    int key_count[2][HOST_BUTTONS];
+} HostSettings;
+void Host_SettingsPath(const char *path);
+const HostSettings *Host_LoadSettings(int create); /* create: write the defaults when the file is missing */
+
+/* host/audio.c: one VBlank of SPU output (n stereo s16 frames at 44.1 kHz), and the factor (within
+ * 0.995..1.005) on the frames per VBlank that keeps the device's queue steady. */
 void Host_AudioQueue(const int16_t *frames, int n);
+double Host_AudioRateFactor(void);
 
 /* host/video.c */
 void Host_VideoInit(int hidden);   /* hidden: no visible window, no keyboard or gamepads (test runs) */

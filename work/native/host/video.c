@@ -1,6 +1,7 @@
 /* Window, picture and input of the native DW1 build (SDL3). The GPU's display area is copied into
- * a streaming texture and drawn 4:3 into the window (letterboxed). Keyboard and gamepads become
- * PS1 digital pad buttons in PadRead's bit order. */
+ * a streaming texture and drawn 4:3 into the window (letterboxed; sharp, whole-number or smooth
+ * scaling by the settings). Keyboard keys (host/settings.c, both players) and gamepads become PS1
+ * digital pad buttons in PadRead's bit order. */
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -15,23 +16,37 @@ static SDL_Texture *texture;
 static int tex_w, tex_h;
 static uint32_t pixels[640 * 480];
 static SDL_Gamepad *pads[2];
+static const HostSettings *settings;
 
 static int hidden;
 
 void Host_VideoInit(int hide)
 {
     hidden = hide;
+    if (hidden) {
+        static HostSettings defaults; /* test runs: scripted input only, nothing read or written */
+        settings = &defaults;
+    } else {
+        settings = Host_LoadSettings(1);
+    }
     if (!SDL_Init(SDL_INIT_VIDEO | (hidden ? 0 : SDL_INIT_GAMEPAD))) {
         fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
         exit(1);
     }
-    if (!SDL_CreateWindowAndRenderer("Digimon World (native)", 960, 720,
+    if (!SDL_CreateWindowAndRenderer("Digimon World (native)", 320 * (settings->window_scale ? settings->window_scale : 3),
+                                     240 * (settings->window_scale ? settings->window_scale : 3),
                                      hidden ? SDL_WINDOW_HIDDEN : SDL_WINDOW_RESIZABLE, &window, &renderer)) {
         fprintf(stderr, "window failed: %s\n", SDL_GetError());
         exit(1);
     }
+    if (!hidden && settings->fullscreen) SDL_SetWindowFullscreen(window, true);
     SDL_SetRenderVSync(renderer, 0);
     printf("[host] renderer %s\n", SDL_GetRendererName(renderer));
+}
+
+static void toggle_fullscreen(void)
+{
+    SDL_SetWindowFullscreen(window, !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));
 }
 
 void Host_DisplayChanged(void)
@@ -51,7 +66,8 @@ void Host_Present(void)
         if (texture == NULL || w != tex_w || h != tex_h) {
             if (texture != NULL) SDL_DestroyTexture(texture);
             texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, w, h);
-            SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
+            SDL_SetTextureScaleMode(texture, settings->picture == HOST_PICTURE_SMOOTH ? SDL_SCALEMODE_LINEAR
+                                                                                      : SDL_SCALEMODE_NEAREST);
             tex_w = w;
             tex_h = h;
         }
@@ -63,6 +79,12 @@ void Host_Present(void)
         } else {
             dst.w = (float)ww;
             dst.h = ww * 3.0f / 4.0f;
+        }
+        if (settings->picture == HOST_PICTURE_INTEGER && dst.h >= 240) {
+            /* whole-number multiples of the 4:3 frame (320x240 units), so every pixel is the same size */
+            int k = (int)(dst.h / 240);
+            dst.h = 240.0f * k;
+            dst.w = 320.0f * k;
         }
         dst.x = (ww - dst.w) / 2;
         dst.y = (wh - dst.h) / 2;
@@ -80,8 +102,8 @@ void Host_PumpEvents(void)
             SDL_Quit();
             exit(0);
         case SDL_EVENT_KEY_DOWN:
-            if (ev.key.key == SDLK_F11) {
-                SDL_SetWindowFullscreen(window, !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));
+            if (ev.key.key == SDLK_F11 || (ev.key.key == SDLK_RETURN && (ev.key.mod & SDL_KMOD_ALT) && !ev.key.repeat)) {
+                toggle_fullscreen();
             }
             break;
         case SDL_EVENT_GAMEPAD_ADDED:
@@ -112,18 +134,10 @@ enum {
     PAD_UP = 1 << 12, PAD_RIGHT = 1 << 13, PAD_DOWN = 1 << 14, PAD_LEFT = 1 << 15
 };
 
-static const struct {
-    SDL_Scancode key;
-    uint16_t bit;
-} key_map[] = {
-    { SDL_SCANCODE_UP, PAD_UP }, { SDL_SCANCODE_DOWN, PAD_DOWN },
-    { SDL_SCANCODE_LEFT, PAD_LEFT }, { SDL_SCANCODE_RIGHT, PAD_RIGHT },
-    { SDL_SCANCODE_X, PAD_CROSS }, { SDL_SCANCODE_C, PAD_CIRCLE },
-    { SDL_SCANCODE_Z, PAD_SQUARE }, { SDL_SCANCODE_V, PAD_TRIANGLE },
-    { SDL_SCANCODE_Q, PAD_L1 }, { SDL_SCANCODE_E, PAD_R1 },
-    { SDL_SCANCODE_1, PAD_L2 }, { SDL_SCANCODE_3, PAD_R2 },
-    { SDL_SCANCODE_RETURN, PAD_START }, { SDL_SCANCODE_BACKSPACE, PAD_SELECT },
-    { SDL_SCANCODE_RSHIFT, PAD_SELECT },
+/* settings button order (host.h) -> pad bit */
+static const uint16_t BUTTON_BITS[HOST_BUTTONS] = {
+    PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_CROSS, PAD_CIRCLE, PAD_SQUARE, PAD_TRIANGLE,
+    PAD_L1, PAD_R1, PAD_L2, PAD_R2, PAD_START, PAD_SELECT,
 };
 
 static const struct {
@@ -145,13 +159,16 @@ uint16_t Host_PadButtons(int port)
     if (hidden) {
         return Host_ScriptedButtons(port);
     }
-    if (port == 0) {
+    {
         const bool *keys = SDL_GetKeyboardState(NULL);
-        for (i = 0; i < sizeof(key_map) / sizeof(key_map[0]); i++) {
-            if (keys[key_map[i].key]) bits |= key_map[i].bit;
+        int b, k;
+        for (b = 0; b < HOST_BUTTONS; b++) {
+            for (k = 0; k < settings->key_count[port][b]; k++) {
+                if (keys[settings->keys[port][b][k]]) bits |= BUTTON_BITS[b];
+            }
         }
-        bits |= Host_ScriptedButtons(0);
-    } else {
+        /* Alt+Enter switches fullscreen: not Start too */
+        if ((SDL_GetModState() & SDL_KMOD_ALT) && keys[SDL_SCANCODE_RETURN]) bits &= (uint16_t)~PAD_START;
         bits |= Host_ScriptedButtons(port);
     }
     if (pads[port] != NULL) {

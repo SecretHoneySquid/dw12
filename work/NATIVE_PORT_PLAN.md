@@ -318,6 +318,20 @@ the tool for reading events while modding.
 trigger tiles), `--press2` (controller 2), and the env traces `DW1_SCRIPT_LOG` (every script op and condition, plus a
 dump of each script seen) and `DW1_CARD_LOG` (memory card calls). The autopilots walk around obstacles.
 
+**Polish for playing (2026-10-13, afternoon).**
+- Settings: `%APPDATA%\DW1-Native\settings.ini` (or `--settings PATH`), written with commented defaults on the first
+  windowed run: `fullscreen`, `window_scale` (320x240 times N), `picture` (sharp, integer, smooth) and keys for both
+  players (SDL key names, several per button). Player 2's defaults: I J K L, number pad 2/6/4/8 or N M B H for the face
+  buttons, Space for Start, so Battle Mode works on one keyboard. Alt+Enter switches fullscreen like F11.
+- Audio: the SPU renders up to 0.5% more or fewer frames per VBlank to hold the sound card's queue at about two
+  VBlanks (the VBlank clock and the card's clock drift). Measured over 80 s in real time: 30 to 38 ms queued, rate
+  within 0.05%, no resets. Before, the queue was cleared whenever it passed 50 ms, a click every few minutes.
+- `work/tools/play_dw1.bat`: double-click to play the modded build (`play_dw1.bat vanilla` for the unmodded one).
+  `native_play.py` imports the PCSX-Redux card on a build's first run when it has no card yet (never overwrites).
+- `native_build.py` moves a running game's locked exe aside (`dw1.exe.old-*`) so a rebuild works while playing.
+- Measured: a screen change takes 26 VBlanks (0.43 s) with the G7 wipe and 56 (0.93 s) with the retail fade; the
+  map load itself costs no VBlank. Real-time play in the field uses about 23% of one CPU core and 46 MB.
+
 **Native source fixes added.** `getEFEDATEntry` was declared `void` while its callers read the `CdlLOC *` that
 `CdIntToPos` leaves in the return register (a pointer into its dead stack frame); it now returns that pointer, to a
 static. The compiler reports 113 more non-void functions that end without a return (`-Wreturn-type`): each is a place

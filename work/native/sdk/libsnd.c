@@ -266,7 +266,8 @@ long SpuSetReverb(long on_off)
     return (long)R[2];
 }
 
-/* ---- VBlank: sequencer ticks, then 1/59.94 s of SPU output (735.735 frames, kept as a fraction) ---- */
+/* ---- VBlank: sequencer ticks, then 1/59.94 s of SPU output (735.735 frames, kept as a fraction; within
+ * 0.5% more or fewer by Host_AudioRateFactor, which keeps the sound card's queue steady) ---- */
 
 void Snd_VBlank(void)
 {
@@ -283,7 +284,7 @@ void Snd_VBlank(void)
         }
     }
     Snd_TickVBlank();
-    acc += 44100.0 / (60000.0 / 1001.0);
+    acc += 44100.0 / (60000.0 / 1001.0) * Host_AudioRateFactor();
     n = (int)acc;
     acc -= n;
     Spu_Render(buf, n);

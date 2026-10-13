@@ -1,6 +1,7 @@
 /* Audio output: the SPU's 44.1 kHz stereo frames, one VBlank's worth per call, into an SDL3 audio
- * stream. The queue is kept short (about 3 VBlanks) so sound stays in step with the picture: when
- * the game falls behind the queue only drains, when it runs ahead the oldest output is dropped. */
+ * stream. The VBlank clock and the sound card's clock drift apart slowly, so the SPU renders up to
+ * 0.5% more or fewer frames per VBlank (Host_AudioRateFactor, a pitch change nobody hears) to hold
+ * the queue near two VBlanks; only a long stall (a window drag) drops queued sound. */
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -77,9 +78,29 @@ void Host_AudioQueue(const int16_t *frames, int n)
     }
     if (!open_stream()) return;
     queued = SDL_GetAudioStreamQueued(stream);
-    if (queued > 44100 * 4 / 20) {
-        /* more than 50 ms waiting: start over from now rather than lag behind the picture */
+    if (queued > 44100 * 4 / 7) {
+        /* more than 140 ms waiting (the game ran in a burst after a stall): start over from now */
         SDL_ClearAudioStream(stream);
+        if (getenv("DW1_AUDIO_LOG") != NULL) printf("[audio] VBlank %u: queue cleared\n", Host_VBlankCount());
     }
     SDL_PutAudioStreamData(stream, frames, n * 4);
+}
+
+#define TARGET_FRAMES 1470 /* two VBlanks */
+
+double Host_AudioRateFactor(void)
+{
+    static unsigned logged;
+    double queued, err, factor;
+    if (state <= 0) return 1.0;
+    queued = SDL_GetAudioStreamQueued(stream) / 4.0;
+    err = (TARGET_FRAMES - queued) / TARGET_FRAMES;
+    if (err > 1.0) err = 1.0;
+    if (err < -1.0) err = -1.0;
+    factor = 1.0 + 0.005 * err;
+    if (getenv("DW1_AUDIO_LOG") != NULL && Host_VBlankCount() - logged >= 120) {
+        logged = Host_VBlankCount();
+        printf("[audio] VBlank %u: %.0f frames queued, rate %.4f\n", logged, queued, factor);
+    }
+    return factor;
 }
