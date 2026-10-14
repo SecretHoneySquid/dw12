@@ -164,6 +164,21 @@ def strip_texmove(a):
     return before - len(a["ops"])
 
 
+def strip_texmove_mmd(data, bones):
+    """An MMD with every animation's texture copies dropped (a new species' texture has none of its template's eye
+    and mouth frames, so they would paste rectangles at the template's places). Animations without any are kept
+    byte for byte. Returns (data, number removed)."""
+    mmd = Mmd.parse(data)
+    removed = 0
+    for i, blob in enumerate(mmd.anim.anims):
+        a = decode_anim(blob, bones)
+        n = strip_texmove(a)
+        if n:
+            mmd.anim.anims[i] = encode_anim(a)
+            removed += n
+    return (mmd.build() if removed else data), removed
+
+
 # ---------------------------------------------------------------- MMD
 
 

@@ -40,6 +40,18 @@ def sectors(size):
     return (size + 2047) // 2048
 
 
+def species_mmd(path):
+    """An MMD as it goes on the disc; a new species' with its template's texture copies dropped
+    (dw1_mmd.strip_texmove_mmd: they would paste the template's eye and mouth frames over its own texture)."""
+    meta = path.with_suffix(".json")
+    if path.parent.parent != SPECIES_BUILD or not meta.exists():
+        return path.read_bytes()
+    data, n = M.strip_texmove_mmd(path.read_bytes(), json.loads(meta.read_text(encoding="utf-8"))["bone_count"])
+    if n:
+        print(f"{path.name}: {n} template texture copies dropped")
+    return data
+
+
 def main():
     a = sys.argv[1:]
     if not a:
@@ -57,7 +69,7 @@ def main():
     members = [("VEED", G1_MODS / "VEED.MMD")] + [(s, SPECIES_BUILD / s / f"{s}.MMD") for s in stems]
     box, offsets = bytearray(), {}
     for stem, path in members:
-        data = path.read_bytes()
+        data = species_mmd(path)
         offsets[stem] = (len(box) // 2048, len(data), data)
         box += data + bytes(-len(data) % 2048)
     # G6: new tech effect blocks (0x5000 bytes = 10 sectors each, ids 122+ in order) follow the MMDs
@@ -86,7 +98,7 @@ def main():
         stem, path = npc_models[t]
         npc_tex[t] = len(npc_box) // 2048
         npc_box += alltim[t * slot:(t + 1) * slot]
-        data = path.read_bytes()
+        data = species_mmd(path)
         npc_mmd[stem] = (len(npc_box) // 2048, len(data), data)
         npc_box += data + bytes(-len(data) % 2048)
     (MODS / "DW12NPC.BIN").write_bytes(npc_box)

@@ -1015,7 +1015,7 @@ index f5bb66a..8f034f4 100644
  			if (req->finishCallback != NULL) {
  				req->finishCallback(req->finishCallbackParam);
 diff --git a/src/main/file_table_us.c b/src/main/file_table_us.c
-index 603d839..9ddd4fe 100644
+index 603d839..e491639 100644
 --- a/src/main/file_table_us.c
 +++ b/src/main/file_table_us.c
 @@ -3,188 +3,188 @@
@@ -1412,19 +1412,19 @@ index 603d839..9ddd4fe 100644
 +	{ 0x00029d5f, 0x0001759c, "GIZA.MMD" }, /* dw12 type 183 */
 +	{ 0x00029d97, 0x000184ec, "FLAM.MMD" }, /* dw12 type 184 */
 +	{ 0x00029dd1, 0x00018582, "RAID.MMD" }, /* dw12 type 185 */
-+	{ 0x00029e0b, 0x00011bc8, "GOMA.MMD" }, /* dw12 type 186 */
++	{ 0x00029e0b, 0x00011bb8, "GOMA.MMD" }, /* dw12 type 186 */
 +	{ 0x00029e38, 0x00011d40, "CAND.MMD" }, /* dw12 type 187 */
 +	{ 0x00029e65, 0x000122ca, "FLOR.MMD" }, /* dw12 type 188 */
 +	{ 0x00029e93, 0x0001322e, "CRAB.MMD" }, /* dw12 type 189 */
 +	{ 0x00029ec3, 0x0001794a, "KIWI.MMD" }, /* dw12 type 190 */
-+	{ 0x00029efc, 0x00018244, "TRIC.MMD" }, /* dw12 type 191 */
++	{ 0x00029efc, 0x00018224, "TRIC.MMD" }, /* dw12 type 191 */
 +	{ 0x00029f36, 0x00012ab6, "TAPI.MMD" }, /* dw12 type 192 */
-+	{ 0x00029f65, 0x00016eb0, "APEM.MMD" }, /* dw12 type 193 */
++	{ 0x00029f65, 0x00016e90, "APEM.MMD" }, /* dw12 type 193 */
 +	{ 0x00029f9c, 0x00018074, "DOLP.MMD" }, /* dw12 type 194 */
 +	{ 0x00029fd6, 0x00018084, "DEMI.MMD" }, /* dw12 type 195 */
 +	{ 0x0002a010, 0x00011426, "MUSH.MMD" }, /* dw12 type 196 */
 +	{ 0x0002a03c, 0x00017c84, "SABR.MMD" }, /* dw12 type 197 */
-+	{ 0x0002a075, 0x00018382, "WARG.MMD" }, /* dw12 type 198 */
++	{ 0x0002a075, 0x00018372, "WARG.MMD" }, /* dw12 type 198 */
  	{ 0x00000000, 0x00000000, "NULL" },
  };
  // clang-format on
@@ -4394,7 +4394,7 @@ index a14c3a3..f2eab83 100644
  		width = (spriteU != 0xf0) ? 16 : 15;
  		height = (spriteV != 0xf0) ? 16 : 15;
 diff --git a/text/main/item.yaml b/text/main/item.yaml
-index 38da166..84fb7e3 100644
+index 38da166..4c4f2ad 100644
 --- a/text/main/item.yaml
 +++ b/text/main/item.yaml
 @@ -387,6 +387,24 @@ MOVE_NAMES:
@@ -4422,6 +4422,89 @@ index 38da166..84fb7e3 100644
  
  STR_IS_SICK:
    ja: は病気になってしまった！
+@@ -1126,63 +1144,63 @@ ITEM_DESCS:
+       en_eu: Effective in many great ways!
+     - name: STR_ITEM_DESC_DIGIVOLVE_TO_GREYMON
+       ja: グレイモンに進化するぞ！
+-      en_us: Digivolve to Greymon!
++      en_us: Digivolve to Veedramon!
+     - name: STR_ITEM_DESC_DIGIVOLVE_TO_MERAMON
+       ja: メラモンに進化するぞ！
+-      en_us: Digivolve to Meramon!
++      en_us: Digivolve to Veemon!
+     - name: STR_ITEM_DESC_DIGIVOLVE_TO_BIRDRAMON
+       ja: バードラモンに進化するぞ！
+-      en_us: Digivolve to Birdramon!
++      en_us: Digivolve to Gazimon!
+     - name: STR_ITEM_DESC_DIGIVOLVE_TO_CENTARUMON
+       ja: ケンタルモンに進化するぞ！
+-      en_us: Digivolve to Centarumon!
++      en_us: Digivolve to Gizamon!
+       en_eu: Digivolve to Centalmon!
+     - name: STR_ITEM_DESC_DIGIVOLVE_TO_MONOCHROMON
+       ja: モノクロモンに進化するぞ！
+-      en_us: Digivolve to Monochromon!
++      en_us: Digivolve to Flamedramon!
+     - name: STR_ITEM_DESC_DIGIVOLVE_TO_DRIMOGEMON
+       ja: ドリモゲモンに進化するぞ！
+-      en_us: Digivolve to Drimogemon!
++      en_us: Digivolve to Raidramon!
+     - name: STR_ITEM_DESC_DIGIVOLVE_TO_TYRANNOMON
+       ja: ティラノモンに進化するぞ！
+-      en_us: Digivolve to Tyrannomon!
++      en_us: Digivolve to Gomamon!
+     - name: STR_ITEM_DESC_DIGIVOLVE_TO_DEVIMON
+       ja: デビモンに進化するぞ！
+-      en_us: Digivolve to Devimon!
++      en_us: Digivolve to Candlemon!
+     - name: STR_ITEM_DESC_DIGIVOLVE_TO_OGREMON
+       ja: オーガモンに進化するぞ！
+-      en_us: Digivolve to Ogremon!
++      en_us: Digivolve to Floramon!
+     - name: STR_ITEM_DESC_DIGIVOLVE_TO_LEOMON
+       ja: レオモンに進化するぞ！
+-      en_us: Digivolve to Leomon!
++      en_us: Digivolve to Crabmon!
+     - name: STR_ITEM_DESC_DIGIVOLVE_TO_ANGEMON
+       ja: エンジェモンに進化するぞ！
+-      en_us: Digivolve to Angemon!
++      en_us: Digivolve to Kiwimon!
+     - name: STR_ITEM_DESC_DIGIVOLVE_TO_BAKEMON
+       ja: バケモンに進化するぞ！
+-      en_us: Digivolve to Bakemon!
++      en_us: Digivolve to Triceramon!
+     - name: STR_ITEM_DESC_DIGIVOLVE_TO_KAMINARIMON
+       ja: カミナリモンに進化するぞ！
+-      en_us: Digivolve to Kaminarimon!
++      en_us: Digivolve to Tapirmon!
+     - name: STR_ITEM_DESC_DIGIVOLVE_TO_AIRDRAMON
+       ja: エアドラモンに進化するぞ！
+-      en_us: Digivolve to Airdramon!
++      en_us: Digivolve to Apemon!
+       en_eu: Digivolve to  Airdramon!
+     - name: STR_ITEM_DESC_DIGIVOLVE_TO_KOKATORIMON
+       ja: コカトリモンに進化するぞ！
+-      en_us: Digivolve to Kokatorimon
++      en_us: Digivolve to Dolphmon!
+     - name: STR_ITEM_DESC_DIGIVOLVE_TO_UNIMON
+       ja: ユニモンに進化するぞ！
+-      en_us: Digivolve to Unimon!
++      en_us: Digivolve to DemiDevimon!
+     - name: STR_ITEM_DESC_DIGIVOLVE_TO_KABUTERIMON
+       ja: カブテリモンに進化するぞ！
+-      en_us: Digivolve to Kabuterimon!
++      en_us: Digivolve to Mushroomon!
+     - name: STR_ITEM_DESC_DIGIVOLVE_TO_KUWAGAMON
+       ja: クワガーモンに進化するぞ！
+-      en_us: Digivolve to Kuwagamon!
++      en_us: Digivolve to SaberLeomon!
+     - name: STR_ITEM_DESC_DIGIVOLVE_TO_VEGIEMON
+       ja: ベジーモンに進化するぞ！
+-      en_us: Digivolve to Vegiemon!
++      en_us: Digivolve to WarGreymon!
+     - name: STR_ITEM_DESC_DIGIVOLVE_TO_NINJAMON
+       ja: イガモンに進化するぞ！
+       en_us: Digivolve to Ninjamon!
 diff --git a/text/main/main.yaml b/text/main/main.yaml
 index 7d9e763..4e179d7 100644
 --- a/text/main/main.yaml

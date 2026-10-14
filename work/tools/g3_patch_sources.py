@@ -188,5 +188,28 @@ if "--evo-item-test" in opts:
 
     G.edit("src/main/partner_impl.c", allow_new_targets)
 
+    # The re-targeted items' descriptions name their new Digimon (the item menu showed "Digivolve to Birdramon!" on
+    # an item that gives Gazimon). ITEM_DESCS entries are in item order, NULL entries included (gen_text.py).
+    target_names = ["Veedramon"] + [m["name"] for m in metas]
+
+    def descriptions(s):
+        head = s.index("\nITEM_DESCS:\n")
+        nxt = re.search(r"\n[A-Z_]+:\n", s[head + 1:])
+        end = head + 1 + nxt.start() + 1 if nxt else len(s)
+        sec = s[head:end]
+        starts = [m.start() for m in re.finditer(r"^    - ", sec, re.M)] + [len(sec)]
+        for k, name in enumerate(target_names):
+            a, b = starts[0x47 + k], starts[0x47 + k + 1]
+            entry = sec[a:b]
+            if "en_us: Digivolve to " not in entry:
+                sys.exit(f"ITEM_DESCS entry 0x{0x47 + k:02x} is not an evolution item's: {entry.splitlines()[0]}")
+            new = re.sub(r"^      en_us: .*$", f"      en_us: Digivolve to {name}!", entry, count=1, flags=re.M)
+            sec = sec[:a] + new + sec[b:]
+            delta = len(new) - len(entry)
+            starts = [p + delta if p > a else p for p in starts]
+        return s[:head] + sec + s[end:]
+
+    G.edit("text/main/item.yaml", descriptions)
+
 print(f"G3 source changes applied: types {types[0]}..{types[-1]} ({', '.join(m['stem'] for m in metas)})"
       + (f"; evolution items 0x47..0x{0x47 + n:02x} -> types 180..{types[-1]}" if "--evo-item-test" in opts else ""))

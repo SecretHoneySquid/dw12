@@ -46,12 +46,13 @@ def template_parts(a):
 
 
 def static_variant(a, pose_words, has_scale):
-    """Keep a complex template stream's control flow, root motion and sounds; drop all body-bone records."""
+    """Keep a complex template stream's control flow, root motion and sounds; drop all body-bone records and the
+    template's texture copies (its eye and mouth frames are not in the new species' texture)."""
     ops = []
     for op in a["ops"]:
         if op[0] == "key":
             ops.append(("key", op[1], [r for r in op[2] if r[0] & 0x3F == 0]))
-        else:
+        elif op[0] != "texmove":
             ops.append(op)
     head = (a["head"] & 0x7FFF) | (0x8000 if has_scale else 0)
     return M.encode_anim({"head": head, "pose": pose_words, "ops": ops, "tail": b"\0\0"})
