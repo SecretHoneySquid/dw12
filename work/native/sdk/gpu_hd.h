@@ -49,6 +49,8 @@ void GpuHd_Sync(void);
 /* A draw or display buffer rect (PutDrawEnv clip, PutDispEnv area). Kept when an existing surface holds it;
  * otherwise the surfaces it overlaps are dropped and it becomes one. */
 void GpuHd_Register(int x, int y, int w, int h);
+/* The display area (PutDispEnv): registered, and only drawing into it makes the shown picture new (GpuHd_Serial). */
+void GpuHd_Display(int x, int y, int w, int h);
 
 /* Primitives, drawn into the surface that holds the current draw area. */
 void GpuHd_Triangle(const GpuState *st, const GpuVtx *v0, const GpuVtx *v1, const GpuVtx *v2, int gouraud,
@@ -77,6 +79,14 @@ unsigned GpuHd_Serial(void);
  * transparent texels kept hard), rebuilt when the page or its palette changes in VRAM. On by default. */
 void GpuHd_SetSmoothMaps(int on);
 int GpuHd_SmoothMaps(void);
+/* Upscaled background art (gpu_hd.c, "an HD pack", made by work/tools/hd_tiles.py): with smooth maps on, map tiles
+ * the pack has are drawn from its pictures (recoloured for the current palette) instead of the filtered copy.
+ * SetArtPack: the pack's folder (NULL or "": none; read at first use). SetArt: use it (on by default). ArtPack:
+ * whether the folder holds a pack with tiles. */
+void GpuHd_SetArtPack(const char *dir);
+void GpuHd_SetArt(int on);
+int GpuHd_ArtOn(void);
+int GpuHd_ArtPack(void);
 /* The game's marks, per frame (the kind, 0: unmarked): libgpu.c DrawOTag asks for each packet; GsDrawOt clears
  * them after drawing. */
 int GpuHd_IsMapPrim(const void *packet);

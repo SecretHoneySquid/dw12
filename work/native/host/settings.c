@@ -62,11 +62,12 @@ static void write_defaults(const char *path)
                "picture = sharp\n"
                "# drawing resolution: the PS1's 320x240 times this, 1 (original) to 8, or auto (follows the window,\n"
                "# up to 4); F2 switches 1-4 while playing. Sharpens the 3D characters, effects and text; the pre-drawn\n"
-               "# backgrounds stay as they are.\n"
+               "# backgrounds follow the next setting.\n"
                "hd_scale = auto\n"
-               "# backgrounds at a drawing resolution above 1x: smooth (filtered) or sharp (blocky, as on the PS1);\n"
-               "# F3 switches while playing\n"
-               "backgrounds = smooth\n\n"
+               "# backgrounds at a drawing resolution above 1x: upscaled (the upscaled pictures in the hd folder\n"
+               "# next to the game where it has them, smooth elsewhere), smooth (filtered) or sharp (blocky, as on\n"
+               "# the PS1); F3 switches while playing\n"
+               "backgrounds = upscaled\n\n"
                "# keys: SDL key names (see https://wiki.libsdl.org/SDL3/SDL_Scancode), several separated by commas.\n"
                "# Gamepads work without settings: the first one is player 1, the second player 2.\n");
     for (p = 0; p < 2; p++) {
@@ -123,7 +124,8 @@ const HostSettings *Host_LoadSettings(int create)
         } else if (strcmp(name, "window_scale") == 0) {
             settings.window_scale = atoi(value) < 1 ? 1 : atoi(value) > 8 ? 8 : atoi(value);
         } else if (strcmp(name, "backgrounds") == 0) {
-            settings.sharp_backgrounds = strcmp(value, "sharp") == 0;
+            settings.backgrounds = strcmp(value, "sharp") == 0    ? HOST_BG_SHARP
+                                   : strcmp(value, "smooth") == 0 ? HOST_BG_SMOOTH : HOST_BG_UPSCALED;
         } else if (strcmp(name, "hd_scale") == 0) {
             settings.hd_scale = strcmp(value, "auto") == 0 ? 0 : atoi(value) < 1 ? 1 : atoi(value) > 8 ? 8 : atoi(value);
         } else if (strcmp(name, "picture") == 0) {

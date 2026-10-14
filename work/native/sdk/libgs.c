@@ -14,6 +14,7 @@
 #include "dw1_native.h"
 #include "gpu_hd.h"
 #include "gte.h"
+#include "host.h"
 
 /* ---- globals (names as libgs.h declares them) ---- */
 
@@ -202,6 +203,7 @@ void GsSwapDispBuff(void)
     PSDIDX = (short)(PSDIDX == 0);
     GsSetDrawBuffClip();
     GsSetDrawBuffOffset();
+    Host_PresentChanged();
 }
 
 void GsSetOrign(long x, long y)

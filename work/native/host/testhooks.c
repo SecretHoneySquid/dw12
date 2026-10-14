@@ -2,6 +2,9 @@
  * VBlank limit, and scripted pad input, so runs can be checked without watching the window.
  *   --shot N[,N...]       save shot_<N>.png at VBlank N (to --shot-dir, default .)
  *   --shot-every N        save one every N VBlanks
+ *   --dump-vram N         save the 1x VRAM at VBlank N (vram_<N>.bin: 1024 x 512 16-bit words, to --shot-dir)
+ *   --menu N:KEYS         at VBlank N, press KEYS in the test menu (SDL key names, commas, Shift- prefix; F1
+ *                         opens it) and save the window as menu_<N>.png (960 x 720, the menu over the picture)
  *   --quit-at N           exit at VBlank N
  *   --press N:BUTTONS:LEN hold BUTTONS (start, cross, circle, square, triangle, up, down, left, right,
  *                         l1, r1, l2, r2, select; joined with +) from VBlank N for LEN VBlanks
@@ -14,6 +17,9 @@
  *   --trigger N:ID        at VBlank N, set story trigger ID (45: has the Old Rod)
  *   --pstat N:ID:VALUE    at VBlank N, set script variable ID (0x71 = 1: curling paid for)
  *   --lifetime N:HOURS    at VBlank N, set the partner's remaining lifetime (0: dies of old age)
+ *   --partner N:STATE     from VBlank N, once the Tamer walks freely, start what the Triangle menu would
+ *                         (partnerSetState: 4 scold, 15 praise)
+ *   --evolve N:TYPE       from VBlank N, once the Tamer walks freely, evolve the partner into TYPE
  *   --section N:SECTION   from VBlank N, once the Tamer walks freely, run SECTION of the map's script
  *   --seek-tile N:LO:HI:LEN  from VBlank N for LEN VBlanks, walk onto the nearest tile whose trigger
  *                         is LO..HI (80..109: press Cross there, 110..119: exits) and tap Cross
@@ -21,7 +27,8 @@
  *   --monkey SEED:N       from VBlank N, random play: held directions, Cross taps, now and then the
  *                         menu (Triangle) and Circle, rarely Start (crash hunting)
  *   --warp-every N        every N VBlanks, warp to a random screen that has a map file
- *   --hd N                draw at N times the PS1 resolution (gpu_hd.h; shots at that size too) */
+ *   --hd N                draw at N times the PS1 resolution (gpu_hd.h; shots at that size too)
+ *   --threads N           HD drawing threads (default: the CPU's cores, at most 8) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -34,6 +41,12 @@
 #define MAX_PRESSES 1024
 
 static unsigned shots[MAX_SHOTS], n_shots, shot_every, quit_at, log_pos;
+static unsigned vram_dumps[16], n_vram_dumps;
+static struct {
+    unsigned at;
+    char keys[200];
+} menus[16];
+static unsigned n_menus;
 static unsigned seek_at, seek_len, tile_at, tile_len;
 static int seek_slot = -1, tile_lo, tile_hi = -1;
 static struct {
@@ -107,6 +120,13 @@ static struct {
 static unsigned n_triggers;
 void Game_SetPStat(int id, int value);
 void Game_SetLifetime(int hours);
+int Game_PartnerState(int state);
+int Game_Evolve(int type);
+static struct {
+    unsigned at;
+    int state, done, evolve; /* evolve: state is a type to evolve into (--evolve) */
+} partner_states[16];
+static unsigned n_partner_states;
 static unsigned lifetime_at;
 static int lifetime_hours = -1;
 int Game_RunSection(int section);
@@ -168,9 +188,29 @@ int Host_TestOption(int argc, char **argv, int *i)
         return 1;
     }
     if (strcmp(a, "--shot-every") == 0) { shot_every = (unsigned)strtoul(argv[++*i], NULL, 0); return 1; }
+    if (strcmp(a, "--menu") == 0) {
+        char *colon;
+        const char *arg = argv[++*i];
+        if (n_menus < 16 && (colon = strchr(arg, ':')) != NULL) {
+            menus[n_menus].at = (unsigned)strtoul(arg, NULL, 0);
+            snprintf(menus[n_menus].keys, sizeof(menus[n_menus].keys), "%s", colon + 1);
+            n_menus++;
+        }
+        return 1;
+    }
+    if (strcmp(a, "--dump-vram") == 0) {
+        if (n_vram_dumps < 16) vram_dumps[n_vram_dumps++] = (unsigned)strtoul(argv[++*i], NULL, 0);
+        else ++*i;
+        return 1;
+    }
     if (strcmp(a, "--shot-dir") == 0) { shot_dir = argv[++*i]; return 1; }
     if (strcmp(a, "--hd") == 0) { GpuHd_SetScale(atoi(argv[++*i])); return 1; }
-    if (strcmp(a, "--backgrounds") == 0) { GpuHd_SetSmoothMaps(strcmp(argv[++*i], "sharp") != 0); return 1; }
+    if (strcmp(a, "--threads") == 0) { GpuHd_SetThreads(atoi(argv[++*i])); return 1; }
+    if (strcmp(a, "--backgrounds") == 0) { /* upscaled, smooth or sharp */
+        GpuHd_SetSmoothMaps(strcmp(argv[++*i], "sharp") != 0);
+        GpuHd_SetArt(strcmp(argv[*i], "upscaled") == 0);
+        return 1;
+    }
     if (strcmp(a, "--quit-at") == 0) { quit_at = (unsigned)strtoul(argv[++*i], NULL, 0); return 1; }
     if (strcmp(a, "--log-pos") == 0) { log_pos = (unsigned)strtoul(argv[++*i], NULL, 0); return 1; }
     if (strcmp(a, "--warp") == 0) {
@@ -186,6 +226,17 @@ int Host_TestOption(int argc, char **argv, int *i)
     }
     if (strcmp(a, "--section") == 0) {
         if (sscanf(argv[++*i], "%u:%i", &section_at, &section_id) != 2) section_id = -1;
+        return 1;
+    }
+    if (strcmp(a, "--partner") == 0 || strcmp(a, "--evolve") == 0) {
+        unsigned at = 0;
+        int state = 0;
+        if (sscanf(argv[++*i], "%u:%d", &at, &state) == 2 && n_partner_states < 16) {
+            partner_states[n_partner_states].at = at;
+            partner_states[n_partner_states].state = state;
+            partner_states[n_partner_states].evolve = strcmp(a, "--evolve") == 0;
+            n_partner_states++;
+        }
         return 1;
     }
     if (strcmp(a, "--lifetime") == 0) {
@@ -419,12 +470,39 @@ static void shot(unsigned v)
     if (save_png(path, px, w, h)) printf("[test] VBlank %u: %s (%dx%d)\n", v, path, w, h);
 }
 
+/* The 1x VRAM as raw 16-bit words (vram_<N>.bin, 1024 x 512 little-endian; --dump-vram). */
+static void dump_vram(unsigned v)
+{
+    char path[1024];
+    FILE *f;
+    snprintf(path, sizeof(path), "%s/vram_%05u.bin", shot_dir, v);
+    f = fopen(path, "wb");
+    if (f == NULL) return;
+    fwrite(Gpu_Vram, sizeof(uint16_t), (size_t)GPU_VRAM_W * GPU_VRAM_H, f);
+    fclose(f);
+    printf("[test] VBlank %u: %s\n", v, path);
+}
+
 /* Called once per VBlank by the clock. */
 void Host_TestTick(void)
 {
     unsigned v = Host_VBlankCount(), k;
     for (k = 0; k < n_shots; k++) {
         if (shots[k] == v) shot(v);
+    }
+    for (k = 0; k < n_menus; k++) {
+        if (menus[k].at == v) {
+            static uint32_t win[960 * 720];
+            char path[1024];
+            DevMenu_TestKeys(menus[k].keys);
+            snprintf(path, sizeof(path), "%s/menu_%05u.png", shot_dir, v);
+            if (Host_RenderWindow(win, 960, 720) && save_png(path, win, 960, 720)) {
+                printf("[test] VBlank %u: %s\n", v, path);
+            }
+        }
+    }
+    for (k = 0; k < n_vram_dumps; k++) {
+        if (vram_dumps[k] == v) dump_vram(v);
     }
     if (shot_every && v % shot_every == 0) shot(v);
     if (log_pos && v % log_pos == 0) Game_LogPosition(v);
@@ -444,6 +522,13 @@ void Host_TestTick(void)
         if (pstats[k].at == v) Game_SetPStat(pstats[k].id, pstats[k].value);
     }
     if (lifetime_hours >= 0 && lifetime_at == v) Game_SetLifetime(lifetime_hours);
+    for (k = 0; k < n_partner_states; k++) {
+        if (!partner_states[k].done && v >= partner_states[k].at &&
+            (partner_states[k].evolve ? Game_Evolve(partner_states[k].state)
+                                      : Game_PartnerState(partner_states[k].state))) {
+            partner_states[k].done = 1;
+        }
+    }
     if (section_id >= 0 && v >= section_at && Game_RunSection(section_id)) section_id = -1;
     for (k = 0; k < n_times; k++) {
         if (!times[k].done && v >= times[k].at && Game_SetTime(times[k].hour, times[k].minute)) times[k].done = 1;

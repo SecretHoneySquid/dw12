@@ -163,9 +163,8 @@ read in this repository; *(inferred)* is reasoning that the milestones must conf
    recordings, not by playing.
 2. Committed on `g4-evolution` (09fa6bd .. 91ad80f and later; not pushed): `work/native/**`, the tools, this plan.
    Build output stays ignored.
-3. M5: AI-upscaled backgrounds (the user's plan: after the smoothing filter, see the progress log; the smooth pages
-   are the place to load upscaled art from; needs an upscaler installed, ask first), widescreen. Done: the G7 wipe on
-   instant loads, the area-name banner, HD drawing, smooth backgrounds.
+3. M5: done: AI-upscaled backgrounds and overlay pieces for all maps (progress log), the G7 wipe on instant loads,
+   the area-name banner, HD drawing, smooth backgrounds, the test menu. Next: widescreen.
 4. M6: replay the same inputs on PCSX-Redux and native and compare battle numbers and screens.
 5. Make `g3_build.py` export the patched source tree directly (today the native build applies the mod's .diff).
 6. Todo for the PS1 build: the G7 wipe can leave the area name on screen for good when the next exit comes within
@@ -182,6 +181,8 @@ read in this repository; *(inferred)* is reasoning that the milestones must conf
 | MinGW-w64 toolchain | official build | various | no |
 | `backend/psxgpu_hd.c`, `psxgpu_hd.h`, `psxgpu_hd_int.h` (HD surfaces) | `games/dw2` | CC0 | yes, 2026-10-13: computation, SDL threads and semaphores, malloc, log lines; no I/O, network or processes. Adopted as `sdk/gpu_hd.c` without its GPU path, 16:9 and sharpening |
 | `backend/psxgpu_hw.c`, `psxgpu_hw_spv.h`, `shaders/` (GPU renderer) | `games/dw2` | CC0 | not adopted: the SPIR-V shaders come precompiled as byte arrays |
+| Real-ESRGAN model weights in `work/vendor/models/real-esrgan/` (ignored): `RealESRGAN_x4plus.pth` (v0.1.0, sha256 4fa0d389...82f1), `RealESRGAN_x4plus_anime_6B.pth` (v0.2.2.4, f872d837...99da), `realesr-general-x4v3.pth` (v0.2.5.0, 8dc7edb9...6292) | github.com/xinntao/Real-ESRGAN releases, downloaded 2026-10-13 with the user's go-ahead (no checksums published; sizes match the release API) | BSD-3-Clause | data only: all three are plain state dicts that `hd_upscale.py`'s whitelisted unpickler reads (nothing else in them); no code from the files runs and no Real-ESRGAN code is used (the architectures are written out in numpy) |
+| PyTorch 2.14.1 (CUDA 13.0) with numpy 2.5.4 and Pillow 12.3.0, 31 packages in all (the nvidia-* CUDA libraries, triton, sympy ...) in the WSL venv `~/venvs/dw12-upscale` (outside the repo) | PyPI (files.pythonhosted.org), installed 2026-10-14 with the user's go-ahead as an exception to rule 1 (official binaries, only to run the upscaler; nothing goes into the game). pip checked every file's sha256 against the index; the full list with hashes is pip's report `~/venvs/dw12-upscale-install.json` (torch 23011fe2...0451, nvidia-cudnn-cu13 71f181cd...9e4b, nvidia-cublas 37936a16...5436) | BSD-3 (torch), NVIDIA EULA (CUDA libraries), others permissive | not reviewed as source (binaries). Used only through `work/tools/wsl_upscale.sh` (python -I); the weights still go through `hd_upscale.py`'s whitelisted unpickler, never `torch.load` |
 
 ## 9. Tools and files in this repo
 
@@ -499,3 +500,239 @@ front of characters. Drawn at the HD scale, they now come from a smooth copy ins
   at 1x and 3x (the 3x frames shrunk to 1x match the 1x frames: no wrong or stale tile); the 16:00 evening transition
   (the 3x frames track the 1x colours within 0.1 on average); CPU at 3x the same as sharp backgrounds (about one core);
   16 random-play sessions of 30,000 VBlanks at 3x with warps, clean; both play builds in a window.
+
+**Upscaled backgrounds (2026-10-13, late night; in progress).** The user's plan after the filter: AI-upscaled
+backgrounds, a few sample screens first. The pipeline was built and tested with stand-in pictures, then run with
+three Real-ESRGAN models (weights downloaded with the user's go-ahead, see §8) on four sample screens.
+- Counts (`dw1_disc.py` on the US disc): 242 .TFS files, 6,047 tiles, 5,059 different ones; 130 maps have 3 palettes
+  (day, evening, night), 109 have 1, three have 4 or 5.
+- `work/tools/hd_tiles.py extract`: rebuilds a map's whole background from its .MAP grid (`loadMapSetup`: width,
+  height, tile ids, -1 = none) and .TFS tiles (`setupMap`: one header word + 128 x 128 bytes per tile, row by row),
+  through palette 0. Upscaling the whole background, not tile by tile, gives no seams. `pack` cuts the upscaled
+  picture back into tiles: `<pack>/<map>/<FNV-1a 64 of the tile's bytes>.png`, `<map>/palettes.bin`, `index.txt`.
+- `work/tools/hd_upscale.py`: Real-ESRGAN's two architectures (RRDBNet, SRVGGNetCompact) written out in numpy, on the
+  CPU, no PyTorch; the .pth file is unpickled with a whitelist (an OrderedDict and torch's tensor rebuild, nothing
+  else), so the file can only hold numbers. Checked with random weights against a direct convolution and torch's
+  pixel-shuffle order. Measured: the large model about 19 s per 128 x 128 tile (about 10 min a screen), the small one
+  about 1 s. Run as `python -P -E` (nothing imported from the current or the script's folder; `-I` would also hide
+  the user site, where numpy is). numpy's OpenBLAS here uses at most 2 threads (its build says MAX_THREADS=2; the
+  first run used 1.7 cores), so patches go to worker processes (`--jobs`, default 6; the same result to the bit).
+- The models take the backgrounds' grain (grass, sand) for noise and paint it flat; `hd_upscale.py grain` puts the
+  source's fine texture back (the high frequencies of a Lanczos resize, faded out at the model's own edges).
+- `sdk/gpu_hd.c` "an HD pack": tile pages look up each slot's picture by the hash of its 128 x 128 texels in VRAM
+  (nothing in the game changes), load the 12 slots' pictures side by side (`SDL_LoadPNG`, measured 18 to 20 ms, under
+  a game frame) and keep 32 in a cache. Under palette 0 a picture is drawn as it is; under any other palette each
+  pixel moves with the texels around it (their current colour plus the pixel's own difference from their palette-0
+  colour, scaled by how their brightness changed, weighted by distance and likeness), so one picture serves day,
+  evening, night and the 25 steps between. 5-bit colours with an ordered dither at the drawing resolution. Tiles not
+  in the pack keep the smooth copy. Pack folder: `--hd-pack DIR`, else `hd` next to dw1.exe.
+- Overlays: an overlay crossing a page edge is drawn with its texture a texel short (`buildMapOverlayPrim`,
+  verified in the code), and their 1x colours differ from the tiles under them (counted: in Native Forest 97% of
+  overlay pixels within 8 of 31 in every channel, in Jijimon's house only 62%). That they are the same picture with
+  other palettes is inferred from block means matching. So an overlay is now tested when queued: its texels against
+  the tiles queued under it this frame, in 8 x 8 blocks of means; when 60% of the blocks agree it is a cut-out and
+  takes the tile's colours (smooth or upscaled) wherever a tile is under it. Overlays that show other art (File
+  City's torch flame: 0 of 10 blocks) keep theirs and still animate. Smooth backgrounds use the same rule.
+- Settings: `backgrounds = upscaled` (default; smooth where the pack has nothing), `smooth`, `sharp`; F3 cycles.
+- Verified with stand-in packs (a Lanczos 4x resize, and the same inverted so every pixel from the pack shows):
+  Native Forest, Green Gym, File City (day and night), Jijimon's house at 2x to 4x; nearly the whole screen comes
+  from the pack, cut-outs included; no seams at tile edges; the night picture follows the night palette; CPU in
+  random play the same as smooth backgrounds.
+- Left: small overlays that are partly other art (a 24 x 16 one in Native Forest) still show their own copy; the full
+  answer is upscaling the overlay images too (from the .MAP files).
+- Samples (File City, Native Forest, Green Gym, Jijimon's house; in-game comparisons at 4x in
+  `work/out/hd/cmp_ai/`, ignored): `realesr-general-x4v3` (small) draws sharp edges but paints grass flat; with the
+  texture step it is the crispest on foliage; about 40 s a screen on 6 processes. `RealESRGAN_x4plus_anime_6B` paints
+  grass into flat patches with crack-like artefacts: not usable here. `RealESRGAN_x4plus` (large) is best on grass,
+  objects and lettering, a little soft on foliage (the texture step helps); about 200 s a screen on 8 processes, so
+  all 242 maps (6,047 tiles) would take about 12 hours on the CPU. Pack size: about 0.42 MB a tile, about 2.5 GB for
+  everything.
+- Waiting for the user: which model, and whether to run all maps on the CPU overnight or install PyTorch for the GPU.
+
+**Port fixes from the user's play (2026-10-13, late night).** Two reports: scolding lowered discipline, and some
+Digimon had odd eyes (a Tsukaimon with extra eye rings beside its eyes). Both were PC-only behaviour of code that works
+on the PS1 by accident; `work/tools/native_call_audit.py` now looks for the whole class.
+- Scold: the US `partnerTickPraiseScold` calls `handlePraiseScold()` without its state (4 scold, 15 praise). Verified
+  in the PS1 code: `a0` still holds the caller's own argument there. On the PC the callee read a stray stack word, so
+  a scold was handled as a praise (discipline -5). Fixed (EXACT_FIXES) by passing it. The same function leaves
+  `happinessDelta` unset for a deserved scold (`ITEM_SCOLD_FLAG` 1: the partner refused an item or its favourite
+  food while hungry, or pooped outside a toilet; discipline +8); the PS1 adds register `s1`, which there is still
+  `tickObjects`' loop index (the partner's slot in `WORLD_OBJECTS`): `game/ps1_registers.c`. Verified in game with
+  the new `--partner` test option: scold +2 discipline / -10 happiness, praise -5 / +(discipline/10 + 2). The
+  deserved-scold path is verified in the code only (no test drives a refusal yet).
+- Eyes: `tickAnimation`'s texture copy (op 0x3: eye and mouth frames, used by 155 of the 180 Digimon) reads x and y
+  from one word, x before the `++` that y does, as two arguments of one `MoveImage` call. C leaves the order open; the
+  PS1 compiler goes left to right, gcc did y first (verified in both disassemblies: x from byte 9 instead of 7), so
+  every frame landed at the left edge of the Digimon's texture page. Fixed with explicit temporaries. Verified with
+  the new `--dump-vram`: a control build without the fix shows the misplaced eye frames on Tsukaimon's, Agumon's and
+  the Tamer's pages; the fixed build matches the intended layout.
+- `native_call_audit.py`: preprocesses every game file as the build does and checks all 14,750 direct calls against
+  their definitions. Calls with too few arguments (the PS1 reads whatever the register holds): besides the scold,
+  `renderString`'s shadow in `renderCardCount` (PS1: the saved return address, a shadow) and 7 calls in
+  `renderEvoChartDetail` (PS1: 0, from the line drawing above), `setActiveAnim(0xc)` in two script ops (PS1: `a1` as
+  `scriptNPCStartAnimation` leaves it, `Native_NPCStartAnimationA1`), Battle Mode's `VS___tickVSInput()` (PS1: the
+  input object's instance id). All fixed; the audit now finds none. `--order`: calls whose arguments depend on the
+  evaluation order: only the eye copy (the other 13 call read-only helpers). gcc's own `-Wsequence-point` had
+  flagged the eye line among 128 other warnings; the rest it flags are `ld = ld = load` style (harmless).
+- `--uninit` (gcc `-Wmaybe-uninitialized`): 50 locals possibly read unset (many duplicated across the three effect
+  overlays). Triaged so far: most are switches that cover every value the game produces, or loops that always set
+  them (`highestStat`, `slot`, `index`); the text advance `adv` carries over from the previous glyph on both
+  machines (only a line starting with a full-width space would differ). Left to go through: `rotationY`
+  (`map.c:3526`), `entityId` (`tamer.c:1056`), `m` (`renderFeedingItem`), the effect overlays' `entity/scale/value/
+  cy/f0/f1`, `trn2_hud.c:241` (`t`, `result`: definitely unset), and the script switches. gcc misses some (it did not
+  flag `happinessDelta`), so this list is a start, not complete.
+- Mod (PS1 too): four imported Digimon kept their template's texture copies in a few animations (Apemon 0x2A,
+  Gomamon 0x1D/0x1E, Triceramon 0x1D/0x1E, WarGreymon 0x1D), which paste the template's eye-frame rectangles over
+  their own texture. `dw1_new_species.static_variant` no longer keeps them, and `g3_build.py` strips any left
+  (`dw1_mmd.strip_texmove_mmd`, re-encoding only the animations that had them; checked: everything else is byte for
+  byte the same).
+- New test options: `--partner N:STATE` (what the Triangle menu starts: 4 scold, 15 praise), `--evolve N:TYPE`,
+  `--dump-vram N`; `--log-pos` shows the partner's state, discipline and happiness.
+- The mod disc was rebuilt for the strip: `python work/tools/g3_build.py g3_wipe --evo-item-test` (the play disc has
+  always been built with `--evo-item-test`, which points the evolution items at the new species; a plain rebuild
+  drops that). Against the previous disc's patch the only change is the four MMD sizes; disc check: 0 problems, all
+  215 MMDs and 196 texture slots read back. The previous disc and patch are kept in `work/out/backup_g3_wipe_20261013/`.
+- Battle Mode's input objects are instances 0 and 1 (`vs_scene.c`: one per player), and the JP version's
+  `VS__tickVSInput` passes its instance id explicitly (`vs_hud.c`), which is what the US fix now does.
+- Verified after rebuilding both play builds: scold +2 / -10 and praise -5 / +7 in both; 8 random-play sessions at 3x.
+
+**AI-upscaled backgrounds, all screens (2026-10-14, night).** The user approved the GPU route.
+- PyTorch 2.14.1 with CUDA 13.0 in a WSL venv (`~/venvs/dw12-upscale`, 5.4 GB; trust ledger §8). The RTX 4060 Ti
+  measures 9.3 TFLOPS fp32 there (the CPU path: about 0.2). `hd_upscale.py --device cuda` runs the same two networks
+  written with torch's tensor operations; the weights still come from the whitelisted unpickler. GPU and CPU agree
+  within 1 of 255 on a whole screen. `work/tools/wsl_upscale.sh` runs it in the venv with `python -I`.
+- `hd_tiles.py extract --all`: 241 map files (screens whose folder has no file are skipped; maps are named
+  `MAP<folder>_<name>`, since a name can be different files in different folders), 6,017 tiles, 5,029 different;
+  340 tiles appear in more than one map (variants of a screen). Each map is upscaled whole (256-texel pieces with 32
+  of overlap), so the variants' pictures of a shared tile differ slightly at the edges: the game now prefers the map
+  that has the most of the 12 tile slots (the one on screen), then the nearest palette.
+- Look: the large model (`RealESRGAN_x4plus`) with the texture step (`grain`, amount 0.7), as recommended to the
+  user after the samples.
+- `native_play.py` (play_dw1.bat) passes `--hd-pack work/out/hd/pack` when it exists; `DW1_HD_DEBUG=1` logs each
+  tile slot the pack has no picture for.
+- Run times: the GPU took 19 minutes for all 241 maps (about 5 s a screen, the GPU at 100 %), the texture step 2.3
+  minutes (8 processes), cutting into tiles 1.3 minutes (12 processes). Pack: 6,017 tiles, 2.1 GB, in
+  `work/out/hd/pack` (ignored); the whole-screen model output stays in `work/out/hd/x4_all` (2.0 GB) for variants.
+- Verified: a tour of all 255 screen entries with the pack and `DW1_HD_DEBUG=1` (native_tour.py now passes extra
+  options after `--`): on all 242 screens that have map files, every tile in VRAM found its picture; no picture
+  failed to load. The 13 entries without map files crash on the test warp, as in every tour before (not real
+  screens). The log was checked with a negative test (the 4-screen sample pack on Overdell Cemetery: 12 tiles
+  reported). Loading a screen's 12 pictures took 31 ms median, 43 ms at the 90th percentile, 83 ms at most, with 8
+  game instances running side by side. Comparison pictures of the 7 scenes at 3x and 4x in `work/out/hd/final_3x`,
+  `final_4x`. 8 random-play sessions of 30,000 VBlanks at 3x with warps every 1,500, clean. The play launcher's
+  command checked in a dry run (`--hd-pack work/out/hd/pack` added).
+- Left: overlay images that are not cut-outs of the background (flames, water, other animated parts) keep the smooth
+  filter; they come from the .MAP files' images and could be upscaled the same way.
+- Flicker on the Underground Pond (screen 28, found by matching the user's screenshot against all 241 backgrounds):
+  the tunnel wall in front of the characters is a 255 x 150 map overlay of its own art (a cave wall drawn darker
+  than the background behind it). The cut-out test judged it each frame on its visible part and found 54-56 % of
+  its blocks alike, near the 60 % threshold, so at some camera positions it was taken for a cut-out (drawn with the
+  upscaled background under it) and at others not (its own, smooth-filtered art): two pictures alternating. Real
+  cut-outs on 8 screens measure differently: inside their silhouette (8 x 8 blocks with all texels set) no block is
+  off by more than 4 of 31 in any channel; the wall had 175 of 576. Now: (1) a cut-out also needs at most 1 in 50
+  inner blocks off by more than 4; (2) each overlay picture (texture rect and palette) keeps its decision and is
+  judged again only on a bigger view (`CutMemo`; dropped when the map images in VRAM change); (3) overlays with art
+  of their own no longer take the tile's colour at single texels that happen to match (that mixed two pictures
+  pixel by pixel). Verified: the wall stays its own picture on a walk down the path and back (283 frames, no
+  flicker); the cut-out decisions on 7 other screens are unchanged; the 7 comparison scenes' game area differs in at
+  most 0.007 % of pixels. `DW1_HD_DEBUG=2` logs every overlay decision every frame, with the inner-block counts.
+
+**Test menu (2026-10-14).** The user asked for the PCSX-Redux test windows' features in the PC build (give items to
+evolve into the new Digimon, change stats, an evolution check, instant death). F1 (gamepad: L3+R3) opens a menu over
+the picture; the game waits in `Host_WaitVBlank` between two frames while it is open, and the clock restarts after it
+so the pause is not caught up; the game's buttons are ignored until all are released after closing.
+- `host/devmenu.c`: four pages drawn with SDL's built-in 8x8 text (`SDL_RenderDebugText`, scaled to 2x in the 960 x
+  720 window): Items (the evolution items, or every item with A; each evolution item labelled with the Digimon it
+  gives in this build), Partner (HP, MP, offense, defense, speed, brains, weight, care mistakes, discipline,
+  happiness, battles, evolution timer, lifetime, age, tiredness, virus bar; full heal), Evolution (the check's
+  current result, "evolve now if the requirements are met", "evolve into" any partner type, die of old age with a
+  second Enter to confirm), World (bits, clock).
+- `game/devmenu_game.c`: everything through the game's own data and functions: `giveItem`, `ITEM_FUNCTIONS` and
+  `EVOLUTION_ITEM_TARGET` (the item labels: `handleEvoItems`' mapping), `DIGIMON_NAME`, the four
+  `get*EvolutionTarget` functions for the preview (`getFreshEvolutionTarget` clears the timer: saved and put back),
+  `EVOLUTION_TARGET` + state 13 for "evolve into" (as an item does), `advanceToTime` for the clock. The evolution
+  check runs every frame in the field once the timer reaches the level's hours (6, 24, 72, 144; partner_impl.c), so
+  "evolve now" raises the timer; it and "die" also end the hour after an evolution that blocks both (the user's save
+  was in it: both waited until 09:00 in the first test). Partner types offered: 1..65 with a model (not the cut
+  WereGarurumon) and the mod's 180+.
+- Verified (test option `--menu N:KEYS` presses keys in the menu and saves the window, menu included, as
+  menu_<N>.png): all four pages drawn; evolve into Greymon; evolve now (stats raised in the menu; the preview said
+  Monochromon, and it evolved into Monochromon); die (death scene at once, reborn with lifetime 360); clock +2 h;
+  bits; an evolution item given from the menu and used through the game's own item menu evolved Agumon into Gazimon,
+  as labelled (the game's item description still says "Birdramon": the evo-item test mode re-targets items without
+  their texts); the vanilla build labels Grey Claws -> Greymon; 8 random-play sessions with the menu code in, clean.
+  The gamepad controls are untested (no gamepad in the tests).
+
+**Unset locals, the rest of the list (2026-10-14).** All 50 of gcc's `-Wmaybe-uninitialized` reports are now
+triaged (the PS1 code reads a register where the C reads a stack word). One fixed, the rest cannot matter with the
+game's data (checked in the code; "data" means the game's own tables or scripts, not checked value by value unless
+said):
+- Fixed: `BTL_startQueuedMove`, `STD_startQueuedMove`, `VS_startFighterMove` (battle, arena, Battle Mode): when a
+  finisher's charge-up ends the move is started with `tech` unset; the PS1 uses the caller's `s3` for
+  `MOVE_DATA[tech].unk3 & 2` (a short flee block), the PC read any stack word as an index. Now the queued move itself
+  (deterministic, in range); a deviation from the PS1 only in that flag.
+- Every path sets it, or the unset path is never taken: `battle_ui.c` chance (stats 0..5), `btl.c` slot (there is
+  always an enemy), `evolution.c` highestStat, `game_menu.c` m (`renderFeedingItem` only runs as instance 0) and clut
+  (move specials 0..6), `item.c` amount (only items 0x0B and 0x0C use `handleRestore`), `map.c` index, `model.c` p
+  (types 0..3), `battle_setup.c` result (read only when it was just set), the three effect overlays' entity (the
+  search always finds one), stun `scale/value/cy` (states 0..2 only), `vecmath.c` value (one of four branches always
+  holds), `trn2_hud.c` t/result (the result is overwritten on the next line), `std_main.c` d (bracket matches 0..6),
+  `std_setup.c` div/mul (arena opponents are levels 3..5), `evl.c` moveBase (specials 0..6).
+- Script values: `scriptCompareValue` ops 6 and 7 and the matching `cond` switch: a scan of all scripts with
+  `dw1_script_disasm.py` found them only inside text bytes misread as code (scripts 7, 230, 238, 246, 254), never in
+  a real condition. `scriptStatPointer`: all 23 stat ids have a case. `scriptMoveTick` done: all movement types.
+- Data-dependent, left as on the PS1 (garbage in, garbage out on both): the effect overlays' particle f0/f1 (emitter
+  types 0..3 from the tech scripts; not checked script by script), `tamer.c` entityId (a script naming an NPC that
+  is not there), `kar.c` stone (an opponent shot with no stone left), the VS name glyph (a character missing from
+  the VS font repeats the previous one), `vs_intro.c` prev (the first frame's button edge), `script_textbox.c` adv
+  (a line starting with a full-width space).
+
+**Upscaled overlay pieces, colour fix, item texts (2026-10-14).**
+- Overlay pieces: `work/tools/hd_pieces.py` rebuilds each map's images (8- and 4-bit TIMs in the .MAP) in a VRAM copy
+  and cuts out every piece the map's objects draw (`loadMapObjects`: texture rect, palette: -1 the map palette, < 16
+  a 4-bit CLUT row at y 486, else the CLUT at y clut + 468; the rect a texel short at a page edge, as
+  `buildMapOverlayPrim` draws it). 214 maps, 8,546 different pieces (piece + palette); each upscaled on its own with
+  8 texels of edge (atlas neighbours would bleed in), empty texels filled from their neighbours first. GPU: 15
+  minutes with `--sizes-vary` (cudnn's per-size tuning made it 1 s a piece, 513 a minute without). Pack: "P <hash>
+  <map> <name>" lines, `<map>/<name>.png` and `.pal`.
+- `sdk/gpu_hd.c`: a piece is found by the FNV-1a hash of its width, height and texel values in VRAM the first time
+  an overlay draws it, preferring the map on screen; its picture is pasted into the page copy, recoloured for the
+  current palette (the tiles' code, now for any rect and 16- or 256-colour palettes), and pasted again when the page
+  is rebuilt; new map images drop the notes. Verified: a tour of all screens found the picture for 4,663 piece
+  draws, 5 not (four of 7..16 texels, one 128 x 64), no load failures; loading costs up to 46 ms on a screen's first
+  frame (inside the sweep), 1..2 ms when an animation frame first shows; the Underground Pond wall and File City's
+  torch flame upscaled; 8 random-play sessions clean.
+- Colour: the model darkens dark, textured art (3 % over the backgrounds on average, up to 17 %: Underground Pond's
+  wall, MGEN10). `hd_upscale.py grain --restore 1.5` puts the source's local colour back (blurred over 1.5 source
+  texels, applied as a difference): every map within 0.2 % of the original's brightness. Backgrounds and pieces are
+  packed from this output.
+- Item texts: with `--evo-item-test`, `g3_patch_sources.py` also sets the descriptions of items 0x47..0x59 to
+  "Digivolve to <new Digimon>!" (ITEM_DESCS entries are in item order, NULL entries included). Disc rebuilt (backup in
+  `work/out/backup_g3_wipe_20261014/`; the patch differs only in those 19 texts); Flamingwing shows "Digivolve to
+  Gazimon!" in game.
+- A Python 3.14 without Pillow and numpy is now first on PATH; the tools that need them run with the Python 3.11 at
+  `%LOCALAPPDATA%\Microsoft\WindowsApps\python.exe` (play_dw1.bat's native_play.py needs neither).
+
+**Even frame pacing (2026-10-14).** The player reported the game felt low on frames.
+- Measured: `DW1_PROFILE=1` now also prints the game's frames per second, late frames, the HD threads' share and, in a
+  window, the pictures shown per second with the gaps over 58 ms (3.5 VBlanks). In a 4x window with random play the
+  game held 20 frames a second (the PS1's rate: `VSync(3)`), but the pictures reached the screen unevenly: 24..35
+  gaps over 58 ms every 10 s. The HD queue was drawn only at the next flip (`GsSwapDispBuff`), after the VBlank the
+  game had waited for, and shown at the VBlank after that; presenting took 19..27 % of the time.
+- Fix: `VSync` draws the queued frame while the game waits (`GpuHd_Sync`); `GsSwapDispBuff` and `DrawOTag` show a new
+  picture right after the flip (`Host_PresentChanged`), and `GpuHd_Display` remembers the display area so drawing
+  the next frame into the other buffer no longer counts as a new picture; the 32-bit conversion runs on the drawing
+  threads. After: 0..3 gaps over 58 ms per 10 s, each no longer than that window's longest game frame (a load);
+  presenting 4..9 %. 78 of 80 tour shots (screens 0..39, 4x) are identical to the old build's.
+- Screen 21 (MIHA03) shows a scrambled background at 1x and 4x in the old build too, the same picture every run; with
+  the change it varies with the thread count. Not looked into yet (the map's TIM and palette headers look like its
+  neighbours'); the HD queue reads textures and palettes from the 1x VRAM when it is drawn, so something on that
+  screen changes VRAM between queueing and drawing (inferred).
+- `--threads N` (test option) caps the HD drawing threads; `native_monkey.py --threads N` passes it on.
+- More than 20 pictures a second needs in-between pictures. Research (read-only, not built): the field and battle
+  camera are fixed per map and the 2D scroll is `cameraX/Y` + `DRAWING_OFFSET`; model animation is a constant step per
+  tick (anim.c `tickMomentum`), so in-betweens can blend each bone's values between two ticks and re-render only the
+  Digimon models (`renderDigimon`) with the other packets of the frame copied. `renderMap`, fades, UI boxes, damage
+  numbers and the clock change state when they render, so `renderObjects` cannot simply run again. The double buffer
+  already shows a frame one tick late, so the in-betweens add no delay. Estimated 700..1000 lines; first step: the
+  field's models and scroll only, checked by t = 0 and t = 1 matching the real frames.

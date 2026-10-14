@@ -69,6 +69,57 @@ EXACT_FIXES = [
     # flip frame as busy, and tickItemKeeperWindow (which tests for 1) does not. 2 gives those same decisions.
     ("src/main/script_common.c", "\tentry->flipCount++;\n\tentry->pageReady = 0;\n}\n",
      "\tentry->flipCount++;\n\tentry->pageReady = 0;\n\treturn 2;\n}\n"),
+    # Values the PS1 takes from a register the C never sets (work/tools/native_call_audit.py finds such calls; the
+    # PS1 values are worked out from its machine code, game/ps1_registers.c). On the PC these read stray stack words.
+    # praise and scold: the US code calls handlePraiseScold() without its state (4 scold, 15 praise); the PS1 still
+    # has partnerTickPraiseScold's own argument in a0 there (a scold counted as a praise on the PC: discipline -5)
+    ("src/main/partner.c", "\t\t\thandlePraiseScold();\n", "\t\t\thandlePraiseScold(partnerState);\n"),
+    # a deserved scold (ITEM_SCOLD_FLAG 1: the partner refused an item, or pooped outside a toilet) never sets
+    # happinessDelta: the PS1 adds register s1 (the partner's slot in WORLD_OBJECTS there)
+    ("src/main/partner_impl.c", "\t\t\tdisciplineDelta = 8;\n\t\t\tITEM_SCOLD_FLAG = 2;\n",
+     "\t\t\tdisciplineDelta = 8;\n\t\t\tITEM_SCOLD_FLAG = 2;\n\t\t\thappinessDelta = Native_PartnerObjectSlot();\n"),
+    # renderString's shadow (9th argument) left out: in renderCardCount the PS1 reads the slot that holds the saved
+    # return address (non-zero: a shadow); in renderEvoChartDetail the slot the line drawing above set to 0
+    ("src/main/game_menu.c", "\trenderString(0, 0x6b, 0x4c, 0xc, 0xc, 0xd8, 0xc, 0);\n",
+     "\trenderString(0, 0x6b, 0x4c, 0xc, 0xc, 0xd8, 0xc, 0, 1);\n"),
+] + [("src/main/game_menu.c", call, call.replace(", 4);", ", 4, 0);")) for call in (
+    "renderString(3, -0x14, -0x4f, 0x24, 0xc, 0, 0x18, 4);", "renderString(0, -0x5b, 0x3a, 0x2e, 0xc, 0x24, 0x18, 4);",
+    "renderString(0, -0x63, 0x3a, 0x3e, 0xc, 0x52, 0x18, 4);", "renderString(0, -0x5b, 0x3a, 0x2f, 0xc, 0, 0x24, 4);",
+    "renderString(0, -0x64, 0x3a, 0x41, 0xc, 0x2f, 0x24, 4);", "renderString(0, -0x64, 0x3a, 0x41, 0xc, 0, 0x3c, 4);",
+    "renderString(0, -0x5c - ((len - 4) * 6), 0x4d, 0x78, 0xc, 0, 0x30, 4);")] + [
+    # setActiveAnim(0xc) without the animation (this file declares it with one parameter): the PS1 passes a1 as
+    # scriptNPCStartAnimation leaves it
+    ("src/main/script_interp.c", "void setActiveAnim(int32_t state);\n", "void setActiveAnim(uint8_t scriptId, int8_t animId);\n"),
+    ("src/main/script_interp.c", "\t\tscriptNPCStartAnimation(actorId, (animationId + 1) << 1);\n\t\tsetActiveAnim(0xc);\n",
+     "\t\tscriptNPCStartAnimation(actorId, (animationId + 1) << 1);\n"
+     "\t\tsetActiveAnim(0xc, Native_NPCStartAnimationA1(actorId, (animationId + 1) << 1));\n"),
+    ("src/main/script_interp.c", "\t\tscriptNPCStartAnimation(actorId, animationId);\n\t\tsetActiveAnim(0xc);\n",
+     "\t\tscriptNPCStartAnimation(actorId, animationId);\n"
+     "\t\tsetActiveAnim(0xc, Native_NPCStartAnimationA1(actorId, animationId));\n"),
+    # an animation's texture copy (eye and mouth frames): MoveImage's x and y both come from one word, x read
+    # before the ++ that y does; C leaves the order of arguments open, the PS1 compiler goes left to right, gcc
+    # did y first, so x came from the next word and the frames landed beside the eyes
+    ("src/main/anim.c", "\t\t\tMoveImage(&rect,\n\t\t\t\t  anim->textureX + ((**instrPtrPtr & 0xff00) >> 8),\n"
+     "\t\t\t\t  anim->textureY + (*(*instrPtrPtr)++ & 0xff));\n",
+     "\t\t\t{\n\t\t\t\tint32_t dx = anim->textureX + ((**instrPtrPtr & 0xff00) >> 8);\n"
+     "\t\t\t\tint32_t dy = anim->textureY + (*(*instrPtrPtr)++ & 0xff);\n"
+     "\t\t\t\tMoveImage(&rect, dx, dy);\n\t\t\t}\n"),
+    # A finisher's move once its charge-up ends (NO_AI_FLAG set, timer at 0) is started without `tech` being set; the
+    # PS1 then reads the caller's s3 (and only for MOVE_DATA[tech].unk3 & 2: a short flee block). Use the queued move
+    # itself: deterministic and inside MOVE_DATA (the PC read a stray stack word, any index). Battle, arena, VS.
+] + [(f, fn + "\n{\n\tint16_t tech;\n\n\tif (NO_AI_FLAG != 0) {\n",
+      fn + "\n{\n\tint16_t tech = entityGetTechFromAnim(&digimon->entity, fighter->queuedAnim);\n\n\tif (NO_AI_FLAG != 0) {\n")
+     for f, fn in (("src/btl/battle_main.c", "void BTL_startQueuedMove(DigimonEntity *digimon, DigimonEntity *target, "
+                                             "FighterData *fighter)"),
+                   ("src/std/std_main.c", "void STD_startQueuedMove(DigimonEntity *digimon, DigimonEntity *target, "
+                                          "FighterData *fighter)"),
+                   ("src/vs/vs_main.c", "void VS_startFighterMove(DigimonEntity *digimon, DigimonEntity *target, "
+                                        "FighterData *fighter)"))] + [
+    # Battle Mode's input tick calls VS___tickVSInput() without the player: the PS1 passes its own a0, the input
+    # object's instance id (the tick functions get it from tickObjects)
+    ("src/vs/vs_combat.c", "void VS__tickVSInput(void);\n", "void VS__tickVSInput(int32_t instanceId);\n"),
+    ("src/vs/vs_combat.c", "void VS__tickVSInput(void)\n{\n\tif (GAME_STATE == 4) {\n\t\tVS___tickVSInput();\n",
+     "void VS__tickVSInput(int32_t instanceId)\n{\n\tif (GAME_STATE == 4) {\n\t\tVS___tickVSInput(instanceId);\n"),
     # test trace of the battle effect interpreter (work/native/game, DW1_EFE_LOG)
     ("src/btl/battle_effect.c", "\tEFE_SCRIPT_PTR = (int16_t *)script;\n",
      "\tEFE_SCRIPT_PTR = (int16_t *)script;\n\tNative_TraceEFE(EFE_SCRIPT_PTR, -1);\n"),

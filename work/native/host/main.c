@@ -10,6 +10,7 @@
 #include <SDL3/SDL_main.h>
 
 #include "dw1_native.h"
+#include "gpu_hd.h"
 #include "host.h"
 
 int dw1_main(void);
@@ -25,6 +26,7 @@ int Host_MoviesOn(void) { return movies; }
 int Host_Hidden(void) { return hidden; }
 static const char *wav_path;
 const char *Host_WavPath(void) { return wav_path; }
+static const char *hd_pack; /* --hd-pack: upscaled backgrounds (sdk/gpu_hd.h); default the hd folder by the exe */
 
 /* ---- crash log and MIPS division ---- */
 
@@ -423,7 +425,9 @@ uint32_t Host_VBlankCount(void) { return vblanks; }
 /* ---- DW1_PROFILE ---- */
 
 static int profiling = -1;
-static Uint64 prof_sum[HOST_PROF_COUNT], prof_t0;
+static Uint64 prof_sum[HOST_PROF_COUNT], prof_t0, prof_frame_at, prof_frame_max;
+static Uint64 prof_pic_at, prof_pic_max;
+static unsigned prof_frames, prof_late, prof_pics, prof_pics_slow;
 static ULONGLONG prof_cpu0;
 
 static ULONGLONG process_cpu(void) /* user + kernel time of all threads, 100 ns units */
@@ -444,6 +448,31 @@ void Host_ProfileEnd(int what, uint64_t start)
     if (start != 0) prof_sum[what] += SDL_GetPerformanceCounter() - start;
 }
 
+void Host_ProfileFrame(int late)
+{
+    Uint64 now;
+    if (profiling <= 0) return;
+    now = SDL_GetPerformanceCounter();
+    if (prof_frame_at != 0 && now - prof_frame_at > prof_frame_max) prof_frame_max = now - prof_frame_at;
+    prof_frame_at = now;
+    prof_frames++;
+    prof_late += late != 0;
+}
+
+void Host_ProfilePicture(void)
+{
+    Uint64 now;
+    if (profiling <= 0) return;
+    now = SDL_GetPerformanceCounter();
+    if (prof_pic_at != 0) {
+        Uint64 gap = now - prof_pic_at;
+        if (gap > prof_pic_max) prof_pic_max = gap;
+        if (gap * 1000 > 58 * SDL_GetPerformanceFrequency()) prof_pics_slow++; /* more than 3.5 VBlanks */
+    }
+    prof_pic_at = now;
+    prof_pics++;
+}
+
 static void profile_report(void)
 {
     Uint64 now = SDL_GetPerformanceCounter();
@@ -455,12 +484,23 @@ static void profile_report(void)
             pct[i] = 100.0 * prof_sum[i] / wall;
             game -= pct[i];
         }
+        game += pct[HOST_PROF_HD]; /* inside drawing and presenting */
         wall /= (double)SDL_GetPerformanceFrequency();
-        printf("[profile] %.2f s: game %.1f%%, drawing %.1f%%, sound %.1f%%, presenting %.1f%%, waiting %.1f%%; "
-               "process CPU %.1f%% of one core\n", wall, game, pct[HOST_PROF_DRAW], pct[HOST_PROF_SOUND],
-               pct[HOST_PROF_PRESENT], pct[HOST_PROF_WAIT], (cpu - prof_cpu0) / 1e5 / wall);
+        printf("[profile] %.2f s: game %.1f%%, drawing %.1f%%, sound %.1f%%, presenting %.1f%%, waiting %.1f%% "
+               "(HD threads %.1f%%); %.1f frames/s, %u late, longest %.0f ms; process CPU %.1f%% of one core\n", wall,
+               game, pct[HOST_PROF_DRAW], pct[HOST_PROF_SOUND], pct[HOST_PROF_PRESENT], pct[HOST_PROF_WAIT],
+               pct[HOST_PROF_HD], prof_frames / wall, prof_late,
+               1000.0 * prof_frame_max / (double)SDL_GetPerformanceFrequency(), (cpu - prof_cpu0) / 1e5 / wall);
+        if (prof_pics != 0) {
+            printf("[profile] %.1f pictures/s shown, %u after more than 58 ms, longest gap %.0f ms\n", prof_pics / wall,
+                   prof_pics_slow, 1000.0 * prof_pic_max / (double)SDL_GetPerformanceFrequency());
+        }
     }
     memset(prof_sum, 0, sizeof prof_sum);
+    prof_frames = prof_late = 0;
+    prof_frame_max = 0;
+    prof_pics = prof_pics_slow = 0;
+    prof_pic_max = 0;
     prof_t0 = now;
     prof_cpu0 = cpu;
 }
@@ -499,6 +539,17 @@ void Host_WaitVBlank(void)
     Host_PumpEvents();
     Host_Present();
     Host_ProfileEnd(HOST_PROF_PRESENT, t);
+    if (DevMenu_IsOpen() && !hidden) {
+        /* the test menu: the game waits here, between two frames, until it closes; then the clock restarts so
+           the paused time is not caught up */
+        while (DevMenu_IsOpen()) {
+            Host_PumpEvents();
+            Host_Present();
+            SDL_Delay(15);
+        }
+        clock_t0 = SDL_GetTicksNS();
+        clock_next = 1;
+    }
 }
 
 __attribute__((force_align_arg_pointer)) int main(int argc, char **argv)
@@ -525,11 +576,13 @@ __attribute__((force_align_arg_pointer)) int main(int argc, char **argv)
             Host_SettingsPath(argv[++i]);
         } else if (strcmp(argv[i], "--watchdog") == 0 && i + 1 < argc) {
             watchdog_secs = (unsigned)strtoul(argv[++i], NULL, 0);
+        } else if (strcmp(argv[i], "--hd-pack") == 0 && i + 1 < argc) {
+            hd_pack = argv[++i];
         } else if (Host_TestOption(argc, argv, &i)) {
             continue;
         } else {
-            fprintf(stderr, "usage: dw1 --disc <game.cue|game.bin> [--save-dir DIR] [--settings FILE] [--no-movies] [--fast] "
-                            "[--hidden] [--wav FILE] [test options: host/testhooks.c]\n");
+            fprintf(stderr, "usage: dw1 --disc <game.cue|game.bin> [--save-dir DIR] [--settings FILE] [--hd-pack DIR] "
+                            "[--no-movies] [--fast] [--hidden] [--wav FILE] [test options: host/testhooks.c]\n");
             return 2;
         }
     }
@@ -537,6 +590,13 @@ __attribute__((force_align_arg_pointer)) int main(int argc, char **argv)
         fprintf(stderr, "dw1: give the game's disc image with --disc <file.cue|file.bin>\n");
         return 2;
     }
+    if (hd_pack == NULL) { /* upscaled backgrounds: the hd folder next to the game */
+        static char def[1024];
+        const char *base = SDL_GetBasePath();
+        snprintf(def, sizeof(def), "%shd", base != NULL ? base : "");
+        hd_pack = def;
+    }
+    GpuHd_SetArtPack(hd_pack);
     AddVectoredExceptionHandler(1, div_handler);
     AddVectoredExceptionHandler(1, mirror_handler);
     SetUnhandledExceptionFilter(crash_filter);

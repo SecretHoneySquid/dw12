@@ -155,8 +155,10 @@ u_long *ClearOTagR(u_long *ot, int n)
 void DrawOTag(u_long *p)
 {
     unsigned int n = 0;
-    uint64_t t = Host_ProfileStart();
+    uint64_t t;
 
+    Host_PresentChanged(); /* a PutDispEnv before this drawing: its picture is ready */
+    t = Host_ProfileStart();
     for (;;) {
         u_long tag = *p;
         int len = (int)(tag >> 24);

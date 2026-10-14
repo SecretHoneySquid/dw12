@@ -73,7 +73,8 @@ void Host_VideoInit(int hide)
             GpuHd_SetScale(settings->hd_scale);
         }
         printf("[host] drawing at %dx (hd_scale %s; F2 switches)\n", GpuHd_Scale(), auto_scale ? "auto" : "set");
-        GpuHd_SetSmoothMaps(!settings->sharp_backgrounds);
+        GpuHd_SetSmoothMaps(settings->backgrounds != HOST_BG_SHARP);
+        GpuHd_SetArt(settings->backgrounds == HOST_BG_UPSCALED);
     }
 }
 
@@ -82,17 +83,73 @@ static void toggle_fullscreen(void)
     SDL_SetWindowFullscreen(window, !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));
 }
 
+static int display_changed; /* PutDispEnv since the last present */
+
 void Host_DisplayChanged(void)
 {
+    display_changed = 1;
 }
+
+/* The game switched the display to its new frame (GsSwapDispBuff, just after the VBlank it waited for): show it
+   now, as the PS1 does from that VBlank on, instead of at the next one. The frame was drawn while the game waited
+   (VSync), so this is only the conversion and upload. */
+void Host_PresentChanged(void)
+{
+    uint64_t t;
+    if (!display_changed) return;
+    t = Host_ProfileStart();
+    Host_Present();
+    Host_ProfileEnd(HOST_PROF_PRESENT, t);
+}
+
+static void draw_picture(int ww, int wh);
+void DevMenu_Draw(SDL_Renderer *renderer, int ww, int wh); /* host/devmenu.c */
 
 void Host_Present(void)
 {
-    int w, h, ww, wh;
-    SDL_FRect dst;
+    int ww, wh;
+    display_changed = 0;
     if (hidden) {
         return;
     }
+    SDL_GetRenderOutputSize(renderer, &ww, &wh);
+    draw_picture(ww, wh);
+    DevMenu_Draw(renderer, ww, wh);
+    SDL_RenderPresent(renderer);
+}
+
+/* Test runs (hidden window): the same drawing into a w x h target, read back. */
+int Host_RenderWindow(uint32_t *px, int w, int h)
+{
+    SDL_Texture *target = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_TARGET, w, h);
+    SDL_Surface *shot, *rgb;
+    int ok = 0, y;
+    if (target == NULL) {
+        return 0;
+    }
+    SDL_SetRenderTarget(renderer, target);
+    draw_picture(w, h);
+    DevMenu_Draw(renderer, w, h);
+    shot = SDL_RenderReadPixels(renderer, NULL);
+    SDL_SetRenderTarget(renderer, NULL);
+    rgb = shot != NULL ? SDL_ConvertSurface(shot, SDL_PIXELFORMAT_XRGB8888) : NULL;
+    if (rgb != NULL && rgb->w == w && rgb->h == h) {
+        for (y = 0; y < h; y++) {
+            memcpy(px + (size_t)y * w, (const uint8_t *)rgb->pixels + (size_t)y * rgb->pitch, (size_t)w * 4);
+        }
+        ok = 1;
+    }
+    SDL_DestroySurface(rgb);
+    SDL_DestroySurface(shot);
+    SDL_DestroyTexture(target);
+    return ok;
+}
+
+/* The game's picture, 4:3 in a ww x wh output (letterboxed), on black. */
+static void draw_picture(int ww, int wh)
+{
+    int w, h;
+    SDL_FRect dst;
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
     SDL_RenderClear(renderer);
     Gpu_DisplaySize(&w, &h);
@@ -121,11 +178,11 @@ void Host_Present(void)
             tex_h = h;
         }
         SDL_UpdateTexture(texture, NULL, pixels, w * 4);
+        Host_ProfilePicture();
     } else {
         w = 0;
     }
     if (w > 0 && texture != NULL) {
-        SDL_GetRenderOutputSize(renderer, &ww, &wh);
         if (ww * 3 > wh * 4) {
             dst.h = (float)wh;
             dst.w = wh * 4.0f / 3.0f;
@@ -143,7 +200,6 @@ void Host_Present(void)
         dst.y = (wh - dst.h) / 2;
         SDL_RenderTexture(renderer, texture, NULL, &dst);
     }
-    SDL_RenderPresent(renderer);
 }
 
 void Host_PumpEvents(void)
@@ -157,10 +213,25 @@ void Host_PumpEvents(void)
         case SDL_EVENT_KEY_DOWN:
             if (ev.key.key == SDLK_F11 || (ev.key.key == SDLK_RETURN && (ev.key.mod & SDL_KMOD_ALT) && !ev.key.repeat)) {
                 toggle_fullscreen();
+                break;
             }
-            if (ev.key.key == SDLK_F3 && !ev.key.repeat) { /* smooth or blocky background art (gpu_hd.h) */
-                GpuHd_SetSmoothMaps(!GpuHd_SmoothMaps());
-                printf("[host] backgrounds %s\n", GpuHd_SmoothMaps() ? "smooth" : "sharp");
+            if ((ev.key.key == SDLK_F1 && !ev.key.repeat) || DevMenu_IsOpen()) { /* the test menu (host/devmenu.c) */
+                if (!(ev.key.key == SDLK_F1 && ev.key.repeat)) {
+                    DevMenu_Key(ev.key.key, ev.key.mod);
+                }
+                break;
+            }
+            if (ev.key.key == SDLK_F3 && !ev.key.repeat) { /* background art: upscaled, smooth, blocky (gpu_hd.h) */
+                if (!GpuHd_SmoothMaps()) {
+                    GpuHd_SetSmoothMaps(1);
+                    GpuHd_SetArt(1);
+                } else if (GpuHd_ArtOn() && GpuHd_ArtPack()) {
+                    GpuHd_SetArt(0);
+                } else {
+                    GpuHd_SetSmoothMaps(0);
+                }
+                printf("[host] backgrounds %s\n", !GpuHd_SmoothMaps()                   ? "sharp"
+                                                  : GpuHd_ArtOn() && GpuHd_ArtPack() ? "upscaled" : "smooth");
             }
             if (ev.key.key == SDLK_F2 && !ev.key.repeat) { /* drawing resolution 1x .. 4x (gpu_hd.h) */
                 auto_scale = 0;
@@ -170,6 +241,10 @@ void Host_PumpEvents(void)
             break;
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
             apply_auto_scale();
+            break;
+        case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+        case SDL_EVENT_GAMEPAD_BUTTON_UP:
+            DevMenu_PadButton(ev.gbutton.button, ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN);
             break;
         case SDL_EVENT_GAMEPAD_ADDED:
             if (pads[0] == NULL) pads[0] = SDL_OpenGamepad(ev.gdevice.which);
@@ -249,6 +324,9 @@ uint16_t Host_PadButtons(int port)
         if (lx > 16000) bits |= PAD_RIGHT;
         if (ly < -16000) bits |= PAD_UP;
         if (ly > 16000) bits |= PAD_DOWN;
+    }
+    if (DevMenu_IsOpen() || DevMenu_BlockPad(bits)) {
+        return 0; /* the test menu has the keys; after it closes, nothing until they are let go */
     }
     if (bits != 0 && getenv("DW1_LOG_PAD") != NULL) {
         static int logged;

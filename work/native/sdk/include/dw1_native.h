@@ -35,6 +35,9 @@ void Native_LogBattleLoad(int state, short *moves, short *effects);
 void Native_TraceEFE(const void *ip, int value);
 void Native_TraceScript(const unsigned char *script, const unsigned char *ip);
 void Native_TraceScriptCond(int cond_op, int cond);
+/* game/ps1_registers.c: values the PS1 code takes from a register the C source never sets (EXACT_FIXES). */
+int Native_PartnerObjectSlot(void);
+int Native_NPCStartAnimationA1(unsigned char scriptId, int anim);
 /* sdk/wipe.c: the mod's screen-change wipe on instant loads (native_build.py MOD_FIXES). Snapshot keeps
  * the frame drawn last; Show puts its columns [a0, a1) (rows when `rows` is set; from the picture's left or
  * top edge) over the frame being built and a thin soft line centred on column (row) `line`; GsDrawOt applies

@@ -17,7 +17,7 @@
 extern int16_t ENEMY_COUNT;
 unsigned Host_VBlankCount(void);
 
-extern int8_t TAMER_STATE;
+extern int8_t TAMER_STATE, PARTNER_STATE;
 extern uint8_t TARGET_MAP, CURRENT_EXIT, PREVIOUS_EXIT, CURRENT_SCREEN;
 extern int16_t HOUR, MINUTE, DAY;
 extern uint8_t MAP_COLLISION_DATA[];
@@ -45,12 +45,13 @@ void Game_LogPosition(unsigned vblank)
         return;
     }
     printf("[pos] VBlank %u: day %d %02d:%02d, screen %u, game state %d, Tamer state %d, at %ld %ld %ld, "
-           "rotation %d; partner HP %d/%d MP %d/%d\n",
+           "rotation %d; partner type %ld HP %d/%d MP %d/%d, state %d, discipline %d, happiness %d, lifetime %d\n",
            vblank, DAY, HOUR, MINUTE, CURRENT_SCREEN, GAME_STATE, TAMER_STATE, (long)p->location.vx,
            (long)p->location.vy, (long)p->location.vz, p->rotation.vy,
-           PARTNER_ENTITY.digimonEntity.stats.current.currentHP,
+           (long)PARTNER_ENTITY.digimonEntity.entity.type, PARTNER_ENTITY.digimonEntity.stats.current.currentHP,
            PARTNER_ENTITY.digimonEntity.stats.base.hp, PARTNER_ENTITY.digimonEntity.stats.current.currentMP,
-           PARTNER_ENTITY.digimonEntity.stats.base.mp);
+           PARTNER_ENTITY.digimonEntity.stats.base.mp, PARTNER_STATE, PARTNER_PARA.discipline,
+           PARTNER_PARA.happiness, PARTNER_PARA.remainingLifetime);
     for (i = 2; i < ENTITY_MAX; i++) {
         Entity *e = ENTITY_TABLE[i];
         NPCEntity *n = (NPCEntity *)e;
@@ -236,6 +237,32 @@ int Game_RunSection(int section)
     if (GAME_STATE != 0 || TAMER_STATE != 0 || IS_SCRIPT_PAUSED != 1) return 0;
     printf("[test] run section 0x%X of script %u\n", section, CURRENT_SCRIPT_ID);
     callScriptSection(CURRENT_SCRIPT_ID, section, 0);
+    return 1;
+}
+
+/* Starts what the Triangle menu's partner entries start (--partner; 4 scold, 15 praise, 3 sleep), once the Tamer
+ * walks freely, as the menu does (game_menu.c: partnerSetState, then the game time runs on). */
+void partnerSetState(int32_t state);
+
+int Game_PartnerState(int state)
+{
+    if (GAME_STATE != 0 || TAMER_STATE != 0 || IS_SCRIPT_PAUSED != 1 || PARTNER_STATE != 1) return 0;
+    printf("[test] partner state %d; discipline %d, happiness %d\n", state, PARTNER_PARA.discipline,
+           PARTNER_PARA.happiness);
+    partnerSetState(state);
+    return 1;
+}
+
+/* Evolves the partner into TYPE (--evolve) the way an evolution item does (item.c: EVOLUTION_TARGET, state 13). */
+extern int16_t EVOLUTION_TARGET;
+
+int Game_Evolve(int type)
+{
+    if (GAME_STATE != 0 || TAMER_STATE != 0 || IS_SCRIPT_PAUSED != 1 || PARTNER_STATE != 1) return 0;
+    printf("[test] evolve the partner (type %ld) into type %d\n", (long)PARTNER_ENTITY.digimonEntity.entity.type,
+           type);
+    EVOLUTION_TARGET = (int16_t)type;
+    partnerSetState(13);
     return 1;
 }
 

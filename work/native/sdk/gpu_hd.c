@@ -21,6 +21,7 @@
 #include "dw1_native.h"
 #include "gpu.h"
 #include "gpu_hd.h"
+#include "host.h"
 
 /* Thread entries realign the stack on 32-bit x86 (as main in host/main.c). */
 #if defined(__i386__)
@@ -53,6 +54,7 @@ typedef struct {
     int textured, gouraud, semi, abr, precise;
     int x0, y0, w, h, u0, v0, r, g, b; /* rectangles */
     const uint16_t *page;              /* background art: the smooth page (256*S square) to sample, or NULL */
+    int cutout;                        /* a map overlay showing the background under it (overlay_cutout) */
 } Cmd;
 
 #define OX(s) ((s)->x - (s)->m) /* VRAM x of surface column 0 */
@@ -233,6 +235,7 @@ static void start_workers(void)
 /* Every part of the current work (the queue, or job) on the workers and the calling thread. */
 static void run_parts(void)
 {
+    uint64_t t = Host_ProfileStart();
     int i;
 
     if (done == NULL) {
@@ -245,17 +248,35 @@ static void run_parts(void)
     for (i = 0; i < nworkers; i++) {
         SDL_WaitSemaphore(done);
     }
+    Host_ProfileEnd(HOST_PROF_HD, t);
 }
 
-/* Draws the queue into the surfaces. */
+static int shown_x, shown_y, shown_w, shown_h; /* the display area (GpuHd_Display), 0 x 0 until set */
+static int contains(const Surf *s, int x, int y, int w, int h);
+
+/* 1: s holds the displayed area, so writing it changes the picture (serial) */
+static int shows(const Surf *s)
+{
+    return shown_w == 0 || s == NULL || contains(s, shown_x, shown_y, shown_w, shown_h);
+}
+
+/* Draws the queue into the surfaces. The serial changes only when it drew into the displayed surface: drawing the
+   next frame into the other buffer does not make the shown picture new. */
 static void flush(void)
 {
+    int i, shown = shown_w == 0;
+
     if (queued == 0) {
         return;
     }
+    for (i = 0; i < queued && !shown; i++) {
+        shown = shows(queue[i].s);
+    }
     run_parts();
     queued = 0;
-    serial++;
+    if (shown) {
+        serial++;
+    }
 }
 
 /* fn(part, parts, arg) for every part on the drawing threads and the calling thread (after a flush). */
@@ -288,6 +309,7 @@ static Cmd *push(int type, Surf *s, const GpuState *st)
     c->s = s;
     c->st = *st;
     c->page = NULL;
+    c->cutout = 0;
     return c;
 }
 
@@ -360,6 +382,15 @@ void GpuHd_Register(int x, int y, int w, int h)
     nsurf++;
 }
 
+void GpuHd_Display(int x, int y, int w, int h)
+{
+    GpuHd_Register(x, y, w, h);
+    shown_x = x;
+    shown_y = y;
+    shown_w = w;
+    shown_h = h;
+}
+
 /* The surface holding the current draw area (allocated), or NULL. */
 static Surf *target(const GpuState *st)
 {
@@ -408,14 +439,24 @@ static void hd_clip(const GpuState *st, const Surf *s, int *x0, int *y0, int *x1
 #define SRC_W (256 + 2 * BORDER)
 
 typedef struct {
+    int u0, v0, w, h; /* texels in the page */
+    int piece;        /* the HD pack's picture of it (art_pieces), or -1 */
+} PageArt;
+
+typedef struct {
     int used;
     int tx, ty, mode, cx, cy; /* texture page in VRAM, 0 4-bit / 1 8-bit, palette */
     int dirty;
     unsigned last;            /* frame of the last use (eviction) */
     uint16_t *px;             /* 256*S x 256*S PS1 colours, 0 transparent */
+    PageArt *art;             /* map image pages: the overlay pieces drawn from it (piece_note), nart of them */
+    int nart;
+    unsigned art_serial;      /* overlay_serial when they were noted */
 } Page;
 
 static Page pages[MAX_PAGES];
+static unsigned overlay_serial = 1; /* writes to the map images (VRAM x 384.., y 0..255): overlay_cutout, pieces */
+static Page *last_page;             /* the one smooth_page returned last */
 static int smooth_maps = 1;
 static int hd_debug = -1;
 static unsigned frame_no;
@@ -443,11 +484,24 @@ int GpuHd_IsMapPrim(const void *packet)
     return 0;
 }
 
+static int nbgq; /* map tiles queued this frame (overlay_cutout) */
+
+static Uint64 piece_load_ns; /* DW1_HD_DEBUG: piece pictures loaded this frame, and the time it took */
+static int piece_loads;
+
 void GpuHd_ClearMapPrims(void)
 {
+    if (piece_loads > 0 && hd_debug > 0) {
+        printf("[gpu] HD pack: %d piece pictures in %.0f ms\n", piece_loads, (double)piece_load_ns / 1e6);
+    }
+    piece_loads = 0;
+    piece_load_ns = 0;
     nmarks = 0;
+    nbgq = 0;
     frame_no++;
 }
+
+static void art_release(void);
 
 static void release_pages(void)
 {
@@ -455,9 +509,13 @@ static void release_pages(void)
 
     for (i = 0; i < MAX_PAGES; i++) {
         free(pages[i].px);
+        free(pages[i].art);
         pages[i].px = NULL;
+        pages[i].art = NULL;
+        pages[i].nart = 0;
         pages[i].used = 0;
     }
+    art_release();
 }
 
 void GpuHd_SetSmoothMaps(int on)
@@ -632,7 +690,7 @@ static void job_alpha(int part, int parts, void *arg)
     }
 }
 
-static void build_page(Page *e)
+static void build_smooth(Page *e)
 {
     static Build b;
     static float *tmp;
@@ -659,11 +717,967 @@ static void build_page(Page *e)
             b.tmp = tmp;
             parallel(job_rows, &b);
             parallel(job_cols, &b);
-            e->dirty = 0;
             return;
         }
     }
     parallel(job_alpha, &b);
+}
+
+/* ---- background art: upscaled tiles (an HD pack) ----
+ *
+ * A pack (work/tools/hd_tiles.py) is a folder: index.txt ("dw1 hd backgrounds 1", "scale P", then a "<hash> <map>"
+ * line per tile), <map>/<hash>.png (the tile P times larger, upscaled through the map's palette 0) and
+ * <map>/palettes.bin (the map's palettes as in its .TFS, 256 colours each). A tile slot's picture is found by the
+ * FNV-1a hash of its 128 x 128 texels in VRAM (the .TFS bytes); of the maps with that tile, the one with a palette
+ * nearest the current one is used. The pictures are made from palette 0; under any other palette (evening, night,
+ * the steps between them) a pixel takes, from each of the 2 x 2 texels around it, that texel's current colour plus
+ * the pixel's own difference from the texel's palette-0 colour (scaled as the texel's brightness changed), weighted
+ * by distance and by how alike the pixel is to that texel in palette 0. Under palette 0 the picture is drawn as it
+ * is. Tiles the pack does not have keep the smooth copy. */
+
+#define ART_CACHE 32
+#define ART_MAX_MAPS 512
+#define ART_SIGMA2 400.0f /* how alike two colours count as alike: within about 20 of 255 */
+
+typedef struct {
+    uint64_t key;
+    int map;
+} ArtKey;
+
+typedef struct {
+    char name[16];
+    int npal;
+    uint16_t pal[8][256];
+} ArtMap;
+
+typedef struct {
+    uint64_t key;
+    int map, s, used; /* used: loaded or failed */
+    unsigned last;
+    uint8_t *rgb; /* 128*s squared, 8-bit RGB; NULL when the picture would not load */
+} Art;
+
+static char art_dir[1024];
+static int art_read;   /* index.txt read (or found missing) */
+static int art_on = 1;
+static int art_scale;  /* the pack's */
+static ArtKey *art_keys;
+static int nart_keys, art_keys_cap;
+static ArtMap *art_maps;
+static int nart_maps;
+static Art art_cache[ART_CACHE];
+static unsigned art_tick;
+static unsigned slots_serial = 1, slots_hashed; /* writes to the tile slots; the one slot_key is of */
+static uint64_t slot_key[12];
+static int slot_map[12];
+
+/* overlay pieces ("upscaled overlay pieces" below) */
+#define MAX_PAGE_PIECES 128
+#define PIECE_CACHE 256
+#define OVERLAY_X 384
+
+typedef struct {
+    uint64_t key;
+    int map;
+    char name[40];
+    uint16_t *pal; /* read at first use */
+    int npal;
+} ArtPiece;
+
+typedef struct {
+    int piece, s, used;
+    unsigned last;
+    uint8_t *rgb; /* w*s x h*s 8-bit RGB, NULL when it would not load */
+} PieceArt;
+
+static ArtPiece *art_pieces;
+static int nart_pieces, art_pieces_cap;
+static PieceArt piece_cache[PIECE_CACHE];
+static unsigned piece_tick;
+static int current_map = -1; /* the map most tile slots come from (art_prepare) */
+
+static int cmp_art_piece(const void *a, const void *b)
+{
+    const ArtPiece *x = a, *y = b;
+
+    return x->key < y->key ? -1 : x->key > y->key ? 1 : 0;
+}
+
+static void piece_add(uint64_t key, int map, const char *name)
+{
+    if (nart_pieces == art_pieces_cap) {
+        int cap = art_pieces_cap ? art_pieces_cap * 2 : 1024;
+        ArtPiece *p = realloc(art_pieces, (size_t)cap * sizeof(ArtPiece));
+        if (p == NULL) {
+            return;
+        }
+        art_pieces = p;
+        art_pieces_cap = cap;
+    }
+    memset(&art_pieces[nart_pieces], 0, sizeof(ArtPiece));
+    art_pieces[nart_pieces].key = key;
+    art_pieces[nart_pieces].map = map;
+    snprintf(art_pieces[nart_pieces].name, sizeof(art_pieces[nart_pieces].name), "%s", name);
+    nart_pieces++;
+}
+
+
+static void pieces_release(int forget);
+
+static void art_release(void)
+{
+    int i;
+
+    for (i = 0; i < ART_CACHE; i++) {
+        free(art_cache[i].rgb);
+        memset(&art_cache[i], 0, sizeof(Art));
+    }
+    pieces_release(0);
+}
+
+static void pages_dirty(void)
+{
+    int i;
+
+    for (i = 0; i < MAX_PAGES; i++) {
+        pages[i].dirty = 1;
+    }
+}
+
+void GpuHd_SetArtPack(const char *dir)
+{
+    flush();
+    art_release();
+    pieces_release(1);
+    free(art_keys);
+    free(art_maps);
+    art_keys = NULL;
+    art_maps = NULL;
+    nart_keys = art_keys_cap = nart_maps = 0;
+    snprintf(art_dir, sizeof(art_dir), "%s", dir != NULL ? dir : "");
+    art_read = 0;
+    pages_dirty();
+}
+
+void GpuHd_SetArt(int on)
+{
+    if ((on != 0) != art_on) {
+        flush();
+        art_on = on != 0;
+        pages_dirty();
+    }
+}
+
+int GpuHd_ArtOn(void)
+{
+    return art_on;
+}
+
+static uint64_t hex64(const char *s, const char **end)
+{
+    uint64_t v = 0;
+    int n = 0;
+
+    for (;; s++, n++) {
+        int d = *s >= '0' && *s <= '9' ? *s - '0' : *s >= 'a' && *s <= 'f' ? *s - 'a' + 10
+              : *s >= 'A' && *s <= 'F' ? *s - 'A' + 10 : -1;
+        if (d < 0) {
+            break;
+        }
+        v = v << 4 | (uint64_t)d;
+    }
+    *end = n == 16 ? s : NULL;
+    return v;
+}
+
+static int cmp_art_key(const void *a, const void *b)
+{
+    const ArtKey *x = a, *y = b;
+
+    return x->key < y->key ? -1 : x->key > y->key ? 1 : x->map - y->map;
+}
+
+/* The map's entry (its palettes read now), or -1. */
+static int art_map(const char *name)
+{
+    char path[1200];
+    FILE *f;
+    ArtMap *m;
+    int i;
+
+    for (i = 0; i < nart_maps; i++) {
+        if (strcmp(art_maps[i].name, name) == 0) {
+            return i;
+        }
+    }
+    if (nart_maps == ART_MAX_MAPS || strlen(name) >= sizeof(m->name)) {
+        return -1;
+    }
+    m = &art_maps[nart_maps];
+    snprintf(m->name, sizeof(m->name), "%s", name);
+    snprintf(path, sizeof(path), "%s/%s/palettes.bin", art_dir, name);
+    f = fopen(path, "rb");
+    if (f == NULL) {
+        return -1;
+    }
+    m->npal = (int)fread(m->pal, 512, 8, f);
+    fclose(f);
+    return m->npal > 0 ? nart_maps++ : -1;
+}
+
+static void art_index(void)
+{
+    char path[1200], line[256], name[64];
+    FILE *f;
+
+    if (art_read) {
+        return;
+    }
+    art_read = 1;
+    if (art_dir[0] == 0) {
+        return;
+    }
+    snprintf(path, sizeof(path), "%s/index.txt", art_dir);
+    f = fopen(path, "r");
+    if (f == NULL) {
+        printf("[gpu] no HD pack in %s\n", art_dir);
+        return;
+    }
+    if (fgets(line, sizeof(line), f) == NULL || strncmp(line, "dw1 hd backgrounds 1", 20) != 0 ||
+        fgets(line, sizeof(line), f) == NULL || sscanf(line, "scale %d", &art_scale) != 1 || art_scale < 1 ||
+        art_scale > 8 || (art_maps = calloc(ART_MAX_MAPS, sizeof(ArtMap))) == NULL) {
+        printf("[gpu] %s: not an HD pack index\n", path);
+        fclose(f);
+        return;
+    }
+    while (fgets(line, sizeof(line), f)) {
+        const char *rest;
+        uint64_t key;
+        int m;
+        if (line[0] == 'P' && line[1] == ' ') { /* an overlay piece: P <hash> <map> <name> */
+            char pname[64];
+            key = hex64(line + 2, &rest);
+            if (rest != NULL && sscanf(rest, " %63s %63s", name, pname) == 2 && (m = art_map(name)) >= 0) {
+                piece_add(key, m, pname);
+            }
+            continue;
+        }
+        key = hex64(line, &rest);
+        if (rest == NULL || sscanf(rest, " %63s", name) != 1 || (m = art_map(name)) < 0) {
+            continue;
+        }
+        if (nart_keys == art_keys_cap) {
+            int cap = art_keys_cap ? art_keys_cap * 2 : 1024;
+            ArtKey *k = realloc(art_keys, (size_t)cap * sizeof(ArtKey));
+            if (k == NULL) {
+                break;
+            }
+            art_keys = k;
+            art_keys_cap = cap;
+        }
+        art_keys[nart_keys].key = key;
+        art_keys[nart_keys++].map = m;
+    }
+    fclose(f);
+    qsort(art_keys, (size_t)nart_keys, sizeof(ArtKey), cmp_art_key);
+    qsort(art_pieces, (size_t)nart_pieces, sizeof(ArtPiece), cmp_art_piece);
+    printf("[gpu] HD pack %s: %d tiles and %d overlay pieces of %d maps at %dx\n", art_dir, nart_keys, nart_pieces,
+           nart_maps, art_scale);
+}
+
+int GpuHd_ArtPack(void)
+{
+    art_index();
+    return nart_keys > 0;
+}
+
+/* FNV-1a 64 of tile slot (sx, sy)'s texels, in their byte order (hd_tiles.py fnv64). */
+static uint64_t slot_hash(int sx, int sy)
+{
+    uint64_t h = 0xCBF29CE484222325ULL;
+    int x, y;
+
+    for (y = 0; y < 128; y++) {
+        const uint16_t *row = &Gpu_Vram[sy * 128 + y][TILE_X + sx * 64];
+        for (x = 0; x < 64; x++) {
+            h = (h ^ (row[x] & 0xFF)) * 0x100000001B3ULL;
+            h = (h ^ (row[x] >> 8)) * 0x100000001B3ULL;
+        }
+    }
+    return h;
+}
+
+/* The hash of a slot of zeros (an empty grid cell, ClearImage). */
+static uint64_t zero_tile_hash(void)
+{
+    static uint64_t h;
+    int k;
+
+    if (h == 0) {
+        h = 0xCBF29CE484222325ULL;
+        for (k = 0; k < 128 * 128; k++) {
+            h *= 0x100000001B3ULL;
+        }
+    }
+    return h;
+}
+
+static int pal_distance(const uint16_t *a, const uint16_t *b)
+{
+    int i, d = 0;
+
+    for (i = 0; i < 256; i++) {
+        int x = a[i], y = b[i];
+        d += abs((x & 31) - (y & 31)) + abs(((x >> 5) & 31) - ((y >> 5) & 31)) + abs(((x >> 10) & 31) - ((y >> 10) & 31));
+    }
+    return d;
+}
+
+/* The map whose picture of tile `key` to use under palette clut, or -1. */
+/* The first entry of tile `key` in the sorted index (nart_keys when none). */
+static int art_first(uint64_t key)
+{
+    int lo = 0, hi = nart_keys;
+
+    while (lo < hi) {
+        int mid = (lo + hi) / 2;
+        if (art_keys[mid].key < key) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    return lo;
+}
+
+/* The map whose picture of tile `key` to use under palette clut, or -1. A tile can be in several maps (variants of
+ * a screen); each map's picture was upscaled with its own neighbours, so the map that has the most of the other tile
+ * slots wins (`votes`, per map index; NULL: none), then the one with a palette nearest the current one. */
+static int art_find_voted(uint64_t key, const uint16_t *clut, const unsigned char *votes)
+{
+    int lo, best = -1, bestv = -1, bestd = 0x7FFFFFFF;
+
+    for (lo = art_first(key); lo < nart_keys && art_keys[lo].key == key; lo++) {
+        const ArtMap *m = &art_maps[art_keys[lo].map];
+        int p, v = votes != NULL ? votes[art_keys[lo].map] : 0;
+        for (p = 0; p < m->npal; p++) {
+            int d = pal_distance(m->pal[p], clut);
+            if (v > bestv || (v == bestv && d < bestd)) {
+                bestv = v;
+                bestd = d;
+                best = art_keys[lo].map;
+            }
+        }
+    }
+    return best;
+}
+
+static int art_find(uint64_t key, const uint16_t *clut)
+{
+    return art_find_voted(key, clut, NULL);
+}
+
+static Art *art_cached(int map, uint64_t key)
+{
+    int i;
+
+    for (i = 0; i < ART_CACHE; i++) {
+        Art *a = &art_cache[i];
+        if (a->used && a->key == key && a->map == map && a->s == scale) {
+            return a;
+        }
+    }
+    return NULL;
+}
+
+/* A tile's picture at the drawing scale as 8-bit RGB, or NULL. Any thread. */
+static uint8_t *art_load(int map, uint64_t key, int s)
+{
+    char path[1200];
+    SDL_Surface *img, *t;
+    uint8_t *out;
+    int n = 128 * s, x, y;
+
+    snprintf(path, sizeof(path), "%s/%s/%08x%08x.png", art_dir, art_maps[map].name, (unsigned)(key >> 32),
+             (unsigned)key);
+    img = SDL_LoadPNG(path);
+    if (img == NULL) {
+        return NULL;
+    }
+    t = img->w == 128 * art_scale && img->h == 128 * art_scale ? SDL_ConvertSurface(img, SDL_PIXELFORMAT_XRGB8888)
+                                                                : NULL;
+    SDL_DestroySurface(img);
+    if (t != NULL && s != art_scale) {
+        img = SDL_ScaleSurface(t, n, n, SDL_SCALEMODE_LINEAR);
+        SDL_DestroySurface(t);
+        t = img;
+    }
+    if (t == NULL) {
+        return NULL;
+    }
+    out = malloc((size_t)n * n * 3);
+    for (y = 0; out != NULL && y < n; y++) {
+        const uint32_t *row = (const uint32_t *)((const uint8_t *)t->pixels + (size_t)y * t->pitch);
+        uint8_t *o = out + (size_t)y * n * 3;
+        for (x = 0; x < n; x++) {
+            o[x * 3] = (uint8_t)(row[x] >> 16);
+            o[x * 3 + 1] = (uint8_t)(row[x] >> 8);
+            o[x * 3 + 2] = (uint8_t)row[x];
+        }
+    }
+    SDL_DestroySurface(t);
+    return out;
+}
+
+typedef struct {
+    int n, map[12];
+    uint64_t key[12];
+    uint8_t *rgb[12];
+} ArtFetch;
+
+static void job_fetch(int part, int parts, void *arg)
+{
+    ArtFetch *f = arg;
+    int i;
+
+    for (i = part; i < f->n; i += parts) {
+        f->rgb[i] = art_load(f->map[i], f->key[i], scale);
+    }
+}
+
+/* Every tile slot's picture for palette clut found and in the cache (the missing ones loaded side by side). */
+static void art_prepare(const uint16_t *clut)
+{
+    static ArtFetch f;
+    static unsigned char votes[ART_MAX_MAPS];
+    Uint64 t0;
+    int i, j;
+
+    if (slots_hashed != slots_serial) {
+        for (i = 0; i < 12; i++) {
+            slot_key[i] = slot_hash(i % 4, i / 4);
+        }
+        slots_hashed = slots_serial;
+        if (hd_debug > 0) { /* DW1_HD_DEBUG: the slots the pack has no picture for (all-zero slots are empty) */
+            static uint64_t logged[64];
+            static int nlogged;
+            for (i = 0; i < 12; i++) {
+                int k;
+                if (art_find(slot_key[i], clut) >= 0 || slot_key[i] == zero_tile_hash()) {
+                    continue;
+                }
+                for (k = 0; k < nlogged && logged[k] != slot_key[i]; k++) {
+                }
+                if (k == nlogged) {
+                    logged[nlogged++ % 64] = slot_key[i];
+                    printf("[gpu] HD pack: no picture for tile %08x%08x (slot %d)\n", (unsigned)(slot_key[i] >> 32),
+                           (unsigned)slot_key[i], i);
+                }
+            }
+        }
+    }
+    /* votes: how many of the 12 slots each map has a picture of (the map on screen has nearly all) */
+    memset(votes, 0, sizeof(votes));
+    for (i = 0; i < 12; i++) {
+        unsigned char seen[ART_MAX_MAPS / 8] = { 0 };
+        int k;
+        for (k = art_first(slot_key[i]); k < nart_keys && art_keys[k].key == slot_key[i]; k++) {
+            int m = art_keys[k].map;
+            if (!(seen[m / 8] & 1 << (m % 8))) {
+                seen[m / 8] |= (unsigned char)(1 << (m % 8));
+                votes[m]++;
+            }
+        }
+    }
+    current_map = -1;
+    for (i = 0, j = 0; i < nart_maps; i++) {
+        if (votes[i] > j) {
+            j = votes[i];
+            current_map = i;
+        }
+    }
+    f.n = 0;
+    art_tick++;
+    for (i = 0; i < 12; i++) {
+        Art *a;
+        slot_map[i] = art_find_voted(slot_key[i], clut, votes);
+        if (slot_map[i] < 0) {
+            continue;
+        }
+        a = art_cached(slot_map[i], slot_key[i]);
+        if (a != NULL) {
+            a->last = art_tick; /* in use: not evicted below */
+            continue;
+        }
+        for (j = 0; j < f.n && !(f.key[j] == slot_key[i] && f.map[j] == slot_map[i]); j++) {
+        }
+        if (j == f.n) {
+            f.map[f.n] = slot_map[i];
+            f.key[f.n++] = slot_key[i];
+        }
+    }
+    if (f.n == 0) {
+        return;
+    }
+    t0 = SDL_GetTicksNS();
+    parallel(job_fetch, &f);
+    if (hd_debug > 0) {
+        printf("[gpu] HD pack: %d pictures in %.0f ms\n", f.n, (double)(SDL_GetTicksNS() - t0) / 1e6);
+    }
+    for (j = 0; j < f.n; j++) {
+        Art *a = &art_cache[0];
+        for (i = 1; i < ART_CACHE && a->used; i++) {
+            if (!art_cache[i].used || art_cache[i].last < a->last) {
+                a = &art_cache[i];
+            }
+        }
+        free(a->rgb);
+        a->used = 1;
+        a->key = f.key[j];
+        a->map = f.map[j];
+        a->s = scale;
+        a->rgb = f.rgb[j];
+        a->last = art_tick;
+        if (a->rgb == NULL) {
+            printf("[gpu] HD pack: %s/%08x%08x.png would not load\n", art_maps[a->map].name,
+                   (unsigned)(a->key >> 32), (unsigned)a->key);
+        }
+    }
+}
+
+typedef struct {
+    Page *e;
+    const uint8_t *rgb;          /* w*S x h*S */
+    int ox, oy, w, h;            /* the rect of the page it goes to, texels */
+    int same;                    /* the current palette is the picture's own */
+    uint16_t cur[256];
+    float c8[256][3], d8[256][3]; /* current and picture colours of each texel value, 0..255 */
+    float k[256][3];             /* how much brighter each became */
+    unsigned char ix[258 * 258]; /* the rect's texels and one texel around ((w + 2) x (h + 2)) */
+} ArtFill;
+
+static const unsigned char bayer4[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
+
+static void job_art(int part, int parts, void *arg)
+{
+    const ArtFill *a = arg;
+    int nw = a->w * scale, nh = a->h * scale, pn = 256 * scale, iw = a->w + 2, X, Y;
+
+    for (Y = part; Y < nh; Y += parts) {
+        const uint8_t *src = a->rgb + (size_t)Y * nw * 3;
+        uint16_t *o = a->e->px + (size_t)(a->oy * scale + Y) * pn + a->ox * scale;
+        const unsigned char *nrow = &a->ix[(Y / scale + 1) * iw + 1];
+        float fy = (Y + 0.5f) / scale - 0.5f;
+        int y0 = (int)floorf(fy);
+        float wy = fy - y0;
+        for (X = 0; X < nw; X++) {
+            uint16_t near = a->cur[nrow[X / scale]], c;
+            float r = src[X * 3], g = src[X * 3 + 1], b = src[X * 3 + 2], dith;
+            int ir, ig, ib;
+            if (EMPTY(near)) {
+                o[X] = near;
+                continue;
+            }
+            if (!a->same) {
+                float fx = (X + 0.5f) / scale - 0.5f, wx, sr = 0, sg = 0, sb = 0, sw = 0;
+                int x0 = (int)floorf(fx), j;
+                wx = fx - x0;
+                for (j = 0; j < 4; j++) {
+                    int i = a->ix[(y0 + (j >> 1) + 1) * iw + x0 + (j & 1) + 1];
+                    const float *d = a->d8[i], *cc = a->c8[i], *k = a->k[i];
+                    float dr = r - d[0], dg = g - d[1], db = b - d[2], w;
+                    if (EMPTY(a->cur[i])) {
+                        continue;
+                    }
+                    w = ((j & 1) ? wx : 1 - wx) * ((j >> 1) ? wy : 1 - wy);
+                    w /= 1.0f + (dr * dr + dg * dg + db * db) * (1.0f / ART_SIGMA2);
+                    sr += w * (cc[0] + k[0] * dr);
+                    sg += w * (cc[1] + k[1] * dg);
+                    sb += w * (cc[2] + k[2] * db);
+                    sw += w;
+                }
+                if (sw > 1e-6f) {
+                    r = sr / sw;
+                    g = sg / sw;
+                    b = sb / sw;
+                }
+            }
+            /* to 5 bits a channel, ordered dither at the drawing resolution against banding */
+            dith = (bayer4[Y & 3][X & 3] + 0.5f) / 16.0f;
+            ir = (int)(r * (31.0f / 255.0f) + dith);
+            ig = (int)(g * (31.0f / 255.0f) + dith);
+            ib = (int)(b * (31.0f / 255.0f) + dith);
+            ir = ir < 0 ? 0 : ir > 31 ? 31 : ir;
+            ig = ig < 0 ? 0 : ig > 31 ? 31 : ig;
+            ib = ib < 0 ? 0 : ib > 31 ? 31 : ib;
+            c = (uint16_t)(ir | ig << 5 | ib << 10 | (near & 0x8000));
+            o[X] = c == 0 ? near : c; /* 0 would be transparent */
+        }
+    }
+}
+
+static float c8(int c5)
+{
+    return (float)(c5 << 3 | c5 >> 2);
+}
+
+/* The page's current palette (npal colours) against the picture's own (base). */
+static void art_palette(ArtFill *f, const Page *e, const uint16_t *base, int npal)
+{
+    int i, ch;
+
+    memset(f->cur, 0, sizeof(f->cur));
+    for (i = 0; i < npal; i++) {
+        int c = Gpu_Vram[e->cy & (GPU_VRAM_H - 1)][(e->cx + i) & (GPU_VRAM_W - 1)], d = base[i];
+        f->cur[i] = (uint16_t)c;
+        for (ch = 0; ch < 3; ch++) {
+            f->c8[i][ch] = c8((c >> (5 * ch)) & 31);
+            f->d8[i][ch] = c8((d >> (5 * ch)) & 31);
+            f->k[i][ch] = (f->c8[i][ch] + 16.0f) / (f->d8[i][ch] + 16.0f);
+            f->k[i][ch] = f->k[i][ch] > 2.0f ? 2.0f : f->k[i][ch];
+        }
+    }
+    f->same = memcmp(f->cur, base, (size_t)npal * sizeof(uint16_t)) == 0;
+}
+
+/* Page quarters (bit q: x 128 * (q & 1), y 128 * (q >> 1) texels) that have upscaled art, with their slots. */
+static int art_quarters(const Page *e, int slot[4])
+{
+    uint16_t clut[256];
+    int q, bits = 0;
+
+    art_index();
+    if (nart_keys == 0) {
+        return 0;
+    }
+    for (q = 0; q < 256; q++) {
+        clut[q] = Gpu_Vram[e->cy & (GPU_VRAM_H - 1)][(e->cx + q) & (GPU_VRAM_W - 1)];
+    }
+    art_prepare(clut);
+    for (q = 0; q < 4; q++) {
+        int ax = ((e->tx - TILE_X) * 2 + (q & 1) * 128) % (TILE_W * 2), ay = (e->ty + (q >> 1) * 128) % TILE_H;
+        Art *a;
+        slot[q] = (ay / 128) * 4 + ax / 128;
+        a = slot_map[slot[q]] >= 0 ? art_cached(slot_map[slot[q]], slot_key[slot[q]]) : NULL;
+        if (a != NULL && a->rgb != NULL) {
+            bits |= 1 << q;
+        }
+    }
+    return bits;
+}
+
+static void art_page(Page *e, int bits, const int slot[4])
+{
+    static ArtFill f;
+    int q, x, y;
+
+    for (q = 0; q < 4; q++) {
+        int ax0, ay0;
+        if (!(bits & 1 << q)) {
+            continue;
+        }
+        f.e = e;
+        f.rgb = art_cached(slot_map[slot[q]], slot_key[slot[q]])->rgb;
+        f.ox = (q & 1) * 128;
+        f.oy = (q >> 1) * 128;
+        f.w = f.h = 128;
+        art_palette(&f, e, art_maps[slot_map[slot[q]]].pal[0], 256);
+        ax0 = (e->tx - TILE_X) * 2 + f.ox;
+        ay0 = e->ty + f.oy;
+        for (y = 0; y < 130; y++) {
+            int ay = ((ay0 + y - 1) % TILE_H + TILE_H) % TILE_H;
+            for (x = 0; x < 130; x++) {
+                int ax = ((ax0 + x - 1) % (TILE_W * 2) + TILE_W * 2) % (TILE_W * 2);
+                f.ix[y * 130 + x] = (unsigned char)(Gpu_Vram[ay][TILE_X + ax / 2] >> ((ax & 1) * 8));
+            }
+        }
+        parallel(job_art, &f);
+    }
+}
+
+/* ---- background art: upscaled overlay pieces ----
+ *
+ * The map overlays (walls in front of the characters, flames, water, fences) are pieces of the map images in VRAM
+ * (x 384..767, y 0..255), packed side by side. Each piece is in the pack on its own (work/tools/hd_pieces.py:
+ * "P <hash> <map> <name>" lines, <map>/<name>.png and <name>.pal: its palette, 16 or 256 colours), found by the
+ * FNV-1a hash of its width, height and texels. A piece is noted the first time an overlay draws it (piece_note):
+ * its picture is pasted into the page copy over the smooth one, recoloured for the current palette as the tiles
+ * are, and again whenever the page is rebuilt. New map images drop the notes. */
+
+static int in_overlay(const Page *e)
+{
+    return e->mode < 2 && e->tx >= OVERLAY_X && e->tx < TILE_X && e->ty == 0;
+}
+
+/* Texel (u, v) of page e, as its palette index. */
+static int page_index(const Page *e, int u, int v)
+{
+    const uint16_t *row = Gpu_Vram[(e->ty + v) & (GPU_VRAM_H - 1)];
+    if (e->mode == 1) {
+        return (row[(e->tx + (u >> 1)) & (GPU_VRAM_W - 1)] >> ((u & 1) * 8)) & 0xFF;
+    }
+    return (row[(e->tx + (u >> 2)) & (GPU_VRAM_W - 1)] >> ((u & 3) * 4)) & 0xF;
+}
+
+/* hd_pieces.py fnv64: width and height (2 bytes each, little-endian), then the texels, a byte each. */
+static uint64_t piece_hash(const Page *e, int u0, int v0, int w, int h)
+{
+    uint64_t x = 0xCBF29CE484222325ULL;
+    const unsigned char dims[4] = { (unsigned char)w, (unsigned char)(w >> 8), (unsigned char)h,
+                                    (unsigned char)(h >> 8) };
+    int i, u, v;
+
+    for (i = 0; i < 4; i++) {
+        x = (x ^ dims[i]) * 0x100000001B3ULL;
+    }
+    for (v = v0; v < v0 + h; v++) {
+        for (u = u0; u < u0 + w; u++) {
+            x = (x ^ (uint64_t)page_index(e, u, v)) * 0x100000001B3ULL;
+        }
+    }
+    return x;
+}
+
+static int piece_palette(ArtPiece *p)
+{
+    char path[1200];
+    FILE *f;
+
+    if (p->pal != NULL) {
+        return p->npal;
+    }
+    snprintf(path, sizeof(path), "%s/%s/%s.pal", art_dir, art_maps[p->map].name, p->name);
+    p->pal = calloc(256, sizeof(uint16_t));
+    f = fopen(path, "rb");
+    if (p->pal == NULL || f == NULL) {
+        if (f != NULL) {
+            fclose(f);
+        }
+        p->npal = 0;
+        return 0;
+    }
+    p->npal = (int)fread(p->pal, sizeof(uint16_t), 256, f);
+    fclose(f);
+    return p->npal;
+}
+
+/* The pack's piece for the texels at (u0, v0, w, h) of page e, or -1: of the entries with that hash and the page's
+ * palette size, the one from the map on screen, else the first. */
+static int piece_find(const Page *e, int u0, int v0, int w, int h)
+{
+    uint64_t key = piece_hash(e, u0, v0, w, h);
+    int lo = 0, hi = nart_pieces, best = -1, npal = e->mode == 1 ? 256 : 16;
+
+    while (lo < hi) {
+        int mid = (lo + hi) / 2;
+        if (art_pieces[mid].key < key) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    for (; lo < nart_pieces && art_pieces[lo].key == key; lo++) {
+        if (piece_palette(&art_pieces[lo]) != npal) {
+            continue;
+        }
+        if (best < 0 || art_pieces[lo].map == current_map) {
+            best = lo;
+        }
+    }
+    return best;
+}
+
+/* A picture of w x h texels from the pack at the drawing scale as 8-bit RGB, or NULL. Any thread. */
+static uint8_t *load_picture(const char *path, int w, int h, int s)
+{
+    SDL_Surface *img, *t;
+    uint8_t *out;
+    int nw = w * s, nh = h * s, x, y;
+
+    img = SDL_LoadPNG(path);
+    if (img == NULL) {
+        return NULL;
+    }
+    t = img->w == w * art_scale && img->h == h * art_scale ? SDL_ConvertSurface(img, SDL_PIXELFORMAT_XRGB8888) : NULL;
+    SDL_DestroySurface(img);
+    if (t != NULL && s != art_scale) {
+        img = SDL_ScaleSurface(t, nw, nh, SDL_SCALEMODE_LINEAR);
+        SDL_DestroySurface(t);
+        t = img;
+    }
+    if (t == NULL) {
+        return NULL;
+    }
+    out = malloc((size_t)nw * nh * 3);
+    for (y = 0; out != NULL && y < nh; y++) {
+        const uint32_t *row = (const uint32_t *)((const uint8_t *)t->pixels + (size_t)y * t->pitch);
+        uint8_t *o = out + (size_t)y * nw * 3;
+        for (x = 0; x < nw; x++) {
+            o[x * 3] = (uint8_t)(row[x] >> 16);
+            o[x * 3 + 1] = (uint8_t)(row[x] >> 8);
+            o[x * 3 + 2] = (uint8_t)row[x];
+        }
+    }
+    SDL_DestroySurface(t);
+    return out;
+}
+
+static const uint8_t *piece_picture(int piece, int w, int h)
+{
+    char path[1200];
+    PieceArt *a = &piece_cache[0];
+    int i;
+
+    for (i = 0; i < PIECE_CACHE; i++) {
+        if (piece_cache[i].used && piece_cache[i].piece == piece && piece_cache[i].s == scale) {
+            piece_cache[i].last = ++piece_tick;
+            return piece_cache[i].rgb;
+        }
+        if (!piece_cache[i].used || piece_cache[i].last < a->last) {
+            a = &piece_cache[i];
+        }
+    }
+    snprintf(path, sizeof(path), "%s/%s/%s.png", art_dir, art_maps[art_pieces[piece].map].name, art_pieces[piece].name);
+    free(a->rgb);
+    a->used = 1;
+    a->piece = piece;
+    a->s = scale;
+    a->last = ++piece_tick;
+    {
+        Uint64 t0 = SDL_GetTicksNS();
+        a->rgb = load_picture(path, w, h, scale);
+        piece_load_ns += SDL_GetTicksNS() - t0;
+        piece_loads++;
+    }
+    if (a->rgb == NULL) {
+        printf("[gpu] HD pack: %s would not load\n", path);
+    }
+    return a->rgb;
+}
+
+/* The piece's picture into page e's copy at its rect, recoloured for the page's palette. */
+static void piece_paste(Page *e, const PageArt *pa)
+{
+    static ArtFill f;
+    ArtPiece *p = &art_pieces[pa->piece];
+    int x, y;
+
+    f.rgb = piece_picture(pa->piece, pa->w, pa->h);
+    if (f.rgb == NULL) {
+        return;
+    }
+    f.e = e;
+    f.ox = pa->u0;
+    f.oy = pa->v0;
+    f.w = pa->w;
+    f.h = pa->h;
+    art_palette(&f, e, p->pal, p->npal);
+    for (y = 0; y < pa->h + 2; y++) { /* a piece's neighbours in the image are other pieces: its own edge repeats */
+        int v = pa->v0 + (y == 0 ? 0 : y > pa->h ? pa->h - 1 : y - 1);
+        for (x = 0; x < pa->w + 2; x++) {
+            int u = pa->u0 + (x == 0 ? 0 : x > pa->w ? pa->w - 1 : x - 1);
+            f.ix[y * (pa->w + 2) + x] = (unsigned char)page_index(e, u, v);
+        }
+    }
+    parallel(job_art, &f);
+}
+
+/* An overlay drawn from page e with texture rect [umin, umax) x [vmin, vmax): noted, and its picture put in at
+ * once the first time (the page copy is not rebuilt for it). */
+static void piece_note(Page *e, const GpuVtx *v0, const GpuVtx *v1, const GpuVtx *v2)
+{
+    int umin = v0->u < v1->u ? v0->u : v1->u, umax = v0->u > v1->u ? v0->u : v1->u;
+    int vmin = v0->v < v1->v ? v0->v : v1->v, vmax = v0->v > v1->v ? v0->v : v1->v, i;
+    PageArt *pa;
+
+    umin = v2->u < umin ? v2->u : umin;
+    umax = v2->u > umax ? v2->u : umax;
+    vmin = v2->v < vmin ? v2->v : vmin;
+    vmax = v2->v > vmax ? v2->v : vmax;
+    if (!art_on || nart_pieces == 0 || !in_overlay(e) || umax <= umin || vmax <= vmin || umax > 256 || vmax > 256) {
+        return;
+    }
+    if (e->art == NULL && (e->art = calloc(MAX_PAGE_PIECES, sizeof(PageArt))) == NULL) {
+        return;
+    }
+    if (e->art_serial != overlay_serial) {
+        e->nart = 0;
+        e->art_serial = overlay_serial;
+    }
+    for (i = 0; i < e->nart; i++) {
+        pa = &e->art[i];
+        if (pa->u0 == umin && pa->v0 == vmin && pa->w == umax - umin && pa->h == vmax - vmin) {
+            return;
+        }
+    }
+    if (e->nart == MAX_PAGE_PIECES) {
+        return;
+    }
+    pa = &e->art[e->nart++];
+    pa->u0 = umin;
+    pa->v0 = vmin;
+    pa->w = umax - umin;
+    pa->h = vmax - vmin;
+    pa->piece = piece_find(e, pa->u0, pa->v0, pa->w, pa->h);
+    if (hd_debug > 0) {
+        printf("[gpu] map overlay piece %dx%d at %d,%d of page %d,%d: %s\n", pa->w, pa->h, pa->u0, pa->v0, e->tx, e->ty,
+               pa->piece >= 0 ? art_pieces[pa->piece].name : "not in the pack");
+    }
+    if (pa->piece >= 0) {
+        piece_paste(e, pa);
+    }
+}
+
+/* The loaded pictures freed; forget: the pack's list of pieces too (another pack). */
+static void pieces_release(int forget)
+{
+    int i;
+
+    for (i = 0; i < PIECE_CACHE; i++) {
+        free(piece_cache[i].rgb);
+        memset(&piece_cache[i], 0, sizeof(PieceArt));
+    }
+    if (forget) {
+        for (i = 0; i < nart_pieces; i++) {
+            free(art_pieces[i].pal);
+        }
+        free(art_pieces);
+        art_pieces = NULL;
+        nart_pieces = art_pieces_cap = 0;
+    }
+}
+
+/* The noted pieces back into a rebuilt page copy (a new palette, a VRAM write). */
+static void pieces_repaste(Page *e)
+{
+    int i;
+
+    if (!art_on || e->art == NULL || !in_overlay(e)) {
+        return;
+    }
+    if (e->art_serial != overlay_serial) {
+        e->nart = 0; /* new map images: noted again as they are drawn */
+        e->art_serial = overlay_serial;
+        return;
+    }
+    for (i = 0; i < e->nart; i++) {
+        if (e->art[i].piece >= 0) {
+            piece_paste(e, &e->art[i]);
+        }
+    }
+}
+
+static void build_page(Page *e)
+{
+    int slot[4], art = art_on && in_tiles(e) ? art_quarters(e, slot) : 0;
+
+    if (art != 15) {
+        build_smooth(e);
+    }
+    if (art) {
+        art_page(e, art, slot);
+    }
+    pieces_repaste(e);
     e->dirty = 0;
 }
 
@@ -706,11 +1720,13 @@ static const uint16_t *smooth_page(const GpuTex *t)
         e->cx = t->cx;
         e->cy = t->cy;
         e->dirty = 1;
+        e->nart = 0;
     }
     if (e->dirty) {
         build_page(e);
     }
     e->last = frame_no;
+    last_page = e;
     return e->px;
 }
 
@@ -720,10 +1736,17 @@ static int overlap(int x0, int y0, int w0, int h0, int x1, int y1, int w1, int h
 }
 
 /* A VRAM write of the rect x, y, w, h: the copies that read it are rebuilt at their next use. */
+
 static void pages_touched(int x, int y, int w, int h)
 {
     int i;
 
+    if (overlap(x, y, w, h, TILE_X, 0, TILE_W, TILE_H)) {
+        slots_serial++; /* the tile slots' hashes are taken again */
+    }
+    if (overlap(x, y, w, h, 384, 0, TILE_X - 384, 256)) {
+        overlay_serial++; /* new map images: their cut-out decisions are made again */
+    }
     for (i = 0; i < MAX_PAGES; i++) {
         Page *e = &pages[i];
         if (!e->used || e->dirty) {
@@ -895,6 +1918,238 @@ static int precise_fits(const GpuVtx *v0, const GpuVtx *v1, const GpuVtx *v2)
     return maxx - minx < 16384.0f && maxy - miny < 16384.0f;
 }
 
+/* ---- map overlays over the background ----
+ *
+ * The map overlays (the cut-outs the game draws in front of the characters) mostly show the background picture
+ * under them from a copy of their own: other palettes (16 colours for the 4-bit ones), and a texel off where one is
+ * drawn a texel short (buildMapOverlayPrim). Such an overlay takes the colours of the tile under each of its
+ * pixels (draw_tri), so it does not show as a patch on smooth or upscaled art. Which ones: when queued, its texels
+ * are compared with those of the map tiles queued under it this frame, in 8 x 8 blocks of means (noise and a
+ * one-texel shift do not count); when nearly all blocks agree it is a cut-out. Overlays that show something else
+ * (animations: flames, water) keep their own art. */
+
+#define MAX_BGQ 32
+#define CUT_BLOCK 8
+#define CUT_MATCH 2.0f  /* block means within this many 5-bit steps in every channel */
+#define CUT_SHARE 0.6f /* of the blocks with art (silhouette edges blended into black differ) */
+
+typedef struct {
+    int x0, y0, x1, y1; /* VRAM pixels covered, inclusive */
+    GpuState st;
+    GpuTex t;
+    double m[6]; /* u = m0 + m1 x + m2 y, v = m3 + m4 x + m5 y */
+} BgQuad;
+
+static BgQuad bgq[MAX_BGQ]; /* the map tiles queued this frame (nbgq of them) */
+
+/* The affine texture mapping of a triangle (0: none). */
+static int tri_map(const GpuVtx *v0, const GpuVtx *v1, const GpuVtx *v2, double m[6])
+{
+    double x1 = v1->x - v0->x, y1 = v1->y - v0->y, x2 = v2->x - v0->x, y2 = v2->y - v0->y;
+    double u1 = v1->u - v0->u, u2 = v2->u - v0->u, w1 = v1->v - v0->v, w2 = v2->v - v0->v;
+    double d = x1 * y2 - x2 * y1;
+
+    if (d == 0) {
+        return 0;
+    }
+    m[1] = (u1 * y2 - u2 * y1) / d;
+    m[2] = (x1 * u2 - x2 * u1) / d;
+    m[0] = v0->u - m[1] * v0->x - m[2] * v0->y;
+    m[4] = (w1 * y2 - w2 * y1) / d;
+    m[5] = (x1 * w2 - x2 * w1) / d;
+    m[3] = v0->v - m[4] * v0->x - m[5] * v0->y;
+    return 1;
+}
+
+/* The pixels a quad's triangle covers (the whole quad's for either half), clipped; 0 when none. */
+static int tri_box(const GpuState *st, const GpuVtx *v0, const GpuVtx *v1, const GpuVtx *v2, int b[4])
+{
+    b[0] = v0->x < v1->x ? v0->x : v1->x;
+    b[0] = v2->x < b[0] ? v2->x : b[0];
+    b[1] = v0->y < v1->y ? v0->y : v1->y;
+    b[1] = v2->y < b[1] ? v2->y : b[1];
+    b[2] = (v0->x > v1->x ? v0->x : v1->x);
+    b[2] = (v2->x > b[2] ? v2->x : b[2]) - 1;
+    b[3] = (v0->y > v1->y ? v0->y : v1->y);
+    b[3] = (v2->y > b[3] ? v2->y : b[3]) - 1;
+    b[0] = b[0] < st->clip_x0 ? st->clip_x0 : b[0];
+    b[1] = b[1] < st->clip_y0 ? st->clip_y0 : b[1];
+    b[2] = b[2] > st->clip_x1 ? st->clip_x1 : b[2];
+    b[3] = b[3] > st->clip_y1 ? st->clip_y1 : b[3];
+    return b[0] <= b[2] && b[1] <= b[3];
+}
+
+static void note_tile(const GpuState *st, const GpuVtx *v0, const GpuVtx *v1, const GpuVtx *v2, const GpuTex *t)
+{
+    BgQuad *q = &bgq[nbgq];
+    int b[4];
+
+    if (nbgq == MAX_BGQ || !tri_box(st, v0, v1, v2, b) || !tri_map(v0, v1, v2, q->m)) {
+        return;
+    }
+    if (nbgq > 0 && q[-1].x0 == b[0] && q[-1].y0 == b[1] && q[-1].x1 == b[2] && q[-1].y1 == b[3] &&
+        q[-1].t.tx == t->tx && q[-1].t.ty == t->ty) {
+        return; /* the quad's other half */
+    }
+    q->x0 = b[0];
+    q->y0 = b[1];
+    q->x1 = b[2];
+    q->y1 = b[3];
+    q->st = *st;
+    q->t = *t;
+    nbgq++;
+}
+
+static uint16_t map_texel(const GpuState *st, const GpuTex *t, const double m[6], int x, int y)
+{
+    return texel(st, t, (int)floor(m[0] + m[1] * x + m[2] * y + 1.0 / 512),
+                 (int)floor(m[3] + m[4] * x + m[5] * y + 1.0 / 512));
+}
+
+/* Decisions per overlay picture (its texture rect and palette), kept across frames: a picture is judged again only
+ * when more of it is on screen than when it was last judged, so one that scrolls in and out of view does
+ * not change its mind with each frame's visible part (the Underground Pond's tunnel wall matched its background
+ * on 54-56% of its blocks and crossed the threshold at some camera positions: the wall came and went). Dropped
+ * when the map images in VRAM change. */
+#define CUT_MEMO 128
+
+typedef struct {
+    int tx, ty, cx, cy, mode, u0, v0, u1, v1;
+    unsigned serial, seen;
+    int blocks, cut; /* the view it was judged on (blocks), and the answer */
+} CutMemo;
+
+static CutMemo cut_memo[CUT_MEMO];
+
+static CutMemo *cut_memo_find(const GpuTex *t, const GpuVtx *v0, const GpuVtx *v1, const GpuVtx *v2, int *fresh)
+{
+    int u0 = v0->u < v1->u ? v0->u : v1->u, u1 = v0->u > v1->u ? v0->u : v1->u;
+    int w0 = v0->v < v1->v ? v0->v : v1->v, w1 = v0->v > v1->v ? v0->v : v1->v;
+    CutMemo *e, *old = &cut_memo[0];
+    int i;
+
+    u0 = v2->u < u0 ? v2->u : u0;
+    u1 = v2->u > u1 ? v2->u : u1;
+    w0 = v2->v < w0 ? v2->v : w0;
+    w1 = v2->v > w1 ? v2->v : w1;
+    for (i = 0; i < CUT_MEMO; i++) {
+        e = &cut_memo[i];
+        if (e->serial == overlay_serial && e->tx == t->tx && e->ty == t->ty && e->cx == t->cx && e->cy == t->cy &&
+            e->mode == t->mode && e->u0 == u0 && e->v0 == w0 && e->u1 == u1 && e->v1 == w1) {
+            *fresh = 0;
+            return e;
+        }
+        if (e->serial != overlay_serial || e->seen < old->seen) {
+            old = e;
+        }
+    }
+    memset(old, 0, sizeof(*old));
+    old->tx = t->tx;
+    old->ty = t->ty;
+    old->cx = t->cx;
+    old->cy = t->cy;
+    old->mode = t->mode;
+    old->u0 = u0;
+    old->v0 = w0;
+    old->u1 = u1;
+    old->v1 = w1;
+    old->serial = overlay_serial;
+    old->blocks = -1;
+    *fresh = 1;
+    return old;
+}
+
+static int overlay_cutout(const GpuState *st, const GpuVtx *v0, const GpuVtx *v1, const GpuVtx *v2, const GpuTex *t)
+{
+    static int last[9]; /* the quad's other half: box, page, palette, frame; and the answer */
+    double m[6];
+    int b[4], bx, by, blocks = 0, alike = 0, hint = 0, cut, fresh;
+    CutMemo *memo;
+    int inner = 0, hist[5] = { 0 }; /* blocks wholly inside the overlay's art; their worst channel's mean
+                                       difference in 5-bit steps: <=2, <=4, <=6, <=10, more */
+
+    if (nbgq == 0 || !tri_box(st, v0, v1, v2, b) || !tri_map(v0, v1, v2, m)) {
+        return 0;
+    }
+    if (last[0] == b[0] && last[1] == b[1] && last[2] == b[2] && last[3] == b[3] && last[4] == t->tx &&
+        last[5] == t->ty && last[6] == t->cx && last[7] == (int)frame_no) {
+        return last[8];
+    }
+    for (by = b[1]; by <= b[3]; by += CUT_BLOCK) {
+        for (bx = b[0]; bx <= b[2]; bx += CUT_BLOCK) {
+            float so[3] = { 0, 0, 0 }, sb[3] = { 0, 0, 0 };
+            int n = 0, x, y, k;
+            for (y = by; y < by + CUT_BLOCK && y <= b[3]; y += 2) {
+                for (x = bx; x < bx + CUT_BLOCK && x <= b[2]; x += 2) {
+                    const BgQuad *q = &bgq[hint];
+                    uint16_t o, g;
+                    if (!(x >= q->x0 && x <= q->x1 && y >= q->y0 && y <= q->y1)) {
+                        for (q = NULL, k = 0; k < nbgq && q == NULL; k++) {
+                            if (x >= bgq[k].x0 && x <= bgq[k].x1 && y >= bgq[k].y0 && y <= bgq[k].y1) {
+                                q = &bgq[k];
+                                hint = k;
+                            }
+                        }
+                        if (q == NULL) {
+                            continue;
+                        }
+                    }
+                    o = map_texel(st, t, m, x, y);
+                    if (EMPTY(o)) {
+                        continue;
+                    }
+                    g = map_texel(&q->st, &q->t, q->m, x, y);
+                    for (k = 0; k < 3; k++) {
+                        so[k] += (o >> (5 * k)) & 31;
+                        sb[k] += (g >> (5 * k)) & 31;
+                    }
+                    n++;
+                }
+            }
+            if (n < 4) {
+                continue; /* mostly empty, or no tile under it: no say */
+            }
+            blocks++;
+            alike += fabsf(so[0] - sb[0]) <= CUT_MATCH * n && fabsf(so[1] - sb[1]) <= CUT_MATCH * n &&
+                     fabsf(so[2] - sb[2]) <= CUT_MATCH * n;
+            if (n == (CUT_BLOCK / 2) * (CUT_BLOCK / 2)) { /* every sample art over a tile: inside the silhouette */
+                float d = 0;
+                for (k = 0; k < 3; k++) {
+                    float e = fabsf(so[k] - sb[k]) / n;
+                    d = e > d ? e : d;
+                }
+                inner++;
+                hist[d <= 2 ? 0 : d <= 4 ? 1 : d <= 6 ? 2 : d <= 10 ? 3 : 4]++;
+            }
+        }
+    }
+    /* a cut-out: most blocks alike, and inside its silhouette (where only the same picture fits) at most 1 block in
+       50 off by more than 4 steps; measured, every cut-out on 8 screens had none, the tunnel wall 175 of 576 */
+    cut = blocks > 0 && alike >= CUT_SHARE * blocks && (hist[2] + hist[3] + hist[4]) * 50 <= inner;
+    memo = cut_memo_find(t, v0, v1, v2, &fresh);
+    if (fresh || blocks > memo->blocks) { /* judged again on a bigger view only */
+        memo->blocks = blocks;
+        memo->cut = cut;
+    }
+    memo->seen = frame_no;
+    if (hd_debug > 1 || (hd_debug && frame_no % 60 == 0)) { /* DW1_HD_DEBUG=2: every frame */
+        printf("[gpu] map overlay at %d,%d, %dx%d: %d of %d blocks like the tiles; inner %d: %d %d %d %d %d; "
+               "%s%s\n", b[0], b[1], b[2] - b[0] + 1, b[3] - b[1] + 1, alike, blocks, inner, hist[0], hist[1], hist[2],
+               hist[3], hist[4], memo->cut ? "a cut-out" : "own art", cut != memo->cut ? " (as judged earlier)" : "");
+    }
+    cut = memo->cut;
+    last[0] = b[0];
+    last[1] = b[1];
+    last[2] = b[2];
+    last[3] = b[3];
+    last[4] = t->tx;
+    last[5] = t->ty;
+    last[6] = t->cx;
+    last[7] = (int)frame_no;
+    last[8] = cut;
+    return cut;
+}
+
 void GpuHd_Triangle(const GpuState *st, const GpuVtx *v0, const GpuVtx *v1, const GpuVtx *v2, int gouraud,
                     const GpuTex *t, int semi, int abr, int precise)
 {
@@ -925,12 +2180,20 @@ void GpuHd_Triangle(const GpuState *st, const GpuVtx *v0, const GpuVtx *v1, cons
     }
     if (st->smooth && smooth_maps && t != NULL && t->mode < 2 && st->tw_mask_x == 0 && st->tw_mask_y == 0) {
         if (hd_debug < 0) {
-            hd_debug = getenv("DW1_HD_DEBUG") != NULL;
+            hd_debug = getenv("DW1_HD_DEBUG") != NULL ? (atoi(getenv("DW1_HD_DEBUG")) > 1 ? 2 : 1) : 0;
         }
         page = smooth_page(t); /* before push: it may draw the queue */
+        if (page != NULL && st->smooth == 2) {
+            piece_note(last_page, v0, v1, v2);
+        }
     }
     c = push(CMD_TRI, s, st);
     c->page = page;
+    if (page != NULL && st->smooth == 1) {
+        note_tile(st, v0, v1, v2, t);
+    } else if (page != NULL && st->smooth == 2) {
+        c->cutout = overlay_cutout(st, v0, v1, v2, t);
+    }
     c->v[0] = *v0;
     c->v[1] = *v1;
     c->v[2] = *v2;
@@ -1159,14 +2422,16 @@ static void draw_tri(const Cmd *c, int part, int parts)
                         /* a map tile: remembered for the overlays drawn over it */
                         s->bgc[at] = col;
                         s->bgn[at] = near;
-                    } else if (near != 0 && s->bgn[at] == near) {
+                    } else if (c->cutout && !EMPTY(near) && s->bgn[at] != 0) {
                         /* a map overlay showing the same art as the tile under it (the depth cut-outs): the tile's
-                           own smooth colour, so the overlay's edge does not show */
+                           own smooth colour, so the overlay's edge does not show. Overlays with art of their own keep
+                           all of it: taking the tile's colour where a texel happens to match mixed two pictures
+                           pixel by pixel (speckles on the Underground Pond's tunnel wall) */
                         col = (uint16_t)((s->bgc[at] & 0x7FFF) | (near & 0x8000));
                         if (col == 0) {
                             col = near; /* black without the mask bit would be transparent */
                         }
-                    } else if (st->smooth == 2 && near != 0 && hd_debug) {
+                    } else if (st->smooth == 2 && !EMPTY(near) && hd_debug) {
                         col = 0x7C1F; /* DW1_HD_DEBUG: an overlay pixel that is not the tile's art (magenta) */
                     }
                     hshade_texel(st, row + X, col, t->raw, r, g, b, semi, abr, d);
@@ -1400,7 +2665,7 @@ void GpuHd_Fill(int x, int y, int w, int h, uint16_t c)
             }
             memset(s->bgn + (size_t)j * pitch + k0, 0, (size_t)(k1 - k0) * sizeof(uint16_t)); /* no tile there */
         }
-        serial++;
+        serial += shows(s);
     }
 }
 
@@ -1424,15 +2689,38 @@ void GpuHd_Refresh(int x, int y, int w, int h)
                 memset(s->bgn + (size_t)j * PITCH(s) + k0, 0, (size_t)n * sizeof(uint16_t)); /* no tile there */
             }
         }
-        serial++;
+        serial += shows(s);
     }
 }
 
 /* ---- display ---- */
 
+/* The displayed rect of a surface to 32-bit pixels, rows split between the drawing threads. */
+typedef struct {
+    const uint16_t *px; /* the rect's first pixel */
+    int pitch, w, h;    /* surface pixels */
+    uint32_t *out;
+} ShowJob;
+
+static void job_show(int part, int parts, void *arg)
+{
+    const ShowJob *j = arg;
+    int X, Y;
+
+    for (Y = part; Y < j->h; Y += parts) {
+        const uint16_t *row = j->px + (size_t)Y * j->pitch;
+        uint32_t *o = j->out + (size_t)Y * j->w;
+        for (X = 0; X < j->w; X++) {
+            uint16_t c = row[X];
+            uint32_t r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
+            o[X] = (((r << 3) | (r >> 2)) << 16) | (((g << 3) | (g >> 2)) << 8) | ((b << 3) | (b >> 2));
+        }
+    }
+}
+
 int GpuHd_ReadDisplay(int x, int y, int w, int h, uint32_t *out, int *ow, int *oh)
 {
-    int i, X, Y;
+    int i;
 
     if (!GpuHd_On()) {
         return 0;
@@ -1440,27 +2728,22 @@ int GpuHd_ReadDisplay(int x, int y, int w, int h, uint32_t *out, int *ow, int *o
     flush();
     for (i = 0; i < nsurf; i++) {
         Surf *s = &surf[i];
-        int pitch, x0;
+        ShowJob j;
 
         if (!contains(s, x, y, w, h) || !ensure(s)) {
             continue;
         }
-        pitch = PITCH(s);
-        x0 = (x - OX(s)) * scale;
         *ow = w * scale;
         *oh = h * scale;
         if (out == NULL) {
             return 1;
         }
-        for (Y = 0; Y < h * scale; Y++) {
-            const uint16_t *row = s->px + (size_t)((y - s->y) * scale + Y) * pitch + x0;
-            uint32_t *o = out + (size_t)Y * w * scale;
-            for (X = 0; X < w * scale; X++) {
-                uint16_t c = row[X];
-                uint32_t r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
-                o[X] = (((r << 3) | (r >> 2)) << 16) | (((g << 3) | (g >> 2)) << 8) | ((b << 3) | (b >> 2));
-            }
-        }
+        j.pitch = PITCH(s);
+        j.px = s->px + (size_t)(y - s->y) * scale * j.pitch + (size_t)(x - OX(s)) * scale;
+        j.w = w * scale;
+        j.h = h * scale;
+        j.out = out;
+        parallel(job_show, &j);
         return 1;
     }
     return 0;
@@ -1480,7 +2763,7 @@ uint16_t *GpuHd_Pixels(int x, int y, int w, int h, int *pitch)
             continue;
         }
         *pitch = PITCH(s);
-        serial++; /* the caller writes */
+        serial += shows(s); /* the caller writes */
         return s->px + (size_t)(y - s->y) * scale * PITCH(s) + (size_t)(x - OX(s)) * scale;
     }
     return NULL;

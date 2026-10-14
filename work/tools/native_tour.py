@@ -1,5 +1,5 @@
 # Screen tour of the native DW1 exe (Windows python): one run per screen, in parallel, each loading a save, warping to the screen and taking screenshots; reports crashes and stalls and tiles the shots.
-#   python native_tour.py <out dir> --card PATH [--name vanilla] [--disc PATH] [--screens 0-254] [-j 8]
+#   python native_tour.py <out dir> --card PATH [--name vanilla] [--disc PATH] [--screens 0-254] [-j 8] [-- <more dw1 options>]
 import re
 import shutil
 import subprocess
@@ -25,7 +25,7 @@ def parse_range(text):
     return out
 
 
-def run(exe, disc, card, out, screen):
+def run(exe, disc, card, out, screen, extra=()):
     d = out / f"s{screen:03d}"
     if d.exists():
         shutil.rmtree(d)
@@ -34,7 +34,7 @@ def run(exe, disc, card, out, screen):
     cmd = [str(exe), "--disc", disc, "--hidden", "--fast", "--no-movies", "--save-dir", str(d / "cards"),
            "--shot-dir", str(d)]
     cmd += LOAD + ["--warp", f"{WARP_AT}:{screen}:0", "--log-pos", "100", "--shot", ",".join(map(str, SHOTS)),
-                   "--quit-at", str(QUIT)]
+                   "--quit-at", str(QUIT)] + list(extra)
     with open(d / "out.txt", "w", encoding="utf-8") as f:
         try:
             code = subprocess.run(cmd, cwd=d, stdout=f, stderr=subprocess.STDOUT, timeout=180).returncode
@@ -62,10 +62,11 @@ def main():
     out = Path(a[0]).resolve()
     out.mkdir(parents=True, exist_ok=True)
     exe = ROOT / "work/native/build" / opt("--name", "vanilla") / "dw1.exe"
-    disc = opt("--disc", str(ROOT / "Digimon World (USA).cue"))
+    disc = str(Path(opt("--disc", str(ROOT / "Digimon World (USA).cue"))).resolve())   # runs start elsewhere
     screens = parse_range(opt("--screens", "0-254"))
+    extra = a[a.index("--") + 1:] if "--" in a else []   # more dw1 options for every run (--hd 2 --hd-pack DIR)
     with ThreadPoolExecutor(int(opt("-j", "8"))) as ex:
-        results = list(ex.map(lambda s: run(exe, disc, opt("--card"), out, s), screens))
+        results = list(ex.map(lambda s: run(exe, disc, opt("--card"), out, s, extra), screens))
     lines, tiles = [], []
     for screen, status, last, shots in results:
         state = f"VBlank {last[0]}, game state {last[2]}, Tamer state {last[3]}" if last else "no position"

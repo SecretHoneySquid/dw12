@@ -1,5 +1,6 @@
 # Comparison pictures of the native build's drawing (Windows python): replays scenes from a save at the PS1's 1x, at HD with blocky backgrounds and at HD with smooth backgrounds, and writes labelled side-by-side PNGs (full screen and a zoomed detail).
 #   python native_compare.py <out dir> --card PATH [--name g3_wipe] [--disc PATH] [--hd 3] [--scenes green_gym,battle]
+#                            [--modes original,hd,smooth] [--pack LABEL=DIR ...]   (--pack: upscaled backgrounds, gpu_hd.h)
 import shutil
 import subprocess
 import sys
@@ -89,11 +90,17 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     name = opt("--name", "g3_wipe")
     exe = ROOT / "work/native/build" / name / "dw1.exe"
-    disc = opt("--disc", str(ROOT / "work/out" / name / f"{name}.cue"))
+    disc = str(Path(opt("--disc", str(ROOT / "work/out" / name / f"{name}.cue"))).resolve())   # runs start elsewhere
     k = int(opt("--hd", "3"))
     scenes = opt("--scenes", ",".join(SCENES)).split(",")
+    want = opt("--modes", "original,hd,smooth").split(",")
     modes = [(m, label, args if args else ["--hd", str(k), "--backgrounds", "sharp" if m == "hd" else "smooth"])
-             for m, label, args in MODES]
+             for m, label, args in MODES if m in want]
+    packs = [a[i + 1] for i, v in enumerate(a) if v == "--pack"]
+    for j, pk in enumerate(packs):   # LABEL=DIR: the scenes with that HD pack's upscaled backgrounds
+        label, d = pk.split("=", 1)
+        modes.append((f"pack{j}", f"HD + {label}", ["--hd", str(k), "--backgrounds", "upscaled", "--hd-pack",
+                                                     str(Path(d).resolve())]))
     jobs = [(s, m, label, args) for s in scenes for m, label, args in modes]
     work = out / "runs"
     with ThreadPoolExecutor(4) as ex:

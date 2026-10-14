@@ -63,8 +63,9 @@ def read_sector(f, lba):
     return s[24:24 + 2048]  # Mode 2 Form 1 user data
 
 
-def iso_files(image):
-    """{name: (lba, size, path)} for every file in the image's ISO9660 tree (names without ;1)."""
+def iso_files(image, by_path=False):
+    """{name: (lba, size, path)} for every file in the image's ISO9660 tree (names without ;1); by_path: keyed by
+    the path instead, so files with the same name in different directories are all there."""
     out = {}
     with open(image, "rb") as f:
         pvd = read_sector(f, 16)
@@ -87,7 +88,7 @@ def iso_files(image):
                     if flags & 2:
                         walk(ext, sz, prefix + name + "/")
                     else:
-                        out.setdefault(name, (ext, sz, prefix + name))
+                        out.setdefault(prefix + name if by_path else name, (ext, sz, prefix + name))
                 p += ln
 
         walk(root_lba, root_size, "")

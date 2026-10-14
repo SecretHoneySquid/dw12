@@ -5,6 +5,7 @@
  * the next VBlank. Based on the DW2 PC port's psyq/libetc.c (CC0). */
 #include <libetc.h>
 
+#include "gpu_hd.h"
 #include "host.h"
 
 int PadIdentifier;
@@ -44,6 +45,15 @@ int VSync(int mode)
     }
     if (mode == 1) {
         return h;
+    }
+    if (mode > 1) {
+        Host_ProfileFrame(vcount >= pre_vcount + mode);
+    }
+    {
+        /* draw the frame now, while the game waits, so it is ready when the display flips to it */
+        uint64_t t = Host_ProfileStart();
+        GpuHd_Sync();
+        Host_ProfileEnd(HOST_PROF_DRAW, t);
     }
     target = mode > 1 ? pre_vcount + mode - 1 : pre_vcount;
     while (vcount < target) {

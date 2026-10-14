@@ -648,7 +648,7 @@ void Gpu_Gp0(const uint32_t *words, int count)
 void Gpu_SetDisplay(int x, int y, int w, int h, int rgb24)
 {
     if (!rgb24) {
-        GpuHd_Register(x, y, w, h > 480 ? 480 : h);
+        GpuHd_Display(x, y, w, h > 480 ? 480 : h);
     }
     disp.x = x;
     disp.y = y;

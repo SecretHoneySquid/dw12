@@ -39,12 +39,15 @@ def main():
         print(f"imported {card} as {dst}", flush=True)
     print(f"playing {exe.name} ({name}) with {disc}, saves in {saves}", flush=True)
     print("keys: arrows move, X cross, C circle, Z square, V triangle, Q/E L1/R1, 1/3 L2/R2, Enter start, "
-          "Backspace select, F11 or Alt+Enter fullscreen; gamepads work too.\n"
+          "Backspace select, F11 or Alt+Enter fullscreen, F1 test menu (items, stats, evolution); gamepads work too.\n"
           "player 2 (Battle Mode): I J K L move, number pad 2/6/4/8 (or N M B H) cross/circle/square/triangle, "
           "Space start.\n"
           f"keys, window size and picture style: {Path(os.environ['APPDATA']) / 'DW1-Native/settings.ini'} "
           "(written on the first run)", flush=True)
     cmd = [str(exe), "--disc", str(disc), "--save-dir", str(saves)] + theirs
+    pack = ROOT / "work/out/hd/pack"   # the AI-upscaled backgrounds (hd_tiles.py), shared by every build
+    if (pack / "index.txt").exists() and "--hd-pack" not in theirs:
+        cmd += ["--hd-pack", str(pack)]
     if "--detach" in ours:
         # started from play_dw1.bat: no console window stays open; the game's log goes to %APPDATA%\DW1-Native\dw1.log
         log = open(Path(os.environ["APPDATA"]) / "DW1-Native/dw1.log", "w")
