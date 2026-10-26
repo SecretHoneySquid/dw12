@@ -23,29 +23,25 @@ New types in **bold**. Existing paths are unchanged; only targets are added.
 
 | Digimon | Level | Evolves from | Evolves to |
 |---|---|---|---|
-| Koromon | In-Training | Botamon | Agumon, Gabumon, **Veemon**, **Gazimon**, **Candlemon** |
-| Tanemon | In-Training | Yuramon | Palmon, Betamon, **Floramon**, **Mushroomon**, **Gizamon**, **Crabmon** |
+| **Dorimon** | In-Training | **Dodomon** | **Candlemon**, **Veemon**, **Gazimon** |
+| Tanemon | In-Training | Yuramon | Palmon, Betamon, **Floramon**, **Mushroomon** |
 | Tokomon | In-Training | Poyomon | Patamon, Biyomon, **DemiDevimon** |
-| Tsunomon | In-Training | Punimon | Elecmon, Penguinmon, **Gomamon**, **Tapirmon** |
-| **Candlemon** | Rookie | Koromon | Meramon, **Flamedramon**, Bakemon |
-| **Crabmon** | Rookie | Tanemon | Shellmon, Coelamon, **Dolphmon**, Whamon |
+| Tsunomon | In-Training | Punimon | Elecmon, Penguinmon, **Gomamon**, **Tapirmon**, **Gizamon**, **Crabmon** |
+| **Candlemon** | Rookie | **Dorimon** | Meramon, **Flamedramon**, Bakemon |
+| **Crabmon** | Rookie | Tsunomon | Shellmon, Coelamon, **Dolphmon**, Whamon |
 | **DemiDevimon** | Rookie | Tokomon | Devimon, Bakemon, Ogremon, Kokatorimon |
 | **Floramon** | Rookie | Tanemon | **Kiwimon**, Vegiemon, Ninjamon, Whamon |
-| **Gazimon** | Rookie | Koromon | **Apemon**, Garurumon, Ogremon, Drimogemon, Centarumon |
-| **Gizamon** | Rookie | Tanemon | **Dolphmon**, Seadramon, Coelamon, Whamon |
+| **Gazimon** | Rookie | **Dorimon** | **Apemon**, Garurumon, Ogremon, Drimogemon, Centarumon |
+| **Gizamon** | Rookie | Tsunomon | **Dolphmon**, Seadramon, Coelamon, Whamon |
 | **Gomamon** | Rookie | Tsunomon | **Dolphmon**, Whamon, Shellmon |
-| **Mushroomon** | Rookie | Tanemon | Vegiemon, **Kiwimon**, Kuwagamon, Bakemon |
+| **Mushroomon** | Rookie | Tanemon | Vegiemon, **Kiwimon**, Bakemon |
 | **Tapirmon** | Rookie | Tsunomon | **Apemon**, Bakemon, Unimon |
-| **Veemon** | Rookie | Koromon | **Veedramon**, **Flamedramon**, **Raidramon**, Greymon |
-| Biyomon | Rookie | Tokomon | Birdramon, Airdramon, Kokatorimon, Unimon, Kabuterimon, **Kiwimon** |
-| Elecmon | Rookie | Tsunomon | Leomon, Angemon, Bakemon, Kokatorimon, **Raidramon**, **Apemon** |
-| Palmon | Rookie | Tanemon | Kuwagamon, Vegiemon, Ninjamon, Whamon, Coelamon, **Kiwimon** |
-| Penguinmon | Rookie | Tsunomon | Whamon, Shellmon, Garurumon, Frigimon, Mojyamon, **Dolphmon** |
-| **Apemon** | Champion | Elecmon, **Gazimon**, **Tapirmon** | **SaberLeomon**, **Triceramon** |
-| **Dolphmon** | Champion | Penguinmon, **Gizamon**, **Gomamon**, **Crabmon** | MegaSeadramon, Mamemon |
+| **Veemon** | Rookie | **Dorimon** | **Veedramon**, **Flamedramon**, **Raidramon**, Greymon |
+| **Apemon** | Champion | **Gazimon**, **Tapirmon** | **SaberLeomon**, **Triceramon** |
+| **Dolphmon** | Champion | **Gizamon**, **Gomamon**, **Crabmon** | MegaSeadramon, Mamemon |
 | **Flamedramon** | Champion | **Veemon**, **Candlemon** | MetalGreymon, Andromon, **WarGreymon** |
-| **Kiwimon** | Champion | Biyomon, Palmon, **Floramon**, **Mushroomon** | Phoenixmon, Piximon |
-| **Raidramon** | Champion | Elecmon, **Veemon** | **SaberLeomon**, Andromon |
+| **Kiwimon** | Champion | **Floramon**, **Mushroomon** | Phoenixmon, Piximon |
+| **Raidramon** | Champion | **Veemon** | **SaberLeomon**, Andromon |
 | **Veedramon** | Champion | Betamon, **Veemon** | MetalGreymon, Megadramon |
 | Bakemon | Champion | Elecmon, Kunemon, **Candlemon**, **Tapirmon**, **DemiDevimon**, **Mushroomon** | SkullGreymon, Giromon |
 | Centarumon | Champion | Agumon, Gabumon, **Gazimon** | Andromon, Giromon |
@@ -55,7 +51,6 @@ New types in **bold**. Existing paths are unchanged; only targets are added.
 | Garurumon | Champion | Gabumon, Penguinmon, **Gazimon** | SkullGreymon, MegaSeadramon, **SaberLeomon** |
 | Greymon | Champion | Agumon, **Veemon** | MetalGreymon, SkullGreymon, **WarGreymon** |
 | Kokatorimon | Champion | Elecmon, Biyomon, **DemiDevimon** | Phoenixmon, Piximon |
-| Kuwagamon | Champion | Kunemon, Palmon, **Mushroomon** | H-Kabuterimon, Piximon |
 | Leomon | Champion | Elecmon, Patamon | Andromon, Mamemon, **SaberLeomon** |
 | Meramon | Champion | Agumon, **Candlemon** | MetalGreymon, Andromon |
 | Monochromon | Champion | Agumon, Gabumon | MetalGreymon, MetalMamemon, **Triceramon** |
@@ -85,23 +80,23 @@ Which Rookie each In-Training becomes, by the partner's highest stat (rows) and 
 
 | Highest stat | wt 5 | wt 10 | wt 15 | wt 20 | wt 25 | wt 30 |
 |---|---|---|---|---|---|---|
-| HP | **Veemon** | Agumon | Agumon | Agumon | Agumon | Agumon |
-| MP | **Gazimon** | Agumon | Agumon | Agumon | **Candlemon** | **Candlemon** |
-| Off | **Veemon** | Agumon | Agumon | Agumon | Agumon | Agumon |
-| Def | **Gazimon** | Gabumon | Gabumon | Gabumon | **Candlemon** | **Candlemon** |
-| Spd | **Veemon** | Gabumon | Gabumon | Gabumon | Gabumon | Gabumon |
-| Brn | **Gazimon** | Gabumon | Gabumon | Gabumon | **Candlemon** | **Candlemon** |
+| HP | Agumon | Agumon | Agumon | Agumon | Agumon | Agumon |
+| MP | Agumon | Agumon | Agumon | Agumon | Agumon | Agumon |
+| Off | Agumon | Agumon | Agumon | Agumon | Agumon | Agumon |
+| Def | Gabumon | Gabumon | Gabumon | Gabumon | Gabumon | Gabumon |
+| Spd | Gabumon | Gabumon | Gabumon | Gabumon | Gabumon | Gabumon |
+| Brn | Gabumon | Gabumon | Gabumon | Gabumon | Gabumon | Gabumon |
 
 **Tsunomon**
 
 | Highest stat | wt 5 | wt 10 | wt 15 | wt 20 | wt 25 | wt 30 |
 |---|---|---|---|---|---|---|
-| HP | **Gomamon** | Elecmon | Elecmon | Elecmon | Elecmon | Elecmon |
-| MP | **Gomamon** | Penguinmon | Penguinmon | Penguinmon | Penguinmon | Penguinmon |
-| Off | **Tapirmon** | Elecmon | Elecmon | Elecmon | Elecmon | Elecmon |
-| Def | **Gomamon** | Penguinmon | Penguinmon | Penguinmon | Penguinmon | Penguinmon |
-| Spd | **Tapirmon** | Elecmon | Elecmon | Elecmon | Elecmon | Elecmon |
-| Brn | **Tapirmon** | Penguinmon | Penguinmon | Penguinmon | Penguinmon | Penguinmon |
+| HP | **Gomamon** | Elecmon | Elecmon | Elecmon | **Gizamon** | **Gizamon** |
+| MP | **Gomamon** | Penguinmon | Penguinmon | Penguinmon | **Crabmon** | **Crabmon** |
+| Off | **Tapirmon** | Elecmon | Elecmon | Elecmon | **Gizamon** | **Gizamon** |
+| Def | **Gomamon** | Penguinmon | Penguinmon | Penguinmon | **Crabmon** | **Crabmon** |
+| Spd | **Tapirmon** | Elecmon | Elecmon | Elecmon | **Gizamon** | **Gizamon** |
+| Brn | **Tapirmon** | Penguinmon | Penguinmon | Penguinmon | **Crabmon** | **Crabmon** |
 
 **Tokomon**
 
@@ -118,12 +113,12 @@ Which Rookie each In-Training becomes, by the partner's highest stat (rows) and 
 
 | Highest stat | wt 5 | wt 10 | wt 15 | wt 20 | wt 25 | wt 30 |
 |---|---|---|---|---|---|---|
-| HP | **Mushroomon** | Betamon | Betamon | Betamon | **Gizamon** | **Gizamon** |
-| MP | **Floramon** | Palmon | Palmon | Palmon | **Crabmon** | **Crabmon** |
-| Off | **Mushroomon** | **Mushroomon** | Palmon | **Gizamon** | **Gizamon** | **Gizamon** |
-| Def | **Mushroomon** | Betamon | Betamon | Betamon | **Crabmon** | **Crabmon** |
-| Spd | **Floramon** | Palmon | Palmon | Palmon | **Gizamon** | **Gizamon** |
-| Brn | **Floramon** | Palmon | Palmon | Palmon | **Crabmon** | **Crabmon** |
+| HP | **Mushroomon** | Betamon | Betamon | Betamon | Betamon | Betamon |
+| MP | **Floramon** | Palmon | Palmon | Palmon | Palmon | Palmon |
+| Off | **Mushroomon** | **Mushroomon** | Palmon | Palmon | **Mushroomon** | **Mushroomon** |
+| Def | **Mushroomon** | Betamon | Betamon | Betamon | Betamon | Betamon |
+| Spd | **Floramon** | Palmon | Palmon | Palmon | Palmon | Palmon |
+| Brn | **Floramon** | Palmon | Palmon | Palmon | Palmon | Palmon |
 
 ## Balance: evolution odds (simulated)
 
@@ -132,19 +127,16 @@ Share of 20,000 random partners (stats, care mistakes, weight, discipline, happi
 | Evolving Digimon | Before (DW1) | After |
 |---|---|---|
 | Betamon | none 34.8%, Whamon 25.7%, Shellmon 14.9%, Seadramon 13.9%, Coelamon 10.8% | none 32.5%, Whamon 24.7%, Shellmon 14.6%, Seadramon 13.8%, Coelamon 10.5%, Veedramon 4.1% |
-| Elecmon | none 42.0%, Bakemon 25.1%, Kokatorimon 16.6%, Leomon 13.8%, Angemon 2.5% | none 36.8%, Bakemon 23.5%, Kokatorimon 13.7%, Leomon 11.0%, Raidramon 7.0%, Apemon 5.9%, Angemon 2.2% |
+| Greymon | none 82.1%, MetalGreymon 13.2%, SkullGreymon 4.7% | none 78.0%, MetalGreymon 12.9%, SkullGreymon 4.7%, WarGreymon 4.4% |
 | Garurumon | none 90.0%, MegaSeadramon 5.5%, SkullGreymon 4.6% | none 87.0%, SaberLeomon 5.0%, SkullGreymon 4.4%, MegaSeadramon 3.7% |
 | Drimogemon | none 86.7%, MetalGreymon 13.3% | none 81.0%, MetalGreymon 9.9%, Triceramon 9.1% |
-| Biyomon | Kokatorimon 32.0%, Birdramon 28.2%, none 20.9%, Unimon 13.6%, Airdramon 4.7%, Kabuterimon 0.6% | Kokatorimon 30.6%, Birdramon 26.1%, none 20.9%, Unimon 13.1%, Airdramon 4.6%, Kiwimon 4.3%, Kabuterimon 0.5% |
-| Palmon | Whamon 26.6%, none 25.6%, Vegiemon 21.4%, Coelamon 13.7%, Ninjamon 9.8%, Kuwagamon 3.0% | Whamon 25.0%, none 22.8%, Vegiemon 19.7%, Coelamon 11.8%, Ninjamon 9.2%, Kiwimon 8.9%, Kuwagamon 2.7% |
 | Monochromon | none 74.7%, MetalGreymon 13.1%, MetalMamemon 12.2% | none 69.3%, MetalMamemon 11.7%, MetalGreymon 10.5%, Triceramon 8.5% |
 | Leomon | none 83.5%, Andromon 13.3%, Mamemon 3.1% | none 79.0%, Andromon 12.5%, SaberLeomon 5.4%, Mamemon 3.1% |
-| Penguinmon | none 28.7%, Whamon 25.0%, Frigimon 19.4%, Mojyamon 12.6%, Garurumon 9.7%, Shellmon 4.5% | Whamon 24.3%, none 23.9%, Frigimon 15.9%, Mojyamon 11.3%, Dolphmon 11.2%, Garurumon 9.2%, Shellmon 4.3% |
 | **Veedramon** | (new) | none 75.3%, MetalGreymon 13.4%, Megadramon 11.2% |
 | **Veemon** | (new) | none 44.6%, Veedramon 24.4%, Flamedramon 21.9%, Raidramon 7.8%, Greymon 1.4% |
 | **Gazimon** | (new) | none 31.2%, Centarumon 22.7%, Drimogemon 22.2%, Garurumon 9.8%, Apemon 7.9%, Ogremon 6.3% |
 | **Gizamon** | (new) | none 30.3%, Whamon 24.9%, Dolphmon 21.1%, Seadramon 12.9%, Coelamon 10.9% |
-| **Flamedramon** | (new) | none 74.7%, MetalGreymon 13.5%, Andromon 11.7% |
+| **Flamedramon** | (new) | none 71.6%, MetalGreymon 13.3%, Andromon 11.4%, WarGreymon 3.7% |
 | **Raidramon** | (new) | none 82.1%, Andromon 12.3%, SaberLeomon 5.7% |
 | **Gomamon** | (new) | none 42.9%, Whamon 29.1%, Dolphmon 22.5%, Shellmon 5.4% |
 | **Candlemon** | (new) | none 36.3%, Bakemon 22.5%, Flamedramon 22.2%, Meramon 19.1% |
@@ -155,19 +147,19 @@ Share of 20,000 random partners (stats, care mistakes, weight, discipline, happi
 | **Apemon** | (new) | none 83.8%, Triceramon 10.8%, SaberLeomon 5.4% |
 | **Dolphmon** | (new) | none 91.5%, MegaSeadramon 5.7%, Mamemon 2.9% |
 | **DemiDevimon** | (new) | none 44.2%, Bakemon 24.6%, Devimon 14.6%, Kokatorimon 11.2%, Ogremon 5.3% |
-| **Mushroomon** | (new) | none 44.6%, Vegiemon 24.7%, Kiwimon 14.0%, Bakemon 14.0%, Kuwagamon 2.6% |
+| **Mushroomon** | (new) | none 44.6%, Vegiemon 24.8%, Kiwimon 16.3%, Bakemon 14.3% |
 
 ## New Rookies: requirements
 
 | Digimon | Stats | Care mistakes | Weight | Bonus (any one) | For comparison: a DW1 row of this level |
 |---|---|---|---|---|---|
-| **Veemon** | highest: HP/Off/Spd | min 0 | 5 (1–10) | from Koromon | Agumon: highest: HP/MP/Off; min 0; 15 (10–20); from Koromon |
-| **Gazimon** | highest: MP/Def/Brn | min 0 | 5 (1–10) | from Koromon | Gabumon: highest: Def/Spd/Brn; min 0; 15 (10–20); from Koromon |
-| **Gizamon** | highest: HP/Off/Spd | min 0 | 25 (20–30) | from Tanemon | Betamon: highest: HP/MP/Def; min 0; 15 (10–20); from Tanemon |
+| **Veemon** | highest: Off/Spd | min 0 | 15 (10–20) | from Dorimon | Agumon: highest: HP/MP/Off; min 0; 15 (10–20); from Koromon |
+| **Gazimon** | highest: HP/Def | min 0 | 15 (10–20) | from Dorimon | Gabumon: highest: Def/Spd/Brn; min 0; 15 (10–20); from Koromon |
+| **Gizamon** | highest: HP/Off/Spd | min 0 | 25 (20–30) | from Tsunomon | Betamon: highest: HP/MP/Def; min 0; 15 (10–20); from Tanemon |
 | **Gomamon** | highest: HP/MP/Def | min 0 | 5 (1–10) | from Tsunomon | Penguinmon: highest: MP/Def/Brn; min 0; 15 (10–20); from Tsunomon |
-| **Candlemon** | highest: MP/Def/Brn | min 0 | 25 (20–30) | from Koromon | Biyomon: highest: MP/Def/Spd; min 0; 15 (10–20); from Tokomon |
+| **Candlemon** | highest: MP/Brn | min 0 | 15 (10–20) | from Dorimon | Biyomon: highest: MP/Def/Spd; min 0; 15 (10–20); from Tokomon |
 | **Floramon** | highest: MP/Spd/Brn | min 0 | 5 (1–10) | from Tanemon | Palmon: highest: MP/Spd/Brn; min 0; 15 (10–20); from Tanemon |
-| **Crabmon** | highest: MP/Def/Brn | min 0 | 25 (20–30) | from Tanemon | Betamon: highest: HP/MP/Def; min 0; 15 (10–20); from Tanemon |
+| **Crabmon** | highest: MP/Def/Brn | min 0 | 25 (20–30) | from Tsunomon | Betamon: highest: HP/MP/Def; min 0; 15 (10–20); from Tanemon |
 | **Tapirmon** | highest: Off/Spd/Brn | min 0 | 5 (1–10) | from Tsunomon | Elecmon: highest: HP/Off/Spd; min 0; 15 (10–20); from Tsunomon |
 | **DemiDevimon** | highest: Off/Spd/Brn | min 0 | 5 (1–10) | from Tokomon | Patamon: highest: HP/Off/Brn; min 0; 15 (10–20); from Tokomon |
 | **Mushroomon** | highest: HP/Off/Def | min 0 | 5 (1–10) | from Tanemon | Palmon: highest: MP/Spd/Brn; min 0; 15 (10–20); from Tanemon |
@@ -215,7 +207,7 @@ Share of 20,000 random partners (stats, care mistakes, weight, discipline, happi
 |---|---|---|---|---|---|
 | **Triceramon** | HP 5000, Off 400, Def 500 | max 5 | 60 (55–65) | 40 battles or 35 techs | MetalGreymon: HP 4000, MP 3000, Off 500, Def 500, Spd 300, Brn 300; max 10; 65 (60–70); discipline 95 or 30 battles or 30 techs |
 | **SaberLeomon** | HP 3000, MP 3000, Off 500, Spd 500, Brn 300 | max 3 | 30 (25–35) | discipline 95 or 50 battles or 40 techs | MetalGreymon: HP 4000, MP 3000, Off 500, Def 500, Spd 300, Brn 300; max 10; 65 (60–70); discipline 95 or 30 battles or 30 techs |
-| **WarGreymon** | HP 5000, MP 3000, Off 600, Def 500, Spd 500, Brn 300 | max 3 | 50 (45–55) | discipline 95 or 50 battles | MetalGreymon: HP 4000, MP 3000, Off 500, Def 500, Spd 300, Brn 300; max 10; 65 (60–70); discipline 95 or 30 battles or 30 techs |
+| **WarGreymon** | HP 5000, Off 600, Spd 500 | max 3 | 50 (45–55) | discipline 95 or 50 battles | MetalGreymon: HP 4000, MP 3000, Off 500, Def 500, Spd 300, Brn 300; max 10; 65 (60–70); discipline 95 or 30 battles or 30 techs |
 
 ## New Ultimates: specialties, techs and stat gains
 
@@ -228,14 +220,9 @@ Share of 20,000 random partners (stats, care mistakes, weight, discipline, happi
 ## Changes to original Digimon
 
 - **Devimon** gets a requirement row: Off 100, Brn 100 | min 5 | 30 (25–35) | from DemiDevimon or 15 battles. Devimon has no requirement row and appears in no original evolution path; in DW1 it is only an evolution-item target (EVOLUTION_ITEM_TARGET has 0x06; map scripts not checked). So DemiDevimon -> Devimon needs a row, and the row affects nothing else.
-- Koromon (In-Training) gains targets: Veemon, Gazimon, Candlemon → 5/6 slots used.
-- Tsunomon (In-Training) gains targets: Gomamon, Tapirmon → 4/6 slots used.
+- Tsunomon (In-Training) gains targets: Gomamon, Tapirmon, Gizamon, Crabmon → 6/6 slots used.
 - Tokomon (In-Training) gains targets: DemiDevimon → 3/6 slots used.
-- Tanemon (In-Training) gains targets: Floramon, Mushroomon, Gizamon, Crabmon → 6/6 slots used.
-- Elecmon (Rookie) gains targets: Raidramon, Apemon → 6/6 slots used.
-- Biyomon (Rookie) gains targets: Kiwimon → 6/6 slots used.
-- Palmon (Rookie) gains targets: Kiwimon → 6/6 slots used.
-- Penguinmon (Rookie) gains targets: Dolphmon → 6/6 slots used.
+- Tanemon (In-Training) gains targets: Floramon, Mushroomon → 4/6 slots used.
 - Monochromon (Champion) gains targets: Triceramon → 3/6 slots used.
 - Drimogemon (Champion) gains targets: Triceramon → 2/6 slots used.
 - Leomon (Champion) gains targets: SaberLeomon → 3/6 slots used.

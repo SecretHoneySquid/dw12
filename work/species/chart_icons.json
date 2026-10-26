@@ -1,0 +1,56 @@
+{
+ "_comment": "Hand-drawn evolution-chart icons for new Digimon, cut from an icon sheet the user supplied (a screenshot of 16x16 icons at about 3x, 16 columns x 12 rows; the image is a game asset, kept in work/vendor and not in git). chart_icons.py samples each named cell at its pixel centres, makes the sheet's background colour transparent and gives each icon its own 15-colour palette (CLUT rows 504.., at most 8). Cells are 'row,column'. Digimon not listed keep the icon rendered from their model. An entry can instead be {file, background, crop?, dark?}: a bigger sprite of its own, shrunk by shrink_sprite. {file, background, native: true}: a finished 16x16 icon, taken as it is.",
+ "sheet": "work/vendor/chart_icons/sheet.png",
+ "grid": {
+  "x0": 17,
+  "y0": 11,
+  "pitch": 54.8667,
+  "pixel": 3.0625
+ },
+ "background": [
+  6,
+  7,
+  13
+ ],
+ "icons": {
+  "WarGreymon": "5,12",
+  "Veedramon": "1,9",
+  "Candlemon": "0,11",
+  "Floramon": "2,5",
+  "DemiDevimon": "1,5",
+  "Dodomon": "0,0",
+  "Gomamon": "7,5",
+  "Mushroomon": "0,13",
+  "Raidramon": {
+   "file": "work/vendor/chart_icons/raidramon16.png",
+   "background": [
+    255,
+    0,
+    255
+   ],
+   "native": true,
+   "_note": "hand-pixelled 2026-10-15 from the user's big sprite (raidramon.png): automatic reductions were unreadable"
+  },
+  "Flamedramon": {
+   "file": "work/vendor/chart_icons/flamedramon.png",
+   "background": [
+    58,
+    86,
+    183
+   ],
+   "dark": 40,
+   "_note": "the user's sprite (about 45x49 at 9.5x on blue, noisy), whole figure"
+  },
+  "SaberLeomon": {
+   "file": "work/vendor/chart_icons/saberleomon16.png",
+   "background": [
+    255,
+    0,
+    255
+   ],
+   "native": true,
+   "_note": "the user's 32x32 sprite reduced (8 flat colours, 2x2 vote, silhouette outline: scratch pixel16.py, kept as work/tools/icon_pixel16.py)"
+  }
+ },
+ "_unsure": "Gomamon and Mushroomon were matched by eye with less certainty than the others (2026-10-15)."
+}

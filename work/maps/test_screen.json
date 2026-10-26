@@ -1,0 +1,11 @@
+{
+ "note": "G9 test: one new screen (a recoloured copy of screen 28, made by dw1_map.py decode 28 into work/out/maps/new/DW12T01) and the exit that leads there. Build a test disc with: g3_build.py g9_test --evo-item-test --maps work/maps/test_screen.json",
+ "first_script": 222,
+ "screens": [
+  {"screen": 239, "file": "DW12T01", "map": "work/out/maps/new/DW12T01", "script": "work/maps/DW12T01.dws",
+   "name": "New Cave"}
+ ],
+ "links": [
+  {"screen": 28, "exit": 2, "to": [239, 0], "cells": [[52, 61, 12, 2]], "spawn": [750, 0, -850, 0]}
+ ]
+}

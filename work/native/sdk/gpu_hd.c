@@ -88,6 +88,9 @@ static void drop(int i)
     free_surf(&surf[i]);
     memmove(&surf[i], &surf[i + 1], (size_t)(nsurf - i - 1) * sizeof(Surf));
     nsurf--;
+    /* the vacated last slot still holds a copy of the surface moved down, its buffers included: clear it, or the
+       next surface registered there shares them, and dropping that one frees the live surface's buffers */
+    memset(&surf[nsurf], 0, sizeof(Surf));
 }
 
 static void release_all(void)
@@ -373,12 +376,11 @@ void GpuHd_Register(int x, int y, int w, int h)
     if (nsurf == MAX_SURF) {
         drop(0);
     }
+    memset(&surf[nsurf], 0, sizeof(Surf)); /* no buffers yet (px, bgc, bgn: ensure allocates them) */
     surf[nsurf].x = x;
     surf[nsurf].y = y;
     surf[nsurf].w = w;
     surf[nsurf].h = h;
-    surf[nsurf].m = 0;
-    surf[nsurf].px = NULL;
     nsurf++;
 }
 
@@ -2191,7 +2193,9 @@ void GpuHd_Triangle(const GpuState *st, const GpuVtx *v0, const GpuVtx *v1, cons
     c->page = page;
     if (page != NULL && st->smooth == 1) {
         note_tile(st, v0, v1, v2, t);
-    } else if (page != NULL && st->smooth == 2) {
+    } else if (page != NULL && st->smooth == 2 && !(semi && abr == 2)) {
+        /* a subtractive overlay (Coelamon's river shadows; the mod's shadows in File City's lake) only darkens the
+           picture under it, so it is never a cut-out, though its colours can be the tiles' (night water) */
         c->cutout = overlay_cutout(st, v0, v1, v2, t);
     }
     c->v[0] = *v0;

@@ -1,0 +1,12 @@
+; the Item Shop (screen 216, ROOM06) while File City is corrupted: its resident's lines change with the city (g11_city_patch_sources.py
+; dw12CityType loads him as Tsumemon from 1 Battle Tower win, trigger 790, until Diaboromon is beaten, 789). g9 sends
+; the screen's map head here instead of MAPHEAD.SCN section 216; the room's events are the retail script's (176),
+; copied as they are, with the talk below. $SCRIPT and $SCREEN are filled in by g9_maps.py.
+
+section 0x100                       ; map head, as MAPHEAD.SCN section 216
+#lift 0 $SCREEN x
+#sub ~SET_SCRIPT 176 ~SET_SCRIPT $SCRIPT ~
+
+#lift-script 176 r
+; Punimon (talk 7, the shopping tips): Tsumemon from 1 win
+#sub ~(section 0x7\n)~\1    IF !trigger(790) or trigger(789) then @res_old\n    SET_DIALOG_OWNER 0x07\n    TEXT "Psst! He's sleeping under|the meadow, you know."\n    TEXT "Do you think he'll like|us when he wakes up?"\n    END_SECTION 0x00\n@res_old:\n~

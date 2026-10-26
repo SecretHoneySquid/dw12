@@ -1,0 +1,13 @@
+{
+ "note": "File City South, look 2 of the Battle Tower's crater: 4-7 tower wins (trigger 793): the turf buckles into slabs over a dark hollow with faint green light, the cracks grown; yellower grass; the slabs blocked, rim cells (90) around them. The art (stage 2 of work/tools/fcs_looks/stages.py, the approved v2 drafts) is made beforehand, with numpy, by `python -P -E work/tools/fcs_looks/make.py 2` into work/out/fcs_looks/look2 (game art: work/out only): one 256-colour picture with its own day / dusk / night palettes, and the crater's cells; the build (map_kitbash.py apply_art) lays them over the base recipe's screen. The rim cells run FCS01.dws section 90. Zoomed out to 0.75 (the user: the camera \"a little higher up so we can see more of the map\", then \"a bit higher\"): make.py shrinks the base picture (padded to 5 x 4 tiles by mirroring its tree edges) and the projection distance before drawing the stage.",
+ "extends": "work/maps/fc_south.json",
+ "look": {
+  "art": "work/out/fcs_looks/look2",
+  "stage": 2,
+  "zoom": 0.75,
+  "tiles": [
+   5,
+   4
+  ]
+ }
+}

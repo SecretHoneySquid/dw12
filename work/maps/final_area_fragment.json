@@ -1,0 +1,34 @@
+{
+ "note": "The final area at the end of the crater storyline: DW2 server rooms as DW1 screens, to merge into the main registry (append 'screens'; the rows 242 / 243 and the file names are free in file_city_south.json). 242 SERVER1: DW2 city map 28 (a lab with a data dome); exit 0 (the stairs at the bottom) -> 239:0 is a placeholder: it should land at the crater rim in File City south (239), which needs an arrival there (a spawn on a free FCSOUTH exit slot); then rebuild SERVER1 with --exit 0=239:<that exit>; press X in front of the dome (cells 81) asks 'Step inside|Not now' and warps to 243:0; arrival 1 is in front of the dome. 243 DATAARENA: DW2's green data-grid battle stage (model D77) through a DW1 camera; the final boss Diaboromon (type 206: DIAX, the partner's model built at 1.5x; was 204 until 2026-10-20) is NPC slot 0, talk section 5 moves the camera onto him and starts the battle (no fleeing); exit 0 (near middle of the floor) -> 242:1. Trigger 789 (the final-area block 780-789) = Diaboromon (the final boss) beaten: the map head then leaves him out. New loading names 'Server Room' and 'Data Arena'. Map folders are game art (git-ignored work/out/final_area): rebuild them with build_maps. Needs the native exe: a second big NPC model goes past the PS1 heap (sdk/libapi.c's overflow room). Verified in g11_final hidden runs (2026-10-18): the route server room -> dome -> arena -> back -> File City south, Diaboromon's talk and battle.",
+ "build_maps": [
+  "python -P -E work/tools/dw2_room.py export 28 work/out/final_area/SERVER1 --file SERVER1 --cells 81:10,12,3,1 --exit 0=239:0",
+  "python -P -E work/tools/dw2_room.py arena work/out/final_area/DATAARENA --file DATAARENA --boss 206 --boss-stats max --exit 0=242:1 --floor 16,22,4 --tiles 6,5 --dist 7000 --proj 1066 --boss-z 0 --streaks none --rim --abyss 2600,0.10 --dim 0.75"
+ ],
+ "triggers": {
+  "789": "Diaboromon (the final boss) beaten (DATAARENA)"
+ },
+ "screens": [
+  {
+   "screen": 242,
+   "file": "SERVER1",
+   "map": "work/out/final_area/SERVER1",
+   "script": "work/maps/SERVER1.dws",
+   "name": "Server Room"
+  },
+  {
+   "screen": 243,
+   "file": "DATAARENA",
+   "map": "work/out/final_area/DATAARENA",
+   "script": "work/maps/DATAARENA.dws",
+   "name": "Data Arena"
+  }
+ ],
+ "links": [],
+ "overrides": [],
+ "scripts": [],
+ "scripts_used": [
+  "work/maps/SERVER1.dws",
+  "work/maps/DATAARENA.dws"
+ ],
+ "script_ids": "none hard-coded: the scripts use $SCRIPT / $SCREEN; WARP_TO in SERVER1.dws names screen 243 (0xF3)"
+}

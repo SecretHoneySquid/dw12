@@ -8,7 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import dw1_src_edit as G  # noqa: E402
 
-LEVEL = {"In-Training": 2, "Rookie": 3, "Champion": 4, "Ultimate": 5}
+LEVEL = {"Fresh": 1, "In-Training": 2, "Rookie": 3, "Champion": 4, "Ultimate": 5}
 SPECIALTY = {"Fire": 0, "Battle": 1, "Air": 2, "Earth": 3, "Ice": 4, "Mech": 5, "Filth": 6}
 STATS = ["hp", "mp", "offense", "defense", "speed", "brain"]
 NUM_ORIGINAL, NUM_PARTNER = 180, 66
@@ -42,11 +42,14 @@ def h16(v):
 
 def req_row(level, q):
     """EvoRequirements initializer: digimon, hp, mp, off, def, spd, brn, care, weight, discipline, happiness, battles,
-    techs (s16, -1 = none), flags (0x10 = care is a maximum, 0x01 = battles is a maximum), pad."""
+    techs (s16, -1 = none), flags (0x10 = care is a maximum, 0x01 = battles is a maximum; G10: 0x02 = happiness must be
+    below the value, "happiness": "<0"; 0x20 = every part needed, "all": true), pad."""
     v = {"digimon": -1, "care": -1, "weight": -1, "discipline": -1, "happiness": -1, "battles": -1, "techs": -1}
     v |= {k: -1 for k in STATS}
     flags = 0
-    if level == "Rookie":   # In-Training rule: 1 = "this stat may be the highest"
+    if level in ("Fresh", "In-Training") or not q:   # unused: a fixed evolution (getFreshEvolutionTarget)
+        q = {"care": "-1", "weight": -1}
+    elif level == "Rookie":   # In-Training rule: 1 = "this stat may be the highest"
         for k in q["highest"]:
             v[k] = 1
         v["digimon"] = ids[q["from"]]
@@ -59,6 +62,12 @@ def req_row(level, q):
         for k in ("discipline", "happiness", "techs"):
             if k in b:
                 v[k] = b[k]
+        if isinstance(b.get("happiness"), str):   # "<0": below (G10 flag 0x02; -1 would read as "none")
+            if not b["happiness"].startswith("<") or b["happiness"].startswith("<="):
+                raise SystemExit(f"happiness {b['happiness']!r}: a number (at least) or '<N' (below)")
+            v["happiness"] = int(b["happiness"][1:])
+            flags |= 0x02
+        flags |= 0x20 if q.get("all") else 0
         if "battles" in b:
             v["battles"] = int(b["battles"].lstrip("<>="))
             flags |= 1 if b["battles"].startswith("<=") else 0
@@ -151,6 +160,17 @@ def evolution(s):
         if t < NUM_ORIGINAL:   # originals: their own targets first (G1 had put Veedramon first in Betamon's list)
             used = [x for x in used if x < NUM_ORIGINAL] + [x for x in used if x >= NUM_ORIGINAL]
         lists[t] = (fr, used + [0xFF] * (len(to) - len(used)))
+    # "order": an original Digimon's own targets in another order (ties go to the earlier one; the order alone made
+    # some original targets unreachable, work/tools/evo_aim.py); it must name exactly the targets the list has
+    for src, names in prop["existing"].get("order", {}).items():
+        if src.startswith("_"):   # a note
+            continue
+        fr, to = lists[ids[src]]
+        used = [x for x in to if x != 0xFF]
+        want = [ids[n] for n in names]
+        if sorted(want) != sorted(used):
+            raise SystemExit(f"order for {src}: {names} is not a reordering of its targets {used}")
+        lists[ids[src]] = (fr, want + [0xFF] * (len(to) - len(want)))
     skipped = []
     for src, dst in edges:
         fr, to = lists[src]

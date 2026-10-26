@@ -1,0 +1,13 @@
+{
+ "note": "File City South, look 0 (prosperity 60-69; the user, 2026-10-25): the meadow without the cracks and the Battle Tower under construction (two tiers, scaffolding, a crane, a work lamp, the door boarded up, a barrier across the ramp; no green / purple light): stage 0 of work/tools/fcs_looks (stages.py stage0, tower.py's construction mesh), made beforehand by `python -P -E work/tools/fcs_looks/make.py 0` into work/out/fcs_looks/look0. The screen's base file (FCSOUTH); look 1 is the variant FCSOUTH1 from 70 prosperity (trigger 628, FCS01.dws's head).",
+ "extends": "work/maps/fc_south.json",
+ "look": {
+  "art": "work/out/fcs_looks/look0",
+  "stage": 0,
+  "zoom": 0.75,
+  "tiles": [
+   5,
+   4
+  ]
+ }
+}

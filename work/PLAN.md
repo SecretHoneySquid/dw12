@@ -1,3 +1,222 @@
+# Phase 4: new screens (G9)
+
+**Status (2026-10-15):** groundwork done and proven on a test disc; nothing new in the play disc yet (G9 runs only with
+`g3_build.py ... --maps <registry>`). Format and tools: NOTES §27.
+
+1. Map reader/writer (`dw1_map.py`): done. All 242 retail maps round-trip byte for byte.
+2. Viewer and collision painting (`map_view.py`, `map_paint.py`): done. Collision lines up with the pictures, and
+   painting round-trips.
+3. Build step (`g9_maps.py`, `g9_patch_sources.py`, `g3_build.py --maps`): done. Screens go into the 11 free
+   rows (239–246, 250–252), each with its own event script.
+4. Script assembler and lifter (`dw1_script_asm.py`, `dw1_script_lift.py`): done. All 222 retail scripts lift to
+   text and assemble back byte for byte; a retail section can be copied into a new script (`#lift`).
+6. File City south (`work/maps/file_city_south.json`): a new area below the market, built from the market's own art
+   (`map_kitbash.py`), reached from all 24 market versions (NOTES §27.4). Works on the test disc `g9_test`; waiting
+   for the user's playtest before it goes on the play disc. 2026-10-16: a meadow from the main town's lawn instead of
+   the circuit floor, the right side closed, Jijimon lives there after the final boss (NOTES §27.5).
+5. End-to-end proof (`work/maps/test_screen.json`): done on the test disc `g9_test`. A recoloured copy of screen 28
+   in slot 239, with its own name, is reached through a new exit at the bottom of the cave; its sign, NPC talk and
+   way back work (NOTES §27.3).
+
+Open for later: where new backgrounds come from (kitbash retail tiles, render scenes with the map's camera, paint);
+HD art for new screens in the native pack; more than 11 screens (screen ids are one byte).
+
+# To do
+
+## New File City features (asked 2026-10-16; order: shop job, library, battle tower)
+
+1. **Shop job at Triceramon's** (Triceramon = mod type 191, TRIC): a copy of Monochromon's price-setting job (his
+   shop's script 49 hands off to scripts 199-202), in File City south. Pays Bits as Monochromon's does, plus Brains
+   +30 and MP +300. Once per day. **Built and verified on the test disc `g9_test` (2026-10-16, NOTES §27.6)**: the
+   workshop shed from the first forest in the meadow's top-right corner, the shop inside; waiting for the user's
+   playtest.
+   - **Open:** how Triceramon is recruited to the city. The user will decide later. Until then the shop waits for
+     its own flag, which only the test menu sets.
+2. **Library:** shelves by level (Fresh to Ultimate), then paged name menus. The user's Tamers University model as the
+   building was tried and dropped (2026-10-16, the user's call: "remove library"); whether the feature itself stays
+   is open.
+   - Every Digimon the player has raised (the chart's raised flags) shows its requirements in soft wording ("very
+     high Offense", "light", "few care mistakes"), generated from the real evolution data.
+   - The others give a vague hint ("Grows from a Champion with great Speed").
+3. **Battle tower:** a floor-select screen with floors 1-10, each one level harder. A floor unlocks when the one
+   below is beaten. Rewards are rare items "and other cool things".
+   - Built on story battles: opponents placed on the map with tuned stats and techniques.
+   - Beating the S-rank cup (trigger 19, `TRIGGER_S_RANK_CUP_WON`) and all ten floors unlocks the final-final boss.
+   - **Open:** who the boss is; what the other rewards are. (Story battles do take up to three opponents with
+     their own stats: NOTES §30.6.)
+   - **2026-10-18, the user's design:** the new area (File City South) becomes the "Scorched Frontier": a crater
+     that grows with tower wins (1 win: cracks, green grass; 4: bigger, green shining through, yellower grass; 8:
+     open rift, darker grass; 10: talk to it -> "Enter?" Yes/No -> the final area). Talking to it shows the
+     virus line evolving: 1-3 wins egg -> Tsumemon, 4-6 Tsumemon -> Keramon, 7-9 Keramon -> Infermon, at 10
+     Infermon -> Diaboromon before entering. Drafts: work/out/scorched_draft/stages. Houses: later.
+     Design (NOTES §30.6): wins in triggers 790-799; crater looks = one map file per look picked at load (small
+     map.c patch); visions = the real evolution scene on a swapped-in partner, restored after. Final area: DW2
+     server rooms (NOTES §30.3).
+   - **The user's decisions (2026-10-18, after the first drafts):** a floor-select screen (not one floor per
+     visit); one weak retail Digimon on every floor for now; no S-rank-cup requirement for now; final boss
+     Diaboromon in the DW2 rooms for now (may change); visions replay the real evolution scene; egg -> Tsumemon
+     with a hidden egg stand-in species (type 205) so the shell shatters. Art feedback: stage 1 real cracks from
+     the Great Canyon (not drawn lines); 4 wins: no hole yet, half the size, cracked ground spiking upwards with
+     faint green; 8 wins: a crater the size of the old 4-win one whose floor shows Mt. Infinity's green circuit
+     maze (the user's sketch), no lightning or cubes; 10 wins: the same style bigger, ground even more charred.
+     **Built (2026-10-18, NOTES §30.8-30.13): test disc g11_test** (play_g11_test.bat): tower with floor select,
+     five crater looks with the art, visions (real evolution scene, egg stand-in 205), final area (Server Room,
+     Data Arena, Diaboromon, trigger 789). Open: the tower building and door (manhole placeholder), real
+     opponents and rewards per floor, houses, HD tiles for the new screens.
+   - **The user's playtest (2026-10-18) and the changes (NOTES §30.14):** the cracks are there from the start
+     (look 1 is the screen's own look; the egg vision covers 0-3 wins); the press-X area runs along all the cracks
+     (and 4 cells around the craters); walking up to the crater plays the stage's vision by itself the first time
+     (a step-on ring outside the press-X area); a vision is a quick white flash straight into the 3D scene (no
+     partner-as-egg in the field, no "!" bubble, no waits); File City South is zoomed out to 0.85 (the user: the
+     camera "a little higher up ... just a little bit"); look 4's floor is screen 83's bleached stone (the user's
+     pick). Then (NOTES §30.15): zoomed out further to 0.75 ("a bit higher"; the new edge strips quilted from the
+     screen's own trees), the last stage's rift deep purple, the cracks around looks 3 / 4 about half as long, look
+     4's stone floor quilted (no more mirror waves); look 2's slab buckle patched (its outline follows the cracks,
+     the slabs stay on the ground, faint green in the seams); look 4's lip higher; the craters blocked about two
+     cells past their edge (no walking over the hole; the talk bands moved out with it); Jijimon's post-game spot
+     moved out of the crater's way; a real entrance: a dirt path cut through the market's bottom hedge in all 24
+     versions (NOTES §30.16, with HD tiles; the hedge's overlay pieces cut too, so it shows in game), File City
+     South's top narrowed to a matching path; 2026-10-19: the market path widened over the removed water-tap block,
+     the workshop shed taken out of File City South for now (Triceramon's shop unreachable until it is back).
+     **Battle Tower outside (2026-10-19, NOTES §30.18):** the user picked draft H (a near-black spire with
+     scaffolding, antenna spikes and slit windows) in the top-right corner, its lights green, purple with the purple
+     rift; 25 % wider, turned 30 degrees clockwise; its door is the tower's entrance now (the manhole placeholder gone). Rebuilt g11_test; waiting for the user's next playtest.
+     **Battle Tower inside (2026-10-20, NOTES §30.20):** File City's steel arena as a field screen, host
+     WaruMonzaemon; floors 1-2 two Champions, 3-4 three, 5-6 one Ultimate, 7-8 two, 9 three, 10 Machinedramon +
+     Piximon + Megadramon (work/maps/tower_floors.json). Crater looks now change at 4 / 7 / 10 wins, the same wins
+     as the visions (look 3 was at 8: NOTES §30.21). Open: floor 10's difficulty (Machinedramon has the retail
+     9999 stats), the tower's own music, HD tiles for File City South and the tower room, the workshop shed back.
+     **The tower room in the rift's look (2026-10-20, NOTES §30.22-30.23):** the user picked arena draft A (dark steel,
+     rift lamps, eyes in the crowd) and WaruMonzaemon W1 (shadow bear), both green and purple from 10 wins; built into g11_test.
+     **File City's corruption (2026-10-20, NOTES §30.25-30.26):** built: babies -> Tsumemon (egg vision seen),
+     In-Training -> Keramon (Keramon vision seen), night by day + Overdell's music (Infermon vision seen, proposed),
+     Devimon for Angemon after floor 9 (§30.24). Next: Coelamon shadows in the lake, Cherrymon, the 10-win watcher,
+     Soulmon "...", glitched lines, Jijimon's worry, the celebration after Diaboromon.
+     **Built since (NOTES §30.28-30.30):** Coelamon's shadows (782), night + music from 781, the market Soulmon (6 wins +
+     night look), Cherrymon behind the farm (782), Diaboromon's once-only roof scene in his squat (783), the mist
+     (781). Still to do: glitched lines (10 wins), Jijimon's worry, the celebration after Diaboromon.
+     **Built since (NOTES §30.31-30.61):** the city's changes by tower wins, the Rift Chamber (WaruMonzaemon) and the
+     bigger Data Arena (1.5x Diaboromon), the staged tower opening (55 / 60 / 70 prosperity: WaruMonzaemon at the
+     fountain, Drimogemon in the hedge, the half-built tower), the residents' lines, drops to the Item Bank.
+   - **Future (the user, 2026-10-26): more inside the Battle Tower** — "a store and maybe something more cool". Ideas to
+     discuss later: a shop in the tower room (e.g. WaruMonzaemon's prize counter selling rare items / stat chips for
+     Bits or for tower tokens won per floor); something more: a hall of fame of beaten floors, a rematch / endless
+     mode after floor 10, a gamble wheel, rival Tamers' Digimon as guest fighters. Not started.
+     Also open: what WaruMonzaemon and Diaboromon drop (100 %, item not chosen), the two final fights' difficulty,
+     brighter daytime circuit pulses, HD tiles for File City South and the new rooms.
+
+## MetalGreymon in File City upgrades MetalGreymon to WarGreymon (asked 2026-10-16)
+
+The user's wording: once MetalGreymon has been recruited to the town, the NPC (not the partner) gets a use:
+- With a Greymon as partner he asks: "Have you ever raised your partner into a MetalGreymon?" then "Please come back
+  once you have done that".
+- Once MetalGreymon shows in the evolution chart, talking to him gives: "Would you like me to upgrade him?" with
+  Yes / No. Yes evolves MetalGreymon into WarGreymon.
+
+What the game already has (verified in the decomp, 2026-10-16):
+- `STORE_DIGIMON_TYPE pstat` writes the partner's type into a pstat, which an `IF pstat[..] == N` can test. Greymon
+  is type 5, MetalGreymon type 12, WarGreymon type 198.
+- The chart's "raised" flags are triggers, so `IF trigger(..)` can test whether MetalGreymon is in the chart. Per
+  the G4/G5 notes, an original type's flag is trigger 512 + type, so 524 for MetalGreymon.
+- `SELECT` gives the Yes / No menu (as the Green Gym's "Begin/Explain/Quit").
+- Evolution from a script: `SET_PSTAT 0xFE 198` then `CALL_DIGIMON_ROUTINE 10` (partner.c `callDigimonRoutine`:
+  `EVOLUTION_TARGET = pstat 254`, partner state 13). This is the same path as item evolutions; to be checked in
+  game.
+
+Needs: MetalGreymon's own talk section in his File City script, and the lifter (step 4 above) to edit a retail script
+without losing anything.
+
+The user's answers (2026-10-16):
+- It works for Greymon (5), MetalGreymon (12) and SkullGreymon (26) as partner.
+- Any other partner: "Come back once you have a digimon with Greymon in its name".
+- Free and repeatable. The user's reasoning: MetalGreymon only joins the city after the whole game, at the final boss.
+- Still open: what he says to a WarGreymon partner. Default: "He is already as strong as he can get!"
+
+## Diaboromon line from the user's models (asked 2026-10-16)
+
+**Status (2026-10-16; NOTES §29):** built and verified in hidden runs on the test disc `g10_test`
+(`work/tools/play_g10_test.bat`, egg chance 100 %): the secret egg hatches Tsumemon, Tsumemon -> Keramon ->
+Infermon -> Diaboromon with every requirement checked both ways, chart, test-menu Lives. A crash in the evolution
+scene for big models was found and fixed. 2026-10-18 (NOTES §29.13): Infermon is its whole model (native-only budget),
+walks with planted feet, stands still, eyes seated, gestures no longer frozen; every glTF species' loops close.
+Waiting for the user's playtest. Open: techs and specialties (the
+templates' lists as placeholders), stat gains (proposed), Infermon's chart icon (hand-drawn?), Diaboromon's eye
+texture (UV repacking), lifetimes. The play disc does not have the line yet (species.json is shared: its next build
+will).
+
+The user's folder `new_evo_line/` (repo root; `*.glb` is git-ignored): `tsumemon.glb`, `keramon.glb`, `infermon.glb`,
+`diablomon.glb`. Read from their headers only so far (verified):
+- Sketchfab models by LorisC93, CC-BY-4.0: credit them if the mod is ever shared.
+- Each is skinned (one skin) with 12-13 animations of its own. Triangles: Tsumemon 3088, Keramon 5872, Infermon 3720,
+  Diaboromon 7356 (Dorimon ended at 492; DW1's big Digimon still to measure). One PNG texture each.
+
+The user's design (2026-10-16):
+- **Tsumemon is the Fresh** and skips In-Training: Tsumemon -> **Keramon** (Rookie). Then Infermon, Diaboromon.
+- **Only from a secret egg**: when the previous partner was a **Numemon that died by losing its third (last) life**,
+  the egg is Tsumemon's with a **20 % chance**. The egg looks different: "a purple stripe or something".
+
+What the game does there (verified in the decomp, 2026-10-16):
+- Lives: 3, refilled at every evolution (evolution.c, partner_impl.c). One is lost per lost story battle (script
+  battles, script_interp.c) and per 12 hours of sickness (partner_impl.c); at 0 the lifetime is set to 0 and the
+  partner dies.
+- Death with lives left (old age) opens the egg box (the player picks one of the five eggs). With no lives left
+  there is no box: `DOOA_getSequenceState` (dooa.c) picks `rand() % 5` (the mod's five eggs). At that point the
+  dying partner is still `ENTITY_TABLE[1]`, so its type can be read. Numemon is type 11.
+- A Fresh evolves at 6 hours (`evoTimer >= 6`, partner_impl.c) into `getFreshEvolutionTarget`'s fixed type.
+  Returning Keramon there makes the skip. Keramon then evolves as a Rookie (72 hours on), reaching Rookie 24 hours
+  sooner than the usual route.
+
+Work:
+- **The egg**: a sixth egg in `TAMA.TMD` (`dw1_tama.py`, eggs share vertices; check the 38,892 B buffer still holds
+  it) and a free CLUT row (egg 5 uses rows 497 / 498). It is never in the egg box (the box stays at five), only
+  hatched by the random pick. The fifth egg (Dodomon's) already has violet stripes, so this one reads differently:
+  a dark, near-black shell with a bright purple stripe (Tsumemon's own colours; approved by the user).
+- **The roll**: in `DOOA_getSequenceState`, if the dying partner is type 11 and a roll of 0..99 is under 20, egg 6,
+  else `rand() % 5` as now. `REINCARNATE_BABY_TYPE` gets a sixth entry (Tsumemon), plus a check that the DOOA hatch
+  scene draws egg 6's model and shards.
+- **Tsumemon**: Fresh on the baby skeleton like Dodomon (`dw1_species_rigid.py --glb`: rest pose, skin ignored),
+  hatch stats in `initializeReincarnatedPartner`, `getFreshEvolutionTarget` -> Keramon.
+- **Keramon, Infermon, Diaboromon**: levels Rookie, Champion (Ultimate in the anime; Kurisarimon, the anime's
+  Champion, is not in the folder), Ultimate (the mod's top level, as WarGreymon). Converting them is new work:
+  `dw1_species_rigid.py` only makes one rigid mesh on the 3-bone baby skeleton. These need a skinned model turned
+  into DW1's rigid parts on bones (each vertex to its strongest joint), with either the models' own animations
+  converted or a DW1 template's skeleton and animations. Triangles cut down to DW1 sizes; palettes as for Dorimon.
+- Copy the models to `work/vendor/<name>_glb/` (the Dorimon convention) and read them only with our own Python.
+- Species rows, requirements, paths and techs in the G4 design (`g4_proposal.json`); the chart draws a Fresh ->
+  Rookie line (page 2 has no Fresh / In-Training boxes yet).
+- To test: a hook or test-menu switch for lives (none exists yet; G8's random egg was only code-checked).
+
+The user's answers (2026-10-16): a closed line. Keramon only from Tsumemon, Infermon only from Keramon, Diaboromon
+(the user's spelling; the model file says "diablomon") only from Infermon. Requirements:
+
+| Evolution | Stats | Care mistakes | Weight | Bonus |
+|---|---|---|---|---|
+| Keramon -> Infermon | Defense 300, MP 2000 | at most 2 | 60 kg | discipline 95 |
+| Infermon -> Diaboromon | HP 4000, Offense 400, Defense 400, Brains 400 | at most 10 | 30 kg | unhappy (happiness -1 or lower) |
+
+**Every condition is required** (settled 2026-10-16). A Keramon that misses any of them becomes Numemon at 96 hours
+(`getRookieEvolutionTarget`'s fallback), which can lead back to the Tsumemon egg.
+
+How that maps onto DW1's rules (verified in `calculateRequirementScore`, evolution.c):
+- DW1 checks four parts and evolves on any three: care mistakes (at least or at most N; flag 0x10 = at most), weight
+  (always within 5 kg: Infermon 55-65, Diaboromon 25-35), stats (every listed one; HP and MP count in tenths: MP 2000
+  is stored as 200, HP 4000 as 400) and one bonus (any of: came from a given Digimon, discipline, happiness,
+  battles, techs; all "at least").
+- **Code changes** (the requirement flags byte uses only 0x01, battles at most, and 0x10, care at most; read in
+  evolution.c only):
+  - New flag 0x20 "all four": the score must be 4, not 3.
+  - New flag 0x02 "happiness at most": the happiness value is a maximum. Diaboromon's is -1, where the status
+    screen's happiness face turns red (game_menu.c: `happiness >= 0` draws the happy face). Below 0 is also where
+    the game's tantrums start (`tickUnhappinessMechanics`; they cost stats, less so with high discipline).
+  - The mod's own readers of the table must learn both flags: `g4_evo_sim.py` (aim check), the chart, and the
+    library's hints if it is built.
+- The "came from" bonus stays empty: every Infermon comes from Keramon, so it would always count.
+- The test build's evolution items (`--evo-item-test`: items 0x47-0x58 -> types 180-197) do not cover the new
+  types, so they stay out of reach that way.
+- **The egg** (approved): near-black shell, bright purple stripe.
+
+Still open: techs; stat gains and lifetimes.
+
 # Phase 3: tens of new Digimon
 
 **Status (2026-10-11):** G1 passed, G2 is effectively done (Veedramon, type 180), and G3 has 17 new DW2 species as types 181–197. SaberLeomon's scold and both mood emotes work in-game. Gizamon's happy/unhappy idle emotes and normal scold work; its scold slot `0x0C` uses the same Gabumon slot `0x07` clip. The user also confirmed Crabmon's happy/unhappy emotes and normal scold, plus Gazimon's unhappy idle. The updated `g3_test` image is built; playtest continues with other scold variants.
@@ -6,6 +225,13 @@
 - test disc `g3_test`, where evolution items 0x47–0x58 give types 180–197.
 
 **Next:**
+- **G8 (2026-10-14, NOTES §22–23): a fifth Digi-Egg** (purple) hatches **Dodomon** (type 199, the user's Re:Digitize
+  model) -> **Dorimon** (type 200, the user's GLB; DemiMeramon retired for now) -> Candlemon / Veemon / Gazimon by highest stat alone; Koromon
+  back to Agumon / Gabumon, Gizamon and Crabmon moved to Tsunomon. Verified in hidden native runs; still to do: the
+  user's playtest (care, emotes, sleep for both babies). User confirmed: egg, evolutions and items work.
+- **Tree redesign and one-screen chart (2026-10-14, NOTES §24–25):** original Rookies back to their own lists, new
+  Champions from new Rookies, WarGreymon and Mushroomon fixed, four retail dead paths fixed by list order
+  (`tools/evo_aim.py` checks every path); the chart shows all 82 Digimon on one screen with focus lines.
 - **Evolution chart page 2 (G5, NOTES §16): confirmed in game.**
 - load the updated disc with the existing memory-card save; a new save is not required for animation-only builds. Make a new PCSX-Redux save state for repeated tests on this build;
 - then test refused food (`0x0D`) and flagged scold (`0x19`), and continue the checklist below;

@@ -35,13 +35,33 @@ int Dev_EvolveCheck(void);
 int Dev_PartnerTypeStep(int type, int dir);
 int Dev_EvolveInto(int type);
 int Dev_Die(void);
+int Dev_LoseAllLives(void);
+int Dev_Lives(void);
+int Dev_LearnAllMoves(void);
+void Dev_MovesUsable(int *learned, int *total);
 int Dev_Money(void);
 void Dev_SetMoney(int v);
 void Dev_Clock(int *day, int *hour, int *minute);
 int Dev_SetHour(int hour);
+int Dev_Trigger(int trigger);
+int Dev_SetTrigger(int trigger, int on);
+int Dev_RecruitAll(void);
+int Dev_RecruitCount(void);
+int Dev_RecruitTotal(void);
+int Dev_Prosperity(void);
+int Dev_SetProsperity(int value);
+int Dev_ProsperityFixed(void);
+int Dev_ClearProsperity(void);
 
-enum { PAGE_ITEMS, PAGE_PARTNER, PAGE_EVOLUTION, PAGE_WORLD, PAGES };
-static const char *const PAGE_NAMES[PAGES] = { "Items", "Partner", "Evolution", "World" };
+enum { PAGE_ITEMS, PAGE_PARTNER, PAGE_EVOLUTION, PAGE_WORLD, PAGE_WARP, PAGES };
+static const char *const PAGE_NAMES[PAGES] = { "Items", "Partner", "Evolution", "World", "Warp" };
+
+/* gen/warps_gen.c (native_build.py gen_warps): places first, then every screen; screen and arrival exit per row */
+extern const int DW12_WARP_COUNT, DW12_WARP_PLACES;
+extern const short DW12_WARP_SCREEN[];
+extern const signed char DW12_WARP_EXIT[];
+extern const char *const DW12_WARP_LABEL[];
+int Game_Warp(int screen, int exit);
 static const char *const LEVELS[6] = { "-", "Fresh", "In-Training", "Rookie", "Champion", "Ultimate" };
 
 #define COLS 58  /* panel size in characters (464 x 330 pixels: text at 2x in a 960 x 720 window) */
@@ -114,9 +134,11 @@ static int rows(int p)
     int list[128];
     switch (p) {
     case PAGE_ITEMS: return items(list);
-    case PAGE_PARTNER: return Dev_FieldCount() + 1; /* + full heal */
-    case PAGE_EVOLUTION: return 3;
-    default: return 2;
+    case PAGE_PARTNER: return Dev_FieldCount() + 2; /* + full heal, learn every technique */
+    case PAGE_EVOLUTION: return 4; /* check, evolve into, old age, lose all lives */
+    case PAGE_WARP: return DW12_WARP_COUNT;
+    default: return 10; /* world: bits, clock, game beaten, Triceramon joined, tower floors, recruit all, tower
+                           opened, market greeting, prosperity, tower story stage */
     }
 }
 
@@ -140,6 +162,103 @@ static void move(int d)
 }
 
 /* Left / right (dir) or Enter (dir 0) on the selected row; big: Shift held. */
+/* The Battle Tower's floors cleared: triggers 790-799 (floor N cleared = 790 + N - 1; work/maps/TOWER.dws). The
+ * count picks File City South's look (its map variants) the next time the screen loads. */
+#define TOWER_FIRST_TRIGGER 790
+#define TOWER_FLOORS 10
+
+static int tower_floors(void)
+{
+    int k, n = 0;
+    for (k = 0; k < TOWER_FLOORS; k++) {
+        n += Dev_Trigger(TOWER_FIRST_TRIGGER + k);
+    }
+    return n;
+}
+
+/* Diaboromon on Jijimon's roof in the plaza (plaza.dws, from 9 floors): trigger 788 = he has vanished (the Tamer
+ * pressed X by the house's right side), 767 = his reveal (the camera on him) has been shown. */
+#define ROOF_GONE 788
+#define ROOF_REVEAL_SHOWN 767
+
+/* Floors 1..n cleared, the others not (n: 0..10); returns 0 without a loaded game. A change of the count also
+ * clears 788 and 767, so from 9 floors he is back on the roof and his reveal plays again on the next entry to the
+ * plaza from the market or the Green Gym (the user, 2026-10-20: a save that had seen it never showed it again). */
+static int set_tower_floors(int n)
+{
+    int k;
+    if (n != tower_floors() && (!Dev_SetTrigger(ROOF_GONE, 0) || !Dev_SetTrigger(ROOF_REVEAL_SHOWN, 0))) {
+        return 0;
+    }
+    for (k = 0; k < TOWER_FLOORS; k++) {
+        if (!Dev_SetTrigger(TOWER_FIRST_TRIGGER + k, k < n)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* The Battle Tower's story in stages (work/maps/market.dws, FCS01.dws, jijimon_house*.dws; the user, 2026-10-25),
+ * one row that sets everything a stage implies: the prosperity fixed at the stage's value (Dev_SetProsperity: kept
+ * through saving and loading), the floors cleared (790-799: a save with a floor won gets everything open and no
+ * scenes) for every stage before "open", and the story triggers: 719 Jijimon's hint heard, 720 WaruMonzaemon's
+ * market scene seen, 717 the tower opened (his scene at the tower seen). "open": 717 / 719 / 720 set, the floors as
+ * they are, the prosperity from the recruits again. */
+static const struct {
+    const char *name;
+    int pp, hint, market, opened;
+} STORY[] = {
+    { "before 55 (path closed, nobody there)", 50, 0, 0, 0 },
+    { "55: WaruMonzaemon, Drimogemon, Jijimon's hint", 55, 0, 0, 0 },
+    { "60: path open, tower being built", 60, 1, 1, 0 },
+    { "70: the tower opens", 70, 1, 1, 0 },
+    { "open (tower floors as they are)", -1, 1, 1, 1 },
+};
+#define STORY_STAGES ((int)(sizeof(STORY) / sizeof(STORY[0])))
+
+/* The stage a game is at, as the scripts would see it. */
+static int story_stage(void)
+{
+    int pp;
+    if (Dev_Trigger(717) || tower_floors() > 0) {
+        return STORY_STAGES - 1;
+    }
+    pp = Dev_Prosperity();
+    return pp < 55 ? 0 : pp < 60 ? 1 : pp < 70 ? 2 : 3;
+}
+
+static int set_story_stage(int k)
+{
+    if (k < STORY_STAGES - 1 && !set_tower_floors(0)) {
+        return 0;
+    }
+    if (!Dev_SetTrigger(719, STORY[k].hint) || !Dev_SetTrigger(720, STORY[k].market) ||
+        !Dev_SetTrigger(717, STORY[k].opened)) {
+        return 0;
+    }
+    if (STORY[k].pp >= 0) {
+        return Dev_SetProsperity(STORY[k].pp);
+    }
+    return Dev_ClearProsperity() >= 0;
+}
+
+static const char *tower_look(int n)
+{
+    /* look 1 (the cracks) is the screen's own look from the start */
+    return n >= 10 ? "look 4 + Enter?" : n >= 9 ? "look 4: purple rift" : n >= 7 ? "look 3: crater" :
+           n >= 4 ? "look 2: buckled" : "look 1: cracks";
+}
+
+/* What File City shows at n wins (g11_city / g11_shadows / g11_mist_patch_sources.py, plaza.dws, market.dws), until
+ * Diaboromon is beaten (789). */
+static const char *city_look(int n)
+{
+    return n >= 9 ? "+ purple tower, roof scene" : n >= 8 ? "+ Myotismon" :
+           n >= 7 ? "+ mist, music, Cherrymon" : n >= 6 ? "+ Soulmon" : n >= 5 ? "+ shadows (night look)" :
+           n >= 4 ? "night, Keramon" :
+           n >= 1 ? "Tsumemon" : "as it was";
+}
+
 static void act(int dir, int big)
 {
     int s = sel[page];
@@ -167,6 +286,15 @@ static void act(int dir, int big)
         if (s == Dev_FieldCount()) {
             if (dir == 0 && Dev_Heal()) {
                 say(0, "HP and MP full, injury and sickness cured.");
+            }
+            return;
+        }
+        if (s == Dev_FieldCount() + 1) {
+            int n, learned, total;
+            if (dir == 0 && (n = Dev_LearnAllMoves()) > 0) {
+                Dev_MovesUsable(&learned, &total);
+                say(0, "Learned all %d techniques. %s can use %d of them: equip up to 3 on the Digimon menu's tech chart.",
+                    n, Dev_DigimonName(Dev_PartnerType()), total);
             }
             return;
         }
@@ -198,13 +326,33 @@ static void act(int dir, int big)
                 say(1, "Only while walking around in the field (not in a menu, battle, talk or evolution).");
             }
         } else if (s == 2 && dir == 0) {
-            if (!confirm_die) {
-                confirm_die = 1;
+            if (confirm_die != 2) {
+                confirm_die = 2;
                 say(1, "Press Enter again: the partner dies of old age and is reborn as a baby.");
             } else {
                 Dev_Die();
                 confirm_die = 0;
                 say(0, "Lifetime 0: it dies of old age once you close the menu (in the field).");
+            }
+        } else if (s == 3 && dir == 0) {
+            if (confirm_die != 3) {
+                confirm_die = 3;
+                say(1, "Press Enter again: all three lives are lost and the partner dies.");
+            } else if (Dev_LoseAllLives()) {
+                confirm_die = 0;
+                say(0, "Lives 0: it dies once you close the menu (in the field). With no lives left the game picks "
+                       "the egg; a Numemon may leave the secret egg.");
+            } else {
+                confirm_die = 0;
+                say(1, "No game loaded yet: load your save first.");
+            }
+        }
+    } else if (page == PAGE_WARP) {
+        if (dir == 0) {
+            if (Game_Warp(DW12_WARP_SCREEN[s], DW12_WARP_EXIT[s])) {
+                say(0, "Going to %s: close the menu (F1).", DW12_WARP_LABEL[s]);
+            } else {
+                say(1, "Only while walking around in the field (not in a menu, battle, talk or evolution).");
             }
         }
     } else if (page == PAGE_WORLD) {
@@ -219,6 +367,89 @@ static void act(int dir, int big)
                 say(0, "Clock: day %d, %02d:%02d", d + 1, h, m);
             } else {
                 say(1, "The clock can be set only while walking around in the field.");
+            }
+        } else if (s == 2 && dir != 0) {
+            /* trigger 50 (TRIGGER_BEATEN_GAME_ONCE): the post-game, e.g. Jijimon in File City south */
+            if (Dev_SetTrigger(50, !Dev_Trigger(50))) {
+                say(0, "Game beaten: %s (change screens to see it)", Dev_Trigger(50) ? "yes" : "no");
+            } else {
+                say(1, "Load a game first.");
+            }
+        } else if (s == 3 && dir != 0) {
+            /* trigger 771 (the mod's): Triceramon runs his shop in File City south; his recruitment is not decided yet */
+            if (Dev_SetTrigger(771, !Dev_Trigger(771))) {
+                say(0, "Triceramon joined: %s (change screens to see it)", Dev_Trigger(771) ? "yes" : "no");
+            } else {
+                say(1, "Load a game first.");
+            }
+        } else if (s == 4 && dir != 0) {
+            int n = tower_floors() + dir * (big ? 10 : 1);
+            n = n < 0 ? 0 : n > TOWER_FLOORS ? TOWER_FLOORS : n;
+            if (set_tower_floors(n)) {
+                say(0, "Tower floors cleared: %d; File City South: %s; File City: %s; roof watcher %s (change screens "
+                    "to see it)", n, tower_look(n), city_look(n), Dev_Trigger(ROOF_GONE) ? "gone" :
+                    Dev_Trigger(ROOF_REVEAL_SHOWN) ? "revealed" : "not revealed yet");
+            } else {
+                say(1, "Load a game first.");
+            }
+        } else if (s == 5 && dir >= 0) {
+            /* every Digimon joins File City, as their scripts record it (game/devmenu_game.c Dev_RecruitAll) */
+            int pp = Dev_RecruitAll();
+            if (pp >= 0) {
+                say(0, "All %d Digimon joined the city; prosperity %d (change screens to see it)", Dev_RecruitCount(), pp);
+            } else {
+                say(1, "Load a game first.");
+            }
+        } else if (s == 6 && dir != 0) {
+            /* trigger 717 (the mod's): WaruMonzaemon has greeted the Tamer at his finished tower and gone in
+               (FCS01.dws, at 70 prosperity); it opens the Battle Tower's door (section 53). Off: the scene plays again
+               on the next File City South entry with 70 prosperity, and the door is shut until then (unless a floor
+               is won: 790; the Tower floors row clears that) */
+            if (Dev_SetTrigger(717, !Dev_Trigger(717))) {
+                say(0, "Tower opened: %s (%s)", Dev_Trigger(717) ? "yes" : "no",
+                    Dev_Trigger(717) ? "the tower's door is open" :
+                    Dev_Prosperity() >= 70 ? "his greeting plays on the next File City South entry" :
+                    "his greeting plays at 70 prosperity");
+            } else {
+                say(1, "Load a game first.");
+            }
+        } else if (s == 7 && dir != 0) {
+            /* trigger 720 (the mod's): WaruMonzaemon's greeting in the market (market.dws, at 55 prosperity) has
+               been seen. Off: it plays again on the next market entry from the plaza, the roads or the hedge path */
+            if (Dev_SetTrigger(720, !Dev_Trigger(720))) {
+                say(0, "Market greeting seen: %s (%s)", Dev_Trigger(720) ? "yes" : "no",
+                    Dev_Trigger(720) ? "done" : Dev_Prosperity() >= 55 ? "it plays on the next market entry" :
+                    "it plays at 55 prosperity");
+            } else {
+                say(1, "Load a game first.");
+            }
+        } else if (s == 9 && dir != 0) {
+            /* the tower's story stage: one step sets prosperity, floors and story triggers together */
+            int k = (story_stage() + dir + STORY_STAGES) % STORY_STAGES;
+            if (set_story_stage(k)) {
+                say(0, "Tower story: %s; prosperity %d (change screens to see it)", STORY[k].name, Dev_Prosperity());
+            } else {
+                say(1, "Load a game first.");
+            }
+        } else if (s == 8) {
+            /* pstat 0x01, what the stages read (55: the market greeting; 60: the path open, the tower being built;
+               70: the tower finished). Left / Right fix it (game/devmenu_game.c: kept through saving, loading and
+               restarting, where the game would recount it from who has joined); Enter: the game's own count again */
+            if (dir != 0) {
+                int pp = Dev_Prosperity() + dir * (big ? 1 : 5);
+                if (Dev_SetProsperity(pp < 0 ? 0 : pp > 100 ? 100 : pp)) {
+                    say(0, "Prosperity %d, fixed (change screens to see it; Enter: from recruits again)",
+                        Dev_Prosperity());
+                } else {
+                    say(1, "Load a game first.");
+                }
+            } else {
+                int pp = Dev_ClearProsperity();
+                if (pp >= 0) {
+                    say(0, "Prosperity %d, from recruits (change screens to see it)", pp);
+                } else {
+                    say(1, "Load a game first.");
+                }
             }
         }
     }
@@ -238,7 +469,7 @@ int DevMenu_Key(unsigned key, unsigned mod)
     switch (key) {
     case SDLK_ESCAPE: DevMenu_Toggle(); break;
     case SDLK_TAB: page = (page + (big ? PAGES - 1 : 1)) % PAGES; confirm_die = 0; break;
-    case SDLK_1: case SDLK_2: case SDLK_3: case SDLK_4: page = (int)(key - SDLK_1); confirm_die = 0; break;
+    case SDLK_1: case SDLK_2: case SDLK_3: case SDLK_4: case SDLK_5: page = (int)(key - SDLK_1); confirm_die = 0; break;
     case SDLK_UP: move(-1); break;
     case SDLK_DOWN: move(1); break;
     case SDLK_PAGEUP: move(-LIST_ROWS); break;
@@ -402,11 +633,17 @@ static void draw_partner(int r0)
     textf(2, r0, "%s (%s, type %d)", Dev_DigimonName(type), LEVELS[level <= 5 ? level : 0], type);
     color(150, 150, 150);
     text(2, r0 + 1, "Left/Right: change   Shift: x10");
-    for (i = 0; i <= Dev_FieldCount(); i++) {
+    for (i = 0; i <= Dev_FieldCount() + 1; i++) {
         int row = r0 + 3 + i;
         draw_row(row, i == sel[page]);
         if (i == Dev_FieldCount()) {
             text(2, row, "Full heal (HP, MP, injury, sickness)");
+            continue;
+        }
+        if (i == Dev_FieldCount() + 1) {
+            int learned, total;
+            Dev_MovesUsable(&learned, &total);
+            textf(2, row, "Learn every technique (%s knows %d of its %d)", Dev_DigimonName(type), learned, total);
             continue;
         }
         textf(2, row, "%-15s %5d", Dev_FieldName(i), Dev_FieldGet(i));
@@ -434,15 +671,39 @@ static void draw_evolution(int r0)
           evo_choice >= 0 ? Dev_DigimonName(evo_choice) : "-",
           evo_choice >= 0 ? LEVELS[Dev_DigimonLevel(evo_choice) <= 5 ? Dev_DigimonLevel(evo_choice) : 0] : "-");
     draw_row(r0 + 5, sel[page] == 2);
-    if (confirm_die) {
+    if (confirm_die == 2) {
         color(255, 120, 120);
     }
-    text(2, r0 + 5, confirm_die ? "Die of old age now: press Enter again to confirm"
-                                : "Die of old age now (reborn as a baby)");
+    text(2, r0 + 5, confirm_die == 2 ? "Die of old age now: press Enter again to confirm"
+                                     : "Die of old age now (reborn as a baby)");
+    color(170, 200, 255);
+    draw_row(r0 + 6, sel[page] == 3);
+    if (confirm_die == 3) {
+        color(255, 120, 120);
+    }
+    textf(2, r0 + 6, confirm_die == 3 ? "Lose all 3 lives now: press Enter again to confirm"
+                                      : "Lose all 3 lives now (lives %d; dies, the game picks the egg)", Dev_Lives());
     color(150, 150, 150);
-    wrapped(2, r0 + 7, COLS - 4, 5, "Enter does the selected line; Left/Right picks the Digimon. Evolving "
+    wrapped(2, r0 + 8, COLS - 4, 5, "Enter does the selected line; Left/Right picks the Digimon. Evolving "
             "happens in the field: close the menu while walking around. Items for an original Digimon work only "
             "one level below it; the mod's new Digimon accept any partner.");
+}
+
+static void draw_warp(int r0)
+{
+    int i;
+    color(170, 200, 255);
+    text(2, r0, "Enter: go there (when you close the menu)");
+    color(150, 150, 150);
+    text(2, r0 + 1, "Places first, then every screen by number");
+    for (i = 0; i < LIST_ROWS && top[page] + i < DW12_WARP_COUNT; i++) {
+        int k = top[page] + i, row = r0 + 3 + i;
+        draw_row(row, k == sel[page]);
+        if (k < DW12_WARP_PLACES) {
+            color(255, 220, 120);
+        }
+        textf(2, row, "%.54s", DW12_WARP_LABEL[k]);
+    }
 }
 
 static void draw_world(int r0)
@@ -455,13 +716,34 @@ static void draw_world(int r0)
     textf(2, r0 + 2, "Bits    %7d   (1,000 a step)", Dev_Money());
     draw_row(r0 + 3, sel[page] == 1);
     textf(2, r0 + 3, "Clock   day %d, %02d:%02d   (an hour a step, field only)", d + 1, h, m);
+    draw_row(r0 + 4, sel[page] == 2);
+    textf(2, r0 + 4, "Game beaten  %s   (trigger 50: the post-game)", Dev_Trigger(50) ? "yes" : "no");
+    draw_row(r0 + 5, sel[page] == 3);
+    textf(2, r0 + 5, "Triceramon joined  %s   (trigger 771: his shop)", Dev_Trigger(771) ? "yes" : "no");
+    draw_row(r0 + 6, sel[page] == 4);
+    textf(2, r0 + 6, "Tower floors %2d  (%s; roof watcher %s)", tower_floors(), tower_look(tower_floors()),
+          Dev_Trigger(ROOF_GONE) ? "gone" : Dev_Trigger(ROOF_REVEAL_SHOWN) ? "revealed" : "not revealed");
+          /* 790-799, 788, 767 */
+    draw_row(r0 + 7, sel[page] == 5);
+    textf(2, r0 + 7, "Recruit all Digimon   (%d of %d joined, prosperity %d)", Dev_RecruitCount(), Dev_RecruitTotal(),
+          Dev_Prosperity());
+    draw_row(r0 + 8, sel[page] == 6);
+    textf(2, r0 + 8, "Tower opened  %s   (trigger 717: replay his greeting)", Dev_Trigger(717) ? "yes" : "no");
+    draw_row(r0 + 9, sel[page] == 7);
+    textf(2, r0 + 9, "Market greeting seen  %s   (trigger 720: replay it)", Dev_Trigger(720) ? "yes" : "no");
+    draw_row(r0 + 10, sel[page] == 8);
+    textf(2, r0 + 10, "Prosperity %3d  (%s)", Dev_Prosperity(),
+          Dev_ProsperityFixed() ? "fixed; Enter: from recruits" : "from recruits; Left/Right: fix");
+    draw_row(r0 + 11, sel[page] == 9);
+    textf(2, r0 + 11, "Tower story  %s", STORY[story_stage()].name);
 }
 
 void DevMenu_Draw(SDL_Renderer *renderer, int ww, int wh)
 {
     SDL_FRect panel;
     float s;
-    int i;
+    int i, tx;
+    char tab[24];
     if (!open) {
         return;
     }
@@ -485,23 +767,23 @@ void DevMenu_Draw(SDL_Renderer *renderer, int ww, int wh)
     text(2, 1, "DW12 TEST MENU  (game paused)");
     color(150, 150, 150);
     text(COLS - 17, 1, "F1 / Esc: close");
-    for (i = 0; i < PAGES; i++) {
-        char tab[24];
+    for (i = 0, tx = 2; i < PAGES; i++, tx += (int)strlen(tab) + 1) {   /* tabs end to end */
         snprintf(tab, sizeof(tab), " %d %s ", i + 1, PAGE_NAMES[i]);
         if (i == page) {
-            SDL_FRect f = { ox + (2 + i * 14) * 8.0f - 2, oy + 30, (float)strlen(tab) * 8 + 4, 10 };
+            SDL_FRect f = { ox + tx * 8.0f - 2, oy + 30, (float)strlen(tab) * 8 + 4, 10 };
             SDL_SetRenderDrawColor(rd, 90, 140, 230, 255);
             SDL_RenderFillRect(rd, &f);
             color(255, 255, 255);
         } else {
             color(170, 170, 170);
         }
-        text(2 + i * 14, 3, tab);
+        text(tx, 3, tab);
     }
     switch (page) {
     case PAGE_ITEMS: draw_items(5); break;
     case PAGE_PARTNER: draw_partner(5); break;
     case PAGE_EVOLUTION: draw_evolution(5); break;
+    case PAGE_WARP: draw_warp(5); break;
     default: draw_world(5); break;
     }
     if (status_bad) color(255, 140, 140); else color(140, 230, 140);

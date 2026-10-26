@@ -1,6 +1,29 @@
 # Build a new DW1 species from a DW2 Digimon with its own skeleton: MMD (mesh + converted animations), ALLTIM slot, and a meta JSON for the source patcher.
 #   python dw1_new_species.py <dw2 extracted dir> <dw2 id> <dw1 disks/us> <dw1 decomp root> <template type> <STEM> <moveset.json> <out dir> [g4_proposal.json]
 #   With a G4 proposal that lists this species, its tech list comes from there (one animation slot per tech).
+#   A skinned glTF instead of DW2 (glb_skin.py; needs numpy, so run with -P -E): <model.glb> in place of the DW2 folder
+#   and a clip map in place of the DW2 id ("0=bn01,10=bv01,...": DW2 animation id = clip name ending), plus
+#   --name NAME, --size F (height = the template's x F), --tris N (decimate to about N triangles: mesh_decimate.py) and
+#   --bones N (at most N bones from its joints; fewer bones, smaller animations), --part-floor F (parts of at most 64
+#   triangles keep that share of them when decimating), --max-mmd N (model budget in bytes, up to NATIVE_MAX_MMD: the
+#   native port loads partner models past the PS1's 100,352-byte buffer; such a species needs the native exe),
+#   --eye-rim R (mask faces within R eye radii in front of an eye draw over it: glb_skin.EYE_RIM), --eye-push D (DW1
+#   units each eye moves out of its socket, default glb_skin.EYE_PUSH), --foot-ik (ground-touching limbs turned so
+#   the feet follow the glTF's own: foot_ik).
+#   --held-pose SLOT=FILE (repeatable; build_species_batch.py passes species.json "held_poses"): an empty animation
+#   slot gets a held pose, an eased move from the idle's first frame into FILE's pose (work/species/*_pose.json: per
+#   bone of this build's skeleton, DW1 frame angles and offsets), held at the end (held_pose_blob). Its animation goes
+#   after all the others, so every other slot keeps its bytes and its place in the table.
+#   --anim-frames SLOT=FILE (repeatable; build_species_batch.py passes species.json "anim_frames"): an empty animation
+#   slot gets a baked animation, FILE's bone values per tick (work/species/*.frames.json, written for this build's
+#   skeleton by a generator such as dw1_roof_anims.py), a forever loop when FILE says "loop" (its last frame equals its
+#   first); it goes after all the others (and after the held poses), so every other slot keeps its bytes.
+#   --tech-clips "0x2b=60,0x09=105/spin=1,..." (glTF species; build_species_batch.py passes species.json "tech_clips"):
+#   the clip (an id of the clip map) each tech plays, instead of the three attack clips spread by timing; each such
+#   tech keeps its own template animation's length and strike (no sharing with techs on other clips). "/spin=N" turns
+#   the body N times about the vertical while it plays; "/strike=K" lands the clip's frame K (30 fps, from the
+#   segment's start) on the strike instead of its fastest moment. A clip map entry may be a segment: "105=fa01@280-350" (30 fps
+#   frames of the glTF clip, both ends included; eased in from and back to idle when it starts or ends mid-motion).
 import json
 import math
 import re
@@ -18,6 +41,7 @@ import dw2_model as D  # noqa: E402
 import tim as T  # noqa: E402
 
 MAX_MMD = 0x18800  # PARTNER_MODEL_BUFFER (100,352 B = 49 sectors, so a whole-sector read never overflows it)
+NATIVE_MAX_MMD = 0x80000   # the native port's room (game/model_room.c NATIVE_MODEL_ROOM): --max-mmd up to this
 PARTNER_BONES = 34
 
 
@@ -651,27 +675,458 @@ def match_bones(tj, nj, pins):
     return order
 
 
+def opt_take(a, name, default=None):
+    """Remove '--name value' from the argument list and return the value."""
+    if name not in a:
+        return default
+    k = a.index(name)
+    v = a[k + 1]
+    del a[k:k + 2]
+    return v
+
+
+def _quat(m):
+    """Unit quaternion (w, x, y, z) of a 3x3 rotation matrix."""
+    t = m[0][0] + m[1][1] + m[2][2]
+    if t > 0:
+        s = math.sqrt(t + 1) * 2
+        return ((s / 4), (m[2][1] - m[1][2]) / s, (m[0][2] - m[2][0]) / s, (m[1][0] - m[0][1]) / s)
+    i = max(range(3), key=lambda k: m[k][k])
+    j, k = (i + 1) % 3, (i + 2) % 3
+    s = math.sqrt(1 + m[i][i] - m[j][j] - m[k][k]) * 2
+    q = [0.0] * 4
+    q[0] = (m[k][j] - m[j][k]) / s
+    q[1 + i] = s / 4
+    q[1 + j] = (m[j][i] + m[i][j]) / s
+    q[1 + k] = (m[k][i] + m[i][k]) / s
+    return tuple(q)
+
+
+def _slerp_angles(a, b, t, prev):
+    """DW1 frame angles (RotMatrix x, y, z; 4096 = a turn) a fraction t of the way from a to b along the shortest
+    rotation, each angle unwrapped to lie near `prev`."""
+    qa, qb = _quat(M.rot_matrix(*a)), _quat(M.rot_matrix(*b))
+    d = sum(x * y for x, y in zip(qa, qb))
+    if d < 0:
+        qb, d = tuple(-x for x in qb), -d
+    if d > 0.9995:
+        q = [x + (y - x) * t for x, y in zip(qa, qb)]
+    else:
+        th = math.acos(d)
+        q = [(math.sin((1 - t) * th) * x + math.sin(t * th) * y) / math.sin(th) for x, y in zip(qa, qb)]
+    n = math.sqrt(sum(x * x for x in q))
+    w, x, y, z = (v / n for v in q)
+    m = [[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+         [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+         [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]]
+    ry = math.asin(max(-1.0, min(1.0, m[0][2])))
+    if abs(math.cos(ry)) > 1e-6:
+        rx, rz = math.atan2(-m[1][2], m[2][2]), math.atan2(-m[0][1], m[0][0])
+    else:
+        rx, rz = math.atan2(m[2][1], m[1][1]), 0.0
+    out = [v * A.TURN / (2 * math.pi) for v in (rx, ry, rz)]
+    return [v + round((p - v) / A.TURN) * A.TURN for v, p in zip(out, prev)]
+
+
+def held_pose_blob(idle_blob, n_final, final_skel, path):
+    """(blob, frames) of a held pose (--held-pose): from the idle animation's first frame, eased (smoothstep; each
+    bone turns along its shortest rotation, quaternion slerp) into the pose of `path` over its ease_frames, then that
+    pose for hold_frames; a one-shot, so DW1 keeps the last frame when it ends. No root motion, no scale."""
+    spec = json.loads(Path(path).read_text(encoding="utf-8"))
+    if spec["bone_count"] != n_final or spec["skeleton"] != json.loads(json.dumps(final_skel)):
+        sys.exit(f"{path}: made for another skeleton (bone count or parents differ from this build's)")
+    by_bone = {b["bone"]: b["rot"] + b["loc"] for b in spec["bones"]}
+    if sorted(by_bone) != list(range(1, n_final)):
+        sys.exit(f"{path}: needs bones 1..{n_final - 1} once each")
+    start = A.play(idle_blob, n_final, ticks=1)[0]   # bones 1..n-1: [scale 3, rot 3, loc 3]
+    n_ease, n_hold = int(spec.get("ease_frames", 16)), int(spec.get("hold_frames", 24))
+    frames, prev = [], [list(s0[3:6]) for s0 in start]
+    for f in range(n_ease + n_hold):
+        k = min(1.0, f / n_ease)
+        k = k * k * (3 - 2 * k)
+        row = []
+        for b, s0 in enumerate(start, 1):
+            end = list(by_bone[b])
+            if k >= 1:   # the pose itself, its angles unwrapped next to the last eased frame's
+                rot = [v + round((p - v) / A.TURN) * A.TURN for v, p in zip(end[:3], prev[b - 1])]
+            else:
+                rot = _slerp_angles(s0[3:6], end[:3], k, prev[b - 1])
+            prev[b - 1] = rot
+            loc = [a0 + (a1 - a0) * k for a0, a1 in zip(s0[6:9], end[3:6])]
+            row.append([4096, 4096, 4096] + rot + loc)
+        frames.append(row)
+    return A.encode(frames, False, len(frames), False), frames
+
+
+def anim_frames_blob(n_final, final_skel, path):
+    """(blob, frames, loop) of a baked animation (--anim-frames): the bone values per tick of `path` ([rx, ry, rz, x, y,
+    z] per bone 1..n-1), angles made continuous (A.unwrap_euler), a loop closed on its first frame (A.close_loop), as
+    one stream (A.encode). No root motion, no scale."""
+    spec = json.loads(Path(path).read_text(encoding="utf-8"))
+    if spec["bone_count"] != n_final or spec["skeleton"] != json.loads(json.dumps(final_skel)):
+        sys.exit(f"{path}: made for another skeleton (bone count or parents differ from this build's)")
+    frames = [[[4096.0, 4096.0, 4096.0] + [float(v) for v in b] for b in f] for f in spec["frames"]]
+    if len(frames) < 2 or any(len(f) != n_final - 1 or any(len(b) != 9 for b in f) for f in frames):
+        sys.exit(f"{path}: needs at least 2 frames of {n_final - 1} bones x 6 values")
+    loop = bool(spec.get("loop"))
+    A.unwrap_euler(frames)
+    if loop:
+        A.close_loop(frames)
+    return A.encode(frames, False, len(frames), loop), frames, loop
+
+
+TIMING_SLACK = 3   # glTF techs share one animation when their template strikes differ by at most this many frames (0.15 s)
+
+
+GLB_RATE = 1.5     # glTF clips are sampled at 30 fps, DW1 animations run at 20 frames a second
+MAX_SQUEEZE = 2.0  # at most this much faster than the clip's own speed before its wind-up is cut instead (the end: x1.5)
+
+
+def _blend(a, b, w, log_scale=False):
+    """Bone rows a -> b by w, angles the short way round. log_scale (the --tech-clips path): scales blend
+    geometrically (Infermon tucks its legs by shrinking the upper legs to 2 % and growing the feet back: blended
+    linearly, the feet swelled to giant spikes halfway) and rotations by quaternion slerp (per-channel Euler blending
+    near +-90 degrees of y, where x and z swing wildly between frames, flipped a leg 150 degrees for a frame in
+    Infermon's Spinning Shot)."""
+    out = []
+    for ra, rb in zip(a, b):
+        row = []
+        for c in range(9):
+            x = ra[c]
+            if 3 <= c < 6:
+                x += round((rb[c] - x) / A.TURN) * A.TURN
+            if c < 3 and log_scale and x > 0 and rb[c] > 0:
+                row.append(x * (rb[c] / x) ** w)
+                continue
+            row.append(x + (rb[c] - x) * w)
+        if log_scale:
+            row[3:6] = _slerp_angles(ra[3:6], rb[3:6], w, ra[3:6])
+        out.append(row)
+    return out
+
+
+def depop(frames, parents, limit=2.0):
+    """Per frame of a glTF track (Source.track rows, its own bone order and parents), the frame to use: one where a
+    bone's scale times its parents' passes `limit` takes the nearest frame without (the later one on a tie). The glTF
+    tucks Infermon's legs in one key with the upper legs still at 0.8 and the feet already 10.8x (fa01 frame 319,
+    likewise ba01 / ba02): a frame of giant spiked feet, worse once retimed."""
+    bad = []
+    for fr in frames:
+        w = []
+        for k, row in enumerate(fr):
+            p = parents[k]
+            w.append(sum(row[0:3]) / 3 / 4096 * (w[p] if p >= 0 else 1.0))
+        bad.append(max(w) > limit)
+    good = [f for f, b in enumerate(bad) if not b]
+    if not good:
+        return list(range(len(frames)))
+    return [min(good, key=lambda g: (abs(g - f), g < f)) if b else f for f, b in enumerate(bad)]
+
+
+def _axis_angle(axis, ang):
+    """Rotation matrix about a unit axis (Rodrigues)."""
+    x, y, z = axis
+    c, s, t = math.cos(ang), math.sin(ang), 1 - math.cos(ang)
+    return [[t * x * x + c, t * x * y - s * z, t * x * z + s * y],
+            [t * x * y + s * z, t * y * y + c, t * y * z - s * x],
+            [t * x * z - s * y, t * y * z + s * x, t * z * z + c]]
+
+
+def _unit(v):
+    n = math.sqrt(sum(c * c for c in v)) or 1.0
+    return [c / n for c in v]
+
+
+def spin_track(frames, skel, rest=None, spin=0.0, roll=0.0, flip=0.0, during=None, level=False):
+    """In place, on the body (each bone hanging from the root; its parts follow): `spin` turns about the vertical and
+    `roll` turns about the body's own long axis (its idle forward, -z, as it points in that frame), `flip` forward
+    somersaults about its side axis (nose down first; Kuwagamon's own Spinning Shot tumbles so), all eased
+    (smoothstep, no jolt at either end) over output frames `during` = (first, last), 1-based (default 10 % to 80 %).
+    level: the body's pitch is taken out (its long axis brought to the horizontal) over the same frames, ramped in and
+    out over a quarter of them each side: spun about the vertical, a body pitched nose-up wobbles like a falling top and
+    passes end-on to a high camera (Infermon's ba02 capsule; user: "spinning shot seems broken").
+    R' = Ry(spin) Raxis(roll) L R, t' = Ry(spin) t (roll and level turn the body about its own origin)."""
+    n = len(frames)
+    lo, hi = ((during[0] - 1) / max(1, n - 1), (during[1] - 1) / max(1, n - 1)) if during else (0.1, 0.8)
+    for f, fr in enumerate(frames):
+        u = min(1.0, max(0.0, (f / max(1, n - 1) - lo) / max(1e-9, hi - lo)))
+        k = u * u * (3 - 2 * u)
+        w = min(1.0, min(u, 1 - u) / 0.25) if 0 < u < 1 else 0.0   # level weight, ramped at both ends
+        w = w * w * (3 - 2 * w)
+        c, s = math.cos(2 * math.pi * spin * k), math.sin(2 * math.pi * spin * k)
+        yaw = [[c, 0, s], [0, 1, 0], [-s, 0, c]]
+        for b in range(1, len(skel)):
+            if skel[b][1] != 0:
+                continue
+            row = fr[b - 1]
+            r = M.rot_matrix(*row[3:6])
+            rs = [[r[i][j] * row[j] / 4096 for j in range(3)] for i in range(3)]   # DW1: RotMatrix, then column scale
+            turn = yaw
+            if level or roll or flip:
+                r0 = M.rot_matrix(*rest[b - 1][3:6]) if rest else [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+                fwd_local = [-r0[2][p] for p in range(3)]   # world -z (the front) at idle, in the bone's own frame
+                fw = _unit(_app(r, fwd_local))
+                extra = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+                if level and w > 0 and abs(fw[1]) > 1e-6:
+                    fh = _unit([fw[0], 0.0, fw[2]])
+                    axis = [fw[1] * fh[2] - fw[2] * fh[1], fw[2] * fh[0] - fw[0] * fh[2], fw[0] * fh[1] - fw[1] * fh[0]]
+                    ang = math.acos(max(-1.0, min(1.0, sum(p * q for p, q in zip(fw, fh)))))
+                    extra = _axis_angle(_unit(axis), ang * w)
+                    fw = _unit(_app(extra, fw))
+                if roll:
+                    extra = _mul(_axis_angle(fw, 2 * math.pi * roll * k), extra)
+                if flip:   # about fw x down (DW1 y down): the nose turns downwards
+                    side = _unit([-fw[2], 0.0, fw[0]])
+                    extra = _mul(_axis_angle(side, 2 * math.pi * flip * k), extra)
+                turn = _mul(yaw, extra)
+            fr[b - 1] = A.decompose_f(_mul(turn, rs), _app(yaw, row[6:9]))
+    A.unwrap_euler(frames)
+
+
+def warp_track(track, n_out, src_mark, out_mark, rest=None, ease_in=False, ease_out=False, log_scale=False):
+    """track (frames of bone rows, GLB_RATE per output frame at natural speed) re-timed to n_out frames, piecewise
+    linear: frame src_mark of the source lands on frame out_mark of the output (an attack's strike on its hit), the
+    parts before and after stretched evenly. A wind-up that would play more than MAX_SQUEEZE x too fast starts later
+    (eased in from `rest`, the idle pose), a follow-through more than 1.5 x that ends early (eased back to `rest`).
+    ease_in / ease_out: always ease in from / back to `rest` (a clip segment that starts mid-motion, a held end pose),
+    their scales geometrically; log_scale: scales between source frames geometrically too."""
+    n_in = len(track)
+    src_mark = min(max(src_mark, 0.0), n_in - 1.0)
+    out_mark = min(max(out_mark, 0.0), n_out - 1.0)
+    start, end = 0.0, n_in - 1.0
+    top = GLB_RATE * MAX_SQUEEZE
+    if out_mark > 0 and src_mark / out_mark > top:
+        start = src_mark - out_mark * top
+    tail = n_out - 1 - out_mark
+    if tail > 0 and (n_in - 1 - src_mark) / tail > top * 1.5:
+        end = src_mark + tail * top * 1.5
+    res = []
+    for k in range(n_out):
+        if k <= out_mark:
+            pos = start + (src_mark - start) * (k / out_mark) if out_mark > 0 else src_mark
+        else:
+            pos = src_mark + (end - src_mark) * (k - out_mark) / max(1e-9, tail)
+        i0 = min(int(pos), n_in - 1)
+        i1 = min(i0 + 1, n_in - 1)
+        w = pos - i0
+        if log_scale:   # scales geometrically between source frames (a leg tuck within one frame swelled the feet)
+            res.append(_blend(track[i0], track[i1], w, log_scale=True))
+        else:
+            res.append([[av + (bv - av) * w for av, bv in zip(ab, bb)] for ab, bb in zip(track[i0], track[i1])])
+    if rest is not None and (start > 0 or ease_in):
+        n = max(1, min(5 if ease_in else 3, int(out_mark) // 2))
+        for k in range(n):
+            res[k] = _blend(rest, res[k], k / n, log_scale=ease_in)
+    if rest is not None and (end < n_in - 1 or ease_out):
+        n = max(1, min(6 if ease_out else 4, int(tail) // 2))
+        for j in range(n):
+            k = n_out - n + j
+            res[k] = _blend(res[k], rest, (j + 1) / n, log_scale=ease_out)
+    if log_scale or ease_in or ease_out:   # slerped frames take the Euler solution nearest the frame before
+        A.unwrap_euler(res)
+    return res
+
+
+def foot_chains(skel, rows0):
+    """Ground-touching limbs: each leaf part in the lowest fifth of the joints' height range at rows0 (a frame of
+    bones 1..n-1), with the single-child chain above it up to (not including) the bone it branches from."""
+    kids = {b: [c for c in range(1, len(skel)) if skel[c][1] == b] for b in range(len(skel))}
+    ys = [t[1] for _, t in M.world_matrices(skel, pose_of([[0] * 9] + rows0))]
+    top, low = min(ys[1:]), max(ys[1:])
+    out = []
+    for leaf in range(1, len(skel)):
+        if kids[leaf] or skel[leaf][0] < 0 or ys[leaf] < top + 0.8 * (low - top):
+            continue
+        chain, j = [], skel[leaf][1]
+        while j > 0 and len(kids[j]) == 1:
+            chain.insert(0, j)
+            j = skel[j][1]
+        if len(chain) >= 2:
+            out.append((chain, leaf))
+    return out
+
+
+def foot_ik(rows, targets, skel, chains, iters=8, damp=15.0, step=0.35):
+    """In place, a glTF clip's frames (bones 1..n-1): each ground-touching limb's joints turn (damped least squares,
+    spread along the chain) until its foot joint is where the glTF's own animation puts it (targets: per frame, one
+    DW1 position per chain); the foot keeps its world orientation. Joints merged away (Infermon's knees and inner
+    arm joints) no longer bend, so the rigid limbs could not follow the body's sway: standing still, the feet slid
+    8-38 units back and forth where the glTF's stay within 2 (user playtest: the idle foot shuffle looked broken)."""
+    import numpy as np
+
+    def orth(r):
+        r = np.array(r, float)
+        return r / np.maximum(np.linalg.norm(r, axis=0), 1e-9)
+
+    def axis_angle(v):
+        a = np.linalg.norm(v)
+        if a < 1e-9:
+            return np.eye(3)
+        k = v / a
+        kx = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
+        return np.eye(3) + np.sin(a) * kx + (1 - np.cos(a)) * kx @ kx
+
+    for fr, tg in zip(rows, targets):
+        w0 = M.world_matrices(skel, pose_of([[0] * 9] + fr))
+        keep = {leaf: orth(w0[leaf][0]) for _, leaf in chains}
+        for _ in range(iters):
+            w = M.world_matrices(skel, pose_of([[0] * 9] + fr))
+            moved = False
+            for (chain, leaf), t in zip(chains, tg):
+                e = np.array(w[leaf][1], float)
+                err = np.asarray(t, float) - e
+                if np.linalg.norm(err) < 0.5:
+                    continue
+                moved = True
+                cols = [np.cross(ax, e - np.array(w[j][1], float)) for j in chain for ax in np.eye(3)]
+                jac = np.array(cols).T
+                d = jac.T @ np.linalg.solve(jac @ jac.T + damp ** 2 * np.eye(3), err)
+                for i, j in enumerate(chain):
+                    v = d[3 * i:3 * i + 3]
+                    if np.linalg.norm(v) > step:
+                        v = v * step / np.linalg.norm(v)
+                    q = orth(w[skel[j][1]][0])
+                    r_local = np.array(M.rot_matrix(*fr[j - 1][3:6]), float)
+                    fr[j - 1][3:6] = A.decompose_f((q.T @ axis_angle(v) @ q @ r_local).tolist(), (0, 0, 0))[3:6]
+            if not moved:
+                break
+        w = M.world_matrices(skel, pose_of([[0] * 9] + fr))
+        for _, leaf in chains:   # the foot as it was turned in the world (its own cup and spikes keep their angle)
+            q = orth(w[skel[leaf][1]][0])
+            fr[leaf - 1][3:6] = A.decompose_f((q.T @ keep[leaf]).tolist(), (0, 0, 0))[3:6]
+    A.unwrap_euler(rows)
+
+
+PLANT_BAND, PLANT_EASE = 0.35, 0   # plant_feet: a foot is down in the lowest share of its lift; edges ease over
+# frames (Infermon: 0.35 and none left 1.8 units of slide a frame against the body's 20; 0.2 and 2 frames, 9)
+
+
+def plant_feet(rows, root, skel, chains, band=None, reach=30.0, ease=None):
+    """In place, a looping walk (rows: frames 0..n-1 of bones 1..n-1, the last equal to the first; root: the root
+    motion's position per frame): each foot that touches the ground (its lowest point within `reach` of the lowest
+    foot's) stays on one spot of the ground while it is down (in the lowest `band` of its own lift), through
+    foot_ik, easing in and out over `ease` frames. The body moves at the template's speed, which the glTF's run
+    does not match (Infermon's feet slid 12-15 units a frame against the body's 20; user playtest: gliding)."""
+    import numpy as np
+    band = PLANT_BAND if band is None else band
+    ease = PLANT_EASE if ease is None else ease
+    n = len(rows) - 1
+    if n < 4:
+        return
+    travel = np.array(root[n], float) - np.array(root[0], float)
+    pos = np.array([[t for _, t in M.world_matrices(skel, pose_of([[0] * 9] + fr))] for fr in rows[:n]], float)
+    ys = pos[:, [leaf for _, leaf in chains], 1]          # y down: larger is lower
+    floor = ys.max()
+    targets = [[pos[f, leaf].copy() for _, leaf in chains] for f in range(n)]
+    for c, (_, leaf) in enumerate(chains):
+        y = ys[:, c]
+        if y.max() < floor - reach or np.ptp(y) < 1:
+            continue
+        down = y >= y.max() - band * np.ptp(y)
+        if down.all():
+            continue
+        start = int(np.argmin(down))                      # walk the cycle from a frame where this foot is up
+        f = 0
+        while f < n:
+            i = (start + f) % n
+            if not down[i]:
+                f += 1
+                continue
+            run = []
+            while f < n and down[(start + f) % n]:
+                run.append(start + f)
+                f += 1
+            world = [pos[u % n, leaf] + np.array(root[u % n], float) + (u // n) * travel for u in run]
+            spot = np.mean(world, axis=0)
+            for k, u in enumerate(run):
+                w = min(1.0, (k + 1) / (ease + 1), (len(run) - k) / (ease + 1))
+                want = spot - np.array(root[u % n], float) - (u // n) * travel
+                t = targets[u % n][c]
+                t[0] += w * (want[0] - t[0])
+                t[2] += w * (want[2] - t[2])
+    foot_ik(rows[:n], targets, skel, chains, iters=8)
+    rows[n] = [list(b) for b in rows[0]]
+
+
+def ground_fix(rows, want, skel, bones):
+    """In place, a glTF clip's frames (bones 1..n-1): the root-level bones move up or down so the rigid parts'
+    lowest point is where the glTF's own skinning puts it (want: per frame, DW1 units below the origin, y down).
+    Joints merged away no longer bend, so the rigid legs reached past the ground: Infermon's run sank 66-94 units
+    into the floor while its skinned clip keeps the feet on it (user playtest: gliding)."""
+    import numpy as np
+    verts = {o: np.array(bones[o]["verts"], float) / A.SCALE for o, _ in skel if o >= 0 and bones[o]["verts"]}
+    tops = [j for j in range(1, len(skel)) if skel[j][1] == 0]
+    for fr, w in zip(rows, want):
+        mats = M.world_matrices(skel, pose_of([[0] * 9] + fr))
+        low = max(float((verts[o] @ np.array(r[1], float)).max()) + t[1]
+                  for (o, _), (r, t) in zip(skel, mats) if o in verts)
+        for j in tops:
+            fr[j - 1][7] -= low - w
+
+
+def template_height(tmmd, tskel, tbones):
+    """Top of the template's bind pose above the ground (DW1 y is down)."""
+    w = M.world_matrices(tskel, M.bind_pose(tmmd.anim.anims[tmmd.anim.table[0]], tbones))
+    top = 0
+    for (obj, _), (r, t) in zip(tskel, w):
+        if obj >= 0:
+            o = tmmd.tmd.objects[obj]
+            for i in range(o["nv"]):
+                v = struct.unpack_from("<3h", tmmd.tmd.vpool, (o["v_index"] + i) * 8)
+                top = max(top, -(sum(r[1][k] * v[k] for k in range(3)) + t[1]))
+    return top
+
+
 def main():
     a = sys.argv[1:]
-    if "--size" in a:          # extra size factor for this species (1.1 = 10 % bigger than DW2's proportions)
-        k = a.index("--size")
-        A.SCALE /= float(a[k + 1])
-        del a[k:k + 2]
+    size = float(opt_take(a, "--size", 1.0))   # extra size factor (1.1 = 10 % bigger than DW2's proportions)
+    glb_name, glb_tris, glb_bones = opt_take(a, "--name"), opt_take(a, "--tris"), opt_take(a, "--bones")
+    glb_floor, glb_eye_rim, glb_eye_push = opt_take(a, "--part-floor"), opt_take(a, "--eye-rim"), opt_take(a, "--eye-push")
+    glb_foot_ik = "--foot-ik" in a
+    if glb_foot_ik:
+        a.remove("--foot-ik")
+    # --tech-clips TECH=CLIP[/spin=N][/roll=N][/flip=N][/during=A-B][/level=1][/strike=K],...: per tech id, (clip id,
+    # body motion for spin_track, strike frame)
+    tech_clip_spec = {}
+    for item in (opt_take(a, "--tech-clips") or "").split(","):
+        if item:
+            t_s, c_s = item.split("=", 1)
+            c_s, *mods = c_s.split("/")
+            kv = dict(m.split("=", 1) for m in mods)
+            known = {"spin", "roll", "flip", "during", "level", "strike"}
+            if set(kv) - known:
+                sys.exit(f"--tech-clips {item}: unknown option {sorted(set(kv) - known)}")
+            motion = {k: float(kv[k]) for k in ("spin", "roll", "flip") if k in kv}
+            if "during" in kv:
+                motion["during"] = tuple(int(x) for x in kv["during"].split("-"))
+            if kv.get("level") == "1":
+                motion["level"] = True
+            tech_clip_spec[int(t_s, 0)] = (int(c_s, 0), motion, int(kv["strike"]) if "strike" in kv else None)
+    held = []   # --held-pose SLOT=FILE, repeatable
+    while "--held-pose" in a:
+        slot_s, pose_file = opt_take(a, "--held-pose").split("=", 1)
+        held.append((int(slot_s, 0), Path(pose_file)))
+    baked = []   # --anim-frames SLOT=FILE, repeatable
+    while "--anim-frames" in a:
+        slot_s, frames_file = opt_take(a, "--anim-frames").split("=", 1)
+        baked.append((int(slot_s, 0), Path(frames_file)))
+    if len({s for s, _ in held + baked}) != len(held + baked):
+        sys.exit("--held-pose / --anim-frames: one slot twice")
+    global MAX_MMD   # --max-mmd N: a bigger model budget, for the native port only (it loads past the PS1's buffer)
+    max_mmd = opt_take(a, "--max-mmd")
+    if max_mmd:
+        MAX_MMD = min(int(max_mmd, 0), NATIVE_MAX_MMD)
     if len(a) not in (8, 9):
         sys.exit(__doc__ or "usage: see header")
-    xdir, did, disk, dw1, tmpl, stem, moveset_path, out = a[0], int(a[1], 0), a[2], a[3], int(a[4], 0), a[5].upper(), a[6], Path(a[7])
+    glb = a[0].lower().endswith(".glb")
+    if not glb:
+        A.SCALE /= size
+    xdir, disk, dw1, tmpl, stem, moveset_path, out = a[0], a[2], a[3], int(a[4], 0), a[5].upper(), a[6], Path(a[7])
+    did = None if glb else int(a[1], 0)
+    key = stem if glb else f"{did:#x}"   # the moveset's per-species entries ("slots_by_dw2" etc.): DW2 id or stem
     moveset = json.loads(Path(moveset_path).read_text())
     proposal_path = a[8] if len(a) > 8 else None
     proposal = json.loads(Path(proposal_path).read_text(encoding="utf-8")) if proposal_path else {"new": []}
-
-    row = next(r for r in D.load_index(xdir) if r[0] == did)
-    model = D.Model((Path(xdir) / f"{row[2]:03X}.bin").read_bytes())
-    files = row[3]
-    n_bones = model.n + 1
-    if n_bones > PARTNER_BONES:
-        sys.exit(f"{row[1]}: {n_bones} bones > partner limit {PARTNER_BONES}")
-    par = model.parents()
-    natural = [(-1, -1)] + [(i, 0 if p < 0 else p + 1) for i, p in enumerate(par)]
 
     dw1_types = M.load_types(dw1)
     tstem, tbones, tskel_name = dw1_types[tmpl]
@@ -679,8 +1134,39 @@ def main():
     alltim = (Path(disk) / "CHDAT/ALLTIM.TIM").read_bytes()
     base_tim, _ = T.read_alltim_slot(alltim, tmpl)
 
+    if glb:   # a skinned glTF: its joints cut down so the bones plus the tech anchors fit the partner limit
+        import glb_skin as GS
+        clips = {int(x.split("=")[0]): x.split("=")[1] for x in a[1].split(",")}
+        n_pins = len({b for b in efe_bones(disk, tmpl) if 0 < b < tbones})
+        cap = PARTNER_BONES - 1 - n_pins
+        GS.SMALL_PART_SHARE = float(glb_floor) if glb_floor else None
+        GS.EYE_RIM = float(glb_eye_rim) if glb_eye_rim else None
+        GS.EYE_PUSH = float(glb_eye_push) if glb_eye_push else GS.EYE_PUSH
+        model = GS.Source(xdir, min(cap, int(glb_bones)) if glb_bones else cap,
+                          template_height(tmmd, M.load_skeleton(dw1, tskel_name), tbones) * size,
+                          tris=int(glb_tris) if glb_tris else None)
+        row = (None, glb_name or model.name)
+        files = None
+    else:
+        row = next(r for r in D.load_index(xdir) if r[0] == did)
+        model = D.Model((Path(xdir) / f"{row[2]:03X}.bin").read_bytes())
+        files = row[3]
+    n_bones = model.n + 1
+    if n_bones > PARTNER_BONES:
+        sys.exit(f"{row[1]}: {n_bones} bones > partner limit {PARTNER_BONES}")
+    par = model.parents()
+    natural = [(-1, -1)] + [(i, 0 if p < 0 else p + 1) for i, p in enumerate(par)]
+
     # --- mesh + texture (same conversion as the Veedramon swap, identity bone order, no joint fixes)
-    tim, clut_rows = S.build_texture(model, base_tim)
+    if glb:
+        try:
+            import tex_palettes as TP
+            build = TP.build
+        except ImportError:   # one median-cut palette until tex_palettes.py exists
+            build = None
+        tim, clut_rows = model.texture(base_tim, build)
+    else:
+        tim, clut_rows = S.build_texture(model, base_tim)
     tsb = M.decode_prims(tmmd.tmd.objects[0]["prims"])[0]["tsb"]
     objects, vpool, npool = [], bytearray(), bytearray()
     for bone in model.bones:
@@ -697,8 +1183,34 @@ def main():
     # --- animations: template timing / root motion / sounds + DW2 body motion
     tracks = {}
     order = list(range(n_bones))
+    grounding = {}   # the final skeleton, once known: glTF clips are then grounded (ground_fix)
 
     def track(anim_id):
+        if glb and anim_id not in tracks:   # the clip mapped to this DW2 id (none: the idle clip, as for DW2)
+            # "name@a-b": frames a..b (30 fps, both included) of the clip; the whole clip is converted, then cut
+            name, _, seg = clips[anim_id].partition("@") if anim_id in clips else (None, "", "")
+            cut_seg = slice(int(seg.split("-")[0]), int(seg.split("-")[1]) + 1) if seg else slice(None)
+            ci = model.clip_index(name) if name else None
+            src_rows = None if ci is None else model.track(ci)
+            # with --tech-clips, a scale pop takes a clean neighbouring frame (depop); else every frame is its own
+            remap = (depop(src_rows, model.parents()) if tech_clip_spec else list(range(len(src_rows)))) if src_rows else []
+            rows = None if ci is None else [[list(src_rows[remap[f]][order[k] - 1]) for k in range(1, n_bones)]
+                                            for f in range(len(src_rows))]
+            n_full = len(rows) if rows else 0
+            rows = rows[cut_seg] if rows else rows
+            if rows and "skel" in grounding:
+                # --foot-ik: the feet where the glTF puts them, then the ground. Not in the clip that walks: the glTF's
+                # run plants its feet for DW2's pace, and pinned to it Infermon's slid more (12 units a frame, against
+                # 2-10 with its own cycle fitted to the template's root motion, cycles_by_dw2)
+                walks = {src for s_, src in moveset.get("slots_by_dw2", {}).get(key, {}).items()
+                         if s_ in moveset.get("hop_slots", [])}
+                if grounding.get("chains") and anim_id not in walks:
+                    tg = model.joint_positions(ci, [order[leaf] - 1 for _, leaf in grounding["chains"]], n_full)
+                    tg = [tg[remap[f]] for f in range(n_full)][cut_seg]
+                    foot_ik(rows, tg, grounding["skel"], grounding["chains"])
+                gr = model.ground(ci, n_full)
+                ground_fix(rows, [gr[remap[f]] for f in range(n_full)][cut_seg], grounding["skel"], model.bones)
+            tracks[anim_id] = None if ci is None else (rows, anim_id == 0)
         if anim_id not in tracks:
             fid = files[anim_id // 10] if anim_id // 10 < len(files) else 0
             af = D.AnimFile((Path(xdir) / f"{fid:03X}.bin").read_bytes(), model.n) if fid else None
@@ -721,6 +1233,10 @@ def main():
     tracks.clear()
     where = {nat: k for k, nat in enumerate(order)}
     skel = [(-1, -1)] + [(natural[order[k]][0], where[natural[order[k]][1]]) for k in range(1, n_bones)]
+    if glb and glb_foot_ik:
+        grounding["chains"] = foot_chains(skel, track(0)[0][0])
+        tracks.clear()   # the idle again, now with its feet and ground fixed
+    grounding["skel"] = skel
 
     # --- retargeting inputs (walk cycles: DW2 battle files have none, so the template's are mapped onto the new rig)
     t_idle_w = M.world_matrices(tskel, M.bind_pose(tmmd.anim.anims[tmmd.anim.table[0]], tbones))
@@ -802,6 +1318,65 @@ def main():
         tech_pos = resolve_tech_positions(moveset["techs"], special, tmoves)
         techs = [tmoves[p] for p in tech_pos]
         tech_dw2 = [t["dw2"] for t in moveset["techs"]]
+    tech_strike = {}   # glTF species: tech index -> (frames, strike frame index) of the template animation it uses
+    if glb:
+        # A tech's damage comes from its effect script, which starts with the animation, on a frame of its own
+        # (work/species/tech_hits.json: measured in game, the same for every Digimon within a frame or two). A glTF
+        # has a few attack clips for many techs: each is warped so its strike (its fastest moment) lands on the
+        # template animation's fastest moment before that hit (build_anims; without a measured hit, before the last
+        # 15 %, where animations snap back to idle). Techs whose strikes are within TIMING_SLACK frames share one
+        # timing (the first one's length) and one clip, so they encode identically and are stored once (as G6's
+        # twins). (Before, techs on one clip shared the first one's timing: Infermon struck up to 0.6 s after the
+        # damage; user playtest.)
+        import anim_strike
+        hits_path = Path(proposal_path).with_name("tech_hits.json") if proposal_path else None
+        hits = {int(k, 16): v for k, v in json.loads(hits_path.read_text(encoding="utf-8")).items()
+                if not k.startswith("_")} if hits_path and hits_path.exists() else {}
+        prof = {p: anim_strike.profile(tmmd, tskel, tbones, first_tech + p) for p in set(tech_pos)}
+        clip_strikes = {}
+
+        def clip_strike(c):   # (source frames, strike frame) of a clip as the DW1 bones move
+            if c not in clip_strikes:
+                trk_c = track(c)[0]
+                js = [[t for _, t in M.world_matrices(skel, pose_of([[0] * 9] + fr))] for fr in trk_c]
+                sp = [0.0] + [sum(sum((a - b) ** 2 for a, b in zip(p1, p0)) ** 0.5 for p1, p0 in zip(js[f], js[f - 1]))
+                              for f in range(1, len(js))]
+                clip_strikes[c] = (len(trk_c), max(range(len(sp)), key=sp.__getitem__))
+            return clip_strikes[c]
+
+        def clip_fit(c, n_t, s_t):   # how far a clip's natural timing (1.5 source frames per DW1 frame) is from it
+            n_in, k = clip_strike(c)
+            pre = math.log(max(k / GLB_RATE, 0.5) / max(s_t, 0.5))
+            post = math.log(max((n_in - 1 - k) / GLB_RATE, 0.5) / max(n_t - 1 - s_t, 0.5))
+            return abs(pre) + 0.5 * abs(post)
+        for i, t in enumerate(techs):
+            v = prof[tech_pos[i]]
+            upto = min(len(v), hits[t]) if t in hits else max(1, int(len(v) * 0.85))
+            tech_strike[i] = (len(v), int(v[:upto].argmax()))
+        groups = []   # [leader index, leader position, clip, body motion (None: picked by timing), strike override]
+        clips_cycle = [c for c in (50, 60, 70) if c in clips] or [80]
+        lead_of, spin_of, strike_of = {}, {}, {}
+        for t, (c, _, _) in tech_clip_spec.items():
+            if c not in clips:
+                sys.exit(f"--tech-clips: tech {t:#x} plays clip id {c}, which the clip map does not have")
+        for i in range(len(techs) - 1):   # the finisher keeps its own clip and timing
+            if techs[i] in tech_clip_spec:
+                # a chosen clip (--tech-clips): the tech keeps its own template animation's length and strike. Picked
+                # by timing alone, 7 of Infermon's 10 techs shared one animation (one clip at one length; user
+                # playtest: "the same fighting emote no matter what move"); identical results are still stored once
+                g = [i, tech_pos[i], *tech_clip_spec[techs[i]]]
+            else:
+                g = next((g for g in groups if g[3] is None and abs(tech_strike[g[0]][1] - tech_strike[i][1]) <= TIMING_SLACK),
+                         None)
+                if g is None:   # the attack clip whose own wind-up and follow-through fit this timing best
+                    n_t, s_t = tech_strike[i]
+                    g = [i, tech_pos[i], min(clips_cycle, key=lambda c: clip_fit(c, n_t, s_t)), None, None]
+                    groups.append(g)
+            lead_of[i] = g[0]
+            tech_pos[i], tech_dw2[i], spin_of[i], strike_of[i] = g[1], g[2], g[3] or {}, g[4]
+        fin = len(techs) - 1
+        lead_of[fin] = fin
+        tech_dw2[fin], spin_of[fin], strike_of[fin] = tech_clip_spec.get(techs[fin], (tech_dw2[fin], {}, None))
     retarget_complex_slots = {int(slot, 0) for slot in moveset.get("retarget_complex_slots", [])}
     retarget_complex_loop_slots = {int(slot, 0) for slot in moveset.get("retarget_complex_loop_slots", [])}
     retarget_special_slots = {int(slot, 0) for slot in moveset.get("retarget_special_slots", [])}
@@ -809,7 +1384,7 @@ def main():
         sources = {int(target, 0): int(source, 0)
                    for target, source in moveset.get("template_slot_sources_by_template", {}).get(str(template), {}).items()}
         sources.update({int(target, 0): int(source, 0)
-                        for target, source in moveset.get("template_slot_sources_by_dw2", {}).get(f"{did:#x}", {}).items()})
+                        for target, source in moveset.get("template_slot_sources_by_dw2", {}).get(key, {}).items()})
         return sources
 
     def tmpl_verts(t_mmd, t_skel):
@@ -870,7 +1445,7 @@ def main():
         return anim_contexts[template]
 
     slot_donors = {int(slot, 0): (int(template, 0) if isinstance(template, str) else int(template))
-                   for slot, template in moveset.get("template_slot_donors_by_dw2", {}).get(f"{did:#x}", {}).items()}
+                   for slot, template in moveset.get("template_slot_donors_by_dw2", {}).get(key, {}).items()}
     base_tol = dict(A.TOL)
 
     retarget_cache, mapping_choice = {}, {}
@@ -906,7 +1481,7 @@ def main():
             else:
                 src = moveset["slots"].get(f"{slot:#04x}", moveset["default"])
                 # per-species override ("slots_by_dw2": {dw2 id: {slot: source}}), e.g. a DW2 clip instead of the template
-                src = moveset.get("slots_by_dw2", {}).get(f"{did:#x}", {}).get(f"{slot:#04x}", src)
+                src = moveset.get("slots_by_dw2", {}).get(key, {}).get(f"{slot:#04x}", src)
                 donor = slot_donors.get(slot, tmpl) if src == "template" else tmpl
                 ctx = anim_context(donor)
                 source_slot = ctx["slot_sources"].get(slot, slot)
@@ -926,20 +1501,29 @@ def main():
             expand_finite_complex = (retarget_complex and kind == "complex" and not retarget_complex_loop
                                      and not has_forever_loop)
             # "static" (or an unselected complex template stream) holds the source's first pose.
-            static = src == "static" or (kind == "complex" and not retarget_complex)
+            # A species' own clip in a complex template slot plays at its own length instead (it was held as one
+            # pose: Infermon's happy gesture, unhappy mood, training and scold loops, Diaboromon's unhappy gesture
+            # stood frozen; user playtest): looping where the template loops forever, else once; no root motion
+            own_clip = glb and isinstance(src, int) and kind == "complex" and slot < first_tech
+            static = src == "static" or (kind == "complex" and not retarget_complex and not own_clip)
             root_records, extra_ops = template_parts(ta)
             root_track, output_frames = None, fc
+            if own_clip:
+                kind = "loop" if f"{slot:#04x}" in moveset.get("retarget_complex_loop_slots", []) else "oneshot"
+                output_frames = max(2, round((len(track(src)[0]) - 1) / GLB_RATE) + 1)
+                root_records = []
+                extra_ops = [(f, op) for f, op in extra_ops if f <= output_frames]
             if src == "template" and not static and slot in retarget_cache:
                 tgt, output_frames, root_track, root_records, extra_ops = retarget_cache[slot]
             elif src == "template" and not static:
                 configured = "special" if retarget_special else "plain"
                 # per-species forced mapping ("mapping_by_dw2": {dw2 id: {slot: name}}): no automatic choice
-                forced = moveset.get("mapping_by_dw2", {}).get(f"{did:#x}", {}).get(f"{slot:#04x}")
+                forced = moveset.get("mapping_by_dw2", {}).get(key, {}).get(f"{slot:#04x}")
                 # damp airborne phases only in locomotion (a bounding run); hit reactions keep the template's knock-up
                 locomotion = f"{slot:#04x}" in moveset.get("hop_slots", [])
                 hop = moveset.get("hop", 1.0) if locomotion else 1.0
                 # stride fitting (see retarget) only for species that opt in: it changes walks already approved
-                fit_stride = locomotion and f"{did:#x}" in moveset.get("fit_stride_by_dw2", [])
+                fit_stride = locomotion and key in moveset.get("fit_stride_by_dw2", [])
                 # mappings to try: the configured one; if its motion is far from the template's (under 50 % or over
                 # 160 %), also the others, keeping the one closest to the template (locomotion keeps the limb mapping)
                 # preference order; the first candidate whose motion is within 50-160 % of the template's wins, else
@@ -948,7 +1532,7 @@ def main():
                 # template's head motion (measured against the torso); off by default, since the head reading is
                 # unreliable on some body plans and would reshuffle species already confirmed in game
                 hc = moveset.get("head_check_by_dw2", {})   # list: whole species; dict: species -> list of slots
-                head_check = (f"{did:#x}" in hc) if isinstance(hc, list) else                     (f"{slot:#04x}" in hc.get(f"{did:#x}", []) or hc.get(f"{did:#x}") == "all")
+                head_check = (key in hc) if isinstance(hc, list) else                     (f"{slot:#04x}" in hc.get(key, []) or hc.get(key) == "all")
                 alternatives = ("neck", "structural", "plain", "special", "rigid") if head_check else \
                     ("structural", "plain", "special", "rigid")
                 order = [configured] + ([m for m in alternatives if m != configured] if not locomotion else [])
@@ -1002,11 +1586,40 @@ def main():
                 tgt, output_frames, root_track, root_records, extra_ops = result
             else:
                 trk, _ = track(0 if src in ("static", "template") else src)
-                tgt = A.resample(trk, fc, kind == "loop")
-                override = f"{slot:#04x}" in moveset.get("slots_by_dw2", {}).get(f"{did:#x}", {})
+                if glb and slot >= first_tech and kind != "loop" and isinstance(src, int) and src in clips:
+                    # the clip's strike onto the template's strike frame (wind-up and follow-through each stretched)
+                    n_t, s_t = tech_strike[lead_of[slot - first_tech]]
+                    s_g = clip_strike(src)[1]   # the clip's strike as the DW1 bones move (the glTF's joints stretch)
+                    if strike_of.get(slot - first_tech) is not None:   # --tech-clips /strike=K: the clip's frame K
+                        s_g = strike_of[slot - first_tech]
+                    # a chosen clip eases in from idle and back to it (a segment starts mid-motion; Infermon's bs01
+                    # ends reared up, and the next animation snapped back from there)
+                    chosen = techs[slot - first_tech] in tech_clip_spec
+                    tgt = warp_track(trk, fc, s_g, s_t * (fc - 1) / max(1, n_t - 1), rest=track(0)[0][0],
+                                     ease_in=chosen, ease_out=chosen, log_scale=chosen)
+                    if spin_of.get(slot - first_tech):
+                        spin_track(tgt, skel, rest=track(0)[0][0], **spin_of[slot - first_tech])
+                else:
+                    if glb and kind == "loop" and len(trk) > 2 and max(
+                            abs(x - y) for b0, b1 in zip(trk[0], trk[-1]) for x, y in zip(b0, b1)) < 1:
+                        trk = trk[:-1]   # a glTF loop ends on its first pose: shown twice, every cycle stalled a frame
+                        # steps per template loop ("cycles_by_dw2"): the body moves at the template's speed, so one
+                        # run cycle per loop left the planted feet far slower than the ground (Infermon glided)
+                        trk = trk * moveset.get("cycles_by_dw2", {}).get(key, {}).get(f"{slot:#04x}", 1)
+                    tgt = A.resample(trk, output_frames, kind == "loop")
+                    walks = {s_ for s_, v in moveset.get("slots_by_dw2", {}).get(key, {}).items()
+                             if s_ in moveset.get("hop_slots", [])}
+                    if glb and kind == "loop" and grounding.get("chains") and src in {
+                            moveset["slots_by_dw2"][key][s_] for s_ in walks}:
+                        # a walk (or the treadmill run, the same clip): feet planted against the root motion
+                        rsim = A.play(source_blob, ctx["bones"], ticks=output_frames, keep_root=True)
+                        plant_feet(tgt, [v[0][6:9] for v in rsim], skel, grounding["chains"])
+                override = f"{slot:#04x}" in moveset.get("slots_by_dw2", {}).get(key, {})
                 n_in = moveset.get("blend_in", 0) if override and isinstance(src, int) and slot < first_tech else 0
-                if n_in and not static:
-                    # a DW2 clip can start mid-motion: ease in from the idle pose (angles taken the short way round)
+                if n_in and not static and kind != "loop":
+                    # a DW2 clip can start mid-motion: ease in from the idle pose (angles taken the short way round).
+                    # Not in a loop: DW1 replays it from frame 1, so the eased frames came back every cycle and the
+                    # cycle no longer closed (Infermon's walk drifted 320 units a cycle: gliding; user playtest)
                     rest = track(0)[0][0]
                     for f in range(min(n_in, len(tgt))):
                         w = f / n_in
@@ -1016,7 +1629,7 @@ def main():
                                 if 3 <= c < 6:
                                     a0 += round((bone[c] - a0) / A.TURN) * A.TURN
                                 bone[c] = a0 + (bone[c] - a0) * w
-            cut = moveset.get("cut_by_dw2", {}).get(f"{did:#x}", {}).get(f"{slot:#04x}")
+            cut = moveset.get("cut_by_dw2", {}).get(key, {}).get(f"{slot:#04x}")
             if cut is not None and not static:
                 # keep frames before `cut`, then ease back to the idle pose and hold it (e.g. drop a template's
                 # backflip); the template's root motion after the cut is dropped too
@@ -1036,6 +1649,11 @@ def main():
                     tgt[f] = row2
                 root_records = [(f, r) for f, r in root_records if f <= cut]
                 root_track = None if root_track is None else root_track[:cut] + [root_track[cut - 1]] * (len(root_track) - cut)
+            looped = kind == "loop" or (kind == "complex" and retarget_complex_loop)
+            if looped and not static:
+                # a forever loop must end where it starts (A.close_loop): retargeted condition and training loops
+                # (0x13 unhappy, 0x17-0x19) drifted 25-370 units a cycle, as the game plays them until the mood changes
+                A.close_loop(tgt)
             real_first = tgt[0]
             tgt = finalize(tgt)
             has_scale = any(abs(v - 4096) > A.TOL["scale"] for fr in tgt for b in fr for v in b[:3])
@@ -1046,7 +1664,6 @@ def main():
             else:
                 # Flatten selected complex streams. Only explicitly marked complex loops repeat forever;
                 # condition emotes and scolds are one-shots so DW1 can return the partner to idle afterward.
-                looped = kind == "loop" or (kind == "complex" and retarget_complex_loop)
                 blob = A.encode(tgt, has_scale, output_frames, looped, root_records=root_records,
                                 extra_ops=extra_ops, root_track=root_track)
                 if slot < first_tech:   # reported error = body animations; tech precision is reported as its factor
@@ -1059,9 +1676,31 @@ def main():
                 index_of[blob] = len(blobs)
                 blobs.append(blob)
             table.append(index_of[blob])
+        for slot, pose_file in held:   # held poses last: the other slots keep their bytes and table entries
+            if slot >= len(table) or table[slot] is not None:
+                sys.exit(f"--held-pose: slot {slot:#04x} is not an empty slot of this species")
+            for k in A.TOL:
+                A.TOL[k] = base_tol[k] * factor
+            blob, frames = held_pose_blob(blobs[table[0]], n_final, final_skel, pose_file)
+            err = A.max_error(blob, frames, n_final)
+            for k in worst:
+                worst[k] = max(worst[k], err[k])
+            blobs.append(blob)
+            table[slot] = len(blobs) - 1
+        for slot, frames_file in baked:   # baked animations last of all: the other slots keep their bytes and entries
+            if slot >= len(table) or table[slot] is not None:
+                sys.exit(f"--anim-frames: slot {slot:#04x} is not an empty slot of this species")
+            for k in A.TOL:
+                A.TOL[k] = base_tol[k] * factor
+            blob, frames, _ = anim_frames_blob(n_final, final_skel, frames_file)
+            err = A.max_error(blob, frames, n_final)
+            for k in worst:
+                worst[k] = max(worst[k], err[k])
+            blobs.append(blob)
+            table[slot] = len(blobs) - 1
         return blobs, table, report, worst, idle
 
-    steps = [(1, t) for t in (1, 1.5, 2, 3, 4, 6, 8)] + [(f, 8) for f in (1.5, 2, 2.5, 3, 4, 5, 6)]
+    steps = [(1, t) for t in (1, 1.5, 2, 3, 4, 6, 8)] + [(f, 8) for f in (1.5, 2, 2.5, 3, 4, 5, 6)] + [(6, 10), (6, 12)]
     for factor, tech_factor in steps:
         blobs, table, report, worst, idle_pose = build_anims(factor, tech_factor)
         mmd = M.Mmd(tmd, M.AnimBlock(table, blobs))
@@ -1098,12 +1737,20 @@ def main():
             "condition_fx": [0, -(height + 24), 0, 0],
             "retarget_map": mapping, "retarget_complex_map": scold_mapping,
             "retarget_limbs": limb_pairs}  # status bubble: SVECTOR offset on bone 0 (pad = bone), above the head
+    if held:
+        meta["held_poses"] = {f"{slot:#04x}": p.name for slot, p in held}
+    if baked:
+        meta["anim_frames"] = {f"{slot:#04x}": p.name for slot, p in baked}
+    if tech_clip_spec:   # the chosen clips by tech, as given (clip ids of the clip map; spin turns; strike frame)
+        meta["tech_clips"] = {f"{t:#04x}": list(v) for t, v in tech_clip_spec.items()}
     (out / f"{stem}.json").write_text(json.dumps(meta, indent=1))
     M.export_obj(mmd, tim, skel, M.world_matrices(skel, pose), out / "preview", f"{stem.lower()}_idle")
     print(f"{row[1]} -> {stem}: {n_bones} bones, TMD {len(tmd.build())} B, {meta['anim_slots']} slots / {len(blobs)} unique anims "
           f"({report}), MMD {len(data)} B{'  ** OVER ' + str(MAX_MMD) if len(data) > MAX_MMD else ''} at tolerance x{factor} "
           f"(techs x{tech_factor}, {len(techs)} techs); "
-          f"height {height} radius {radius} (template {tstem}); encode error rot {worst['rot']:.1f} loc {worst['loc']:.2f}")
+          f"height {height} radius {radius} (template {tstem}); encode error rot {worst['rot']:.1f} loc {worst['loc']:.2f}"
+          + "".join(f"; held pose {slot:#04x} from {p.name}" for slot, p in held)
+          + "".join(f"; baked animation {slot:#04x} from {p.name}" for slot, p in baked))
 
 
 if __name__ == "__main__":

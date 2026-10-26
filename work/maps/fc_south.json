@@ -1,0 +1,765 @@
+{
+ "note": "File City south: below the market (TWNB). The empty market (screen 180) mirrored; its side paths grown over and a tree line at the bottom from its own tree edges; the grey circuit floor re-laid with the lawn of the empty main town (TWNA01, screen 204); the right edge closed with the market's 'before Kunemon' bush (overlay 0x18). The workshop shed from the first forest (MAYO08A, screen 9) that stood in the top-right corner (Triceramon's shop) is out for now (2026-10-19; its recipe parts are kept under 'removed_for_now'); trees close that corner. The Battle Tower (2026-10-19, work/tools/fcs_looks/tower.py) stands in the top-right corner of every look: its door cells (53) and arrival 2 come with the look art (look.json); the manhole at the bottom left is only a manhole again. Jijimon's post-game spot is in the upper left (picture 250, 190; it was 384, 250, which the 8- and 10-win craters now reach: 2026-10-18). The top (2026-10-18, the user: 'a bit tighter on the top, as to match the path from the top'): trees pasted in from both sides narrow it to a path about the market's gap wide (collision cells 44-50), a worn dirt path down from it; step-on 51 over that opening only, arrival 0 on the path.",
+ "base": 180,
+ "flip": true,
+ "paste": [
+  {
+   "from": 180,
+   "src": [
+    0,
+    245,
+    168,
+    200
+   ],
+   "to": [
+    600,
+    145
+   ],
+   "flip": true,
+   "classes": [
+    "trees",
+    "grass"
+   ],
+   "feather": 6,
+   "poly": [
+    [
+     600,
+     140
+    ],
+    [
+     768,
+     140
+    ],
+    [
+     768,
+     352
+    ],
+    [
+     626,
+     352
+    ],
+    [
+     634,
+     338
+    ],
+    [
+     622,
+     328
+    ],
+    [
+     632,
+     316
+    ],
+    [
+     620,
+     306
+    ],
+    [
+     630,
+     296
+    ],
+    [
+     618,
+     288
+    ],
+    [
+     626,
+     278
+    ],
+    [
+     606,
+     270
+    ]
+   ]
+  },
+  {
+   "from": 180,
+   "src": [
+    698,
+    255,
+    70,
+    135
+   ],
+   "to": [
+    0,
+    115
+   ],
+   "flip": true,
+   "classes": [
+    "trees",
+    "grass"
+   ],
+   "feather": 8
+  },
+  {
+   "from": 180,
+   "src": [
+    38,
+    550,
+    200,
+    90
+   ],
+   "to": [
+    170,
+    565
+   ],
+   "flip": true,
+   "classes": [
+    "trees",
+    "grass"
+   ],
+   "feather": 8
+  },
+  {
+   "from": 180,
+   "src": [
+    598,
+    470,
+    170,
+    170
+   ],
+   "to": [
+    360,
+    560
+   ],
+   "flip": true,
+   "classes": [
+    "trees",
+    "grass"
+   ],
+   "feather": 8
+  },
+  {
+   "from": 180,
+   "src": [
+    28,
+    560,
+    140,
+    80
+   ],
+   "to": [
+    420,
+    560
+   ],
+   "flip": true,
+   "feather": 5,
+   "poly": [
+    [
+     424,
+     640
+    ],
+    [
+     430,
+     622
+    ],
+    [
+     422,
+     608
+    ],
+    [
+     434,
+     596
+    ],
+    [
+     428,
+     586
+    ],
+    [
+     442,
+     579
+    ],
+    [
+     452,
+     571
+    ],
+    [
+     462,
+     578
+    ],
+    [
+     474,
+     568
+    ],
+    [
+     486,
+     576
+    ],
+    [
+     498,
+     566
+    ],
+    [
+     510,
+     575
+    ],
+    [
+     522,
+     567
+    ],
+    [
+     534,
+     576
+    ],
+    [
+     546,
+     569
+    ],
+    [
+     560,
+     578
+    ],
+    [
+     560,
+     640
+    ]
+   ]
+  },
+  {
+   "from": 180,
+   "src": [
+    0,
+    280,
+    130,
+    120
+   ],
+   "to": [
+    638,
+    88
+   ],
+   "flip": true,
+   "classes": [
+    "trees",
+    "grass"
+   ],
+   "feather": 6,
+   "poly": [
+    [
+     768,
+     92
+    ],
+    [
+     768,
+     200
+    ],
+    [
+     700,
+     205
+    ],
+    [
+     690,
+     188
+    ],
+    [
+     700,
+     172
+    ],
+    [
+     686,
+     160
+    ],
+    [
+     696,
+     146
+    ],
+    [
+     684,
+     132
+    ],
+    [
+     700,
+     118
+    ],
+    [
+     716,
+     104
+    ],
+    [
+     740,
+     96
+    ]
+   ]
+  },
+  {
+   "from": 180,
+   "src": [
+    596,
+    432,
+    110,
+    120
+   ],
+   "to": [
+    300,
+    0
+   ],
+   "flip": true,
+   "classes": [
+    "dirt"
+   ],
+   "feather": 8,
+   "poly": [
+    [
+     318,
+     0
+    ],
+    [
+     396,
+     0
+    ],
+    [
+     402,
+     40
+    ],
+    [
+     410,
+     78
+    ],
+    [
+     398,
+     110
+    ],
+    [
+     358,
+     120
+    ],
+    [
+     324,
+     108
+    ],
+    [
+     312,
+     70
+    ],
+    [
+     314,
+     30
+    ]
+   ]
+  },
+  {
+   "from": 180,
+   "src": [
+    0,
+    0,
+    190,
+    125
+   ],
+   "to": [
+    138,
+    0
+   ],
+   "flip": true,
+   "classes": [
+    "trees"
+   ],
+   "feather": 6,
+   "poly": [
+    [
+     140,
+     -12
+    ],
+    [
+     322,
+     -12
+    ],
+    [
+     318,
+     20
+    ],
+    [
+     306,
+     44
+    ],
+    [
+     284,
+     66
+    ],
+    [
+     246,
+     88
+    ],
+    [
+     196,
+     106
+    ],
+    [
+     140,
+     112
+    ]
+   ]
+  },
+  {
+   "from": 180,
+   "src": [
+    0,
+    384,
+    170,
+    96
+   ],
+   "to": [
+    392,
+    0
+   ],
+   "flip": false,
+   "classes": [
+    "trees"
+   ],
+   "feather": 6,
+   "poly": [
+    [
+     392,
+     -12
+    ],
+    [
+     562,
+     -12
+    ],
+    [
+     562,
+     90
+    ],
+    [
+     540,
+     92
+    ],
+    [
+     480,
+     80
+    ],
+    [
+     430,
+     62
+    ],
+    [
+     404,
+     44
+    ]
+   ]
+  },
+  {
+   "from": 180,
+   "src": [
+    0,
+    384,
+    120,
+    96
+   ],
+   "to": [
+    530,
+    0
+   ],
+   "flip": true,
+   "classes": [
+    "trees"
+   ],
+   "feather": 6,
+   "poly": [
+    [
+     536,
+     -12
+    ],
+    [
+     650,
+     -12
+    ],
+    [
+     650,
+     60
+    ],
+    [
+     600,
+     84
+    ],
+    [
+     548,
+     88
+    ],
+    [
+     536,
+     50
+    ]
+   ]
+  }
+ ],
+ "fill": [
+  {
+   "from": 204,
+   "src": [
+    [
+     60,
+     430,
+     560,
+     115
+    ]
+   ],
+   "replace": [
+    "paving"
+   ],
+   "close": 3,
+   "patch": 48,
+   "tries": 24,
+   "feather": 0,
+   "spread": 1800,
+   "seed": 7,
+   "grow": 2
+  },
+  {
+   "from": 204,
+   "src": [
+    [
+     60,
+     430,
+     560,
+     115
+    ]
+   ],
+   "replace": [
+    "paving",
+    "shade",
+    "dirt",
+    "other"
+   ],
+   "close": 0,
+   "min_area": 0,
+   "poly": [
+    [
+     310,
+     245
+    ],
+    [
+     455,
+     245
+    ],
+    [
+     455,
+     340
+    ],
+    [
+     310,
+     340
+    ]
+   ],
+   "patch": 48,
+   "tries": 24,
+   "feather": 0,
+   "spread": 1800,
+   "seed": 11
+  }
+ ],
+ "walls": [
+  [
+   690,
+   100,
+   78,
+   260
+  ],
+  [
+   395,
+   565,
+   70,
+   75
+  ]
+ ],
+ "triggers": [
+  {
+   "value": 51,
+   "rect": [
+    323,
+    14,
+    68,
+    12
+   ]
+  }
+ ],
+ "arrivals": {
+  "0": [
+   357,
+   95,
+   0
+  ],
+  "1": [
+   563,
+   150,
+   0
+  ],
+  "2": [
+   198,
+   526,
+   2048
+  ],
+  "3": [
+   242,
+   470,
+   2048
+  ]
+ },
+ "entry": {
+  "music": 12
+ },
+ "npcs": [
+  {
+   "from": 218,
+   "slot": 0,
+   "at": [
+    250,
+    190
+   ],
+   "rotation": 0
+  },
+  {
+   "from": 151,
+   "slot": 0,
+   "pos": [
+    393,
+    532
+   ],
+   "rotation": 1867,
+   "stay": false,
+   "set": {
+    "follow_mode": 0,
+    "tracking_range": 0,
+    "script": 6,
+    "ai_sections": [
+     0,
+     -1,
+     -1,
+     -1,
+     -1,
+     -1,
+     -1,
+     -1
+    ],
+    "waypoints": [
+     [
+      10,
+      0,
+      0
+     ]
+    ]
+   }
+  }
+ ],
+ "block_classes": {
+  "classes": [
+   "trees"
+  ],
+  "share": 0.6,
+  "r": 3
+ },
+ "removed_for_now": {
+  "note": "the workshop shed (Triceramon's shop), taken out 2026-10-19 at the user's request ('remove the building top right for now'): put these back as 'imports', 'walls', 'floor' and 'triggers' to restore it (the shop screen 240 TRISHOP and FCS01.dws section 52 are still there; arrival 1 is its door)",
+  "imports": [
+   {
+    "from": 9,
+    "src": [
+     140,
+     0,
+     308,
+     142
+    ],
+    "to": [
+     440,
+     0
+    ],
+    "feather": 4,
+    "colours": 49,
+    "poly": [
+     [
+      470,
+      0
+     ],
+     [
+      736,
+      0
+     ],
+     [
+      736,
+      40
+     ],
+     [
+      727,
+      60
+     ],
+     [
+      727,
+      100
+     ],
+     [
+      712,
+      112
+     ],
+     [
+      706,
+      118
+     ],
+     [
+      668,
+      124
+     ],
+     [
+      666,
+      141
+     ],
+     [
+      520,
+      141
+     ],
+     [
+      518,
+      126
+     ],
+     [
+      497,
+      126
+     ],
+     [
+      482,
+      121
+     ],
+     [
+      447,
+      114
+     ],
+     [
+      443,
+      82
+     ],
+     [
+      458,
+      60
+     ],
+     [
+      470,
+      58
+     ]
+    ]
+   }
+  ],
+  "walls": [
+   [
+    445,
+    0,
+    285,
+    120
+   ]
+  ],
+  "floor": [
+   [
+    505,
+    120,
+    128,
+    45
+   ]
+  ],
+  "triggers": [
+   {
+    "value": 52,
+    "rect": [
+     530,
+     116,
+     66,
+     12
+    ]
+   }
+  ]
+ }
+}

@@ -1,0 +1,13 @@
+{
+ "note": "File City South, look 3 of the Battle Tower's crater: 7-9 tower wins (trigger 796: with the Keramon -> Infermon vision, 2026-10-20; was 8 wins): a crater (radius ~650) whose floor is Mt. Infinity's circuit maze glowing softly, Great Canyon rock walls, cracks from the rim; dry grass; the hole blocked, rim cells (90) around it. The art (stage 3 of work/tools/fcs_looks/stages.py, the approved v2 drafts) is made beforehand, with numpy, by `python -P -E work/tools/fcs_looks/make.py 3` into work/out/fcs_looks/look3 (game art: work/out only): one 256-colour picture with its own day / dusk / night palettes, and the crater's cells; the build (map_kitbash.py apply_art) lays them over the base recipe's screen. The rim cells run FCS01.dws section 90. Zoomed out to 0.75 (the user: the camera \"a little higher up so we can see more of the map\", then \"a bit higher\"): make.py shrinks the base picture (padded to 5 x 4 tiles by mirroring its tree edges) and the projection distance before drawing the stage.",
+ "extends": "work/maps/fc_south.json",
+ "look": {
+  "art": "work/out/fcs_looks/look3",
+  "stage": 3,
+  "zoom": 0.75,
+  "tiles": [
+   5,
+   4
+  ]
+ }
+}

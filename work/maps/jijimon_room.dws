@@ -1,0 +1,12 @@
+; Jijimon's back room (screen 206, ROOM11: off the bigger house 205) while File City is corrupted: its resident's lines change with the city (g11_city_patch_sources.py
+; dw12CityType loads him as Tsumemon from 1 Battle Tower win, trigger 790, until Diaboromon is beaten, 789). g9 sends
+; the screen's map head here instead of MAPHEAD.SCN section 206; the room's events are the retail script's (166),
+; copied as they are, with the talk below. $SCRIPT and $SCREEN are filled in by g9_maps.py.
+
+section 0x100                       ; map head, as MAPHEAD.SCN section 206
+#lift 0 $SCREEN x
+#sub ~SET_SCRIPT 166 ~SET_SCRIPT $SCRIPT ~
+
+#lift-script 166 r
+; Botamon (talk 5): Tsumemon from 1 win
+#sub ~(section 0x5\n)~\1    IF !trigger(790) or trigger(789) then @res_old\n    SET_DIALOG_OWNER 0x05\n    TEXT "We're all trying hard|to be good..."\n    TEXT "...so he'll be proud of|us when he wakes up."\n    END_SECTION 0x00\n@res_old:\n~

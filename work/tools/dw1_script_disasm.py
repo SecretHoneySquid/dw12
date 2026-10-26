@@ -44,7 +44,7 @@ OPS = {
 CMP = ["==", "!=", ">=", "<=", ">", "<", "?6", "?7"]
 # DW1's text uses Japanese punctuation glyphs for English punctuation
 PUNCT = {"。": ".", "「": "'", "」": "'", "、": ",", "・": "-"}
-STOPS = {0x15, 0x16, 0x17, 0xFE, 0xFF}   # control does not fall through
+STOPS = {0x10, 0x15, 0x16, 0x17, 0xFE, 0xFF}   # control does not fall through (a menu jumps to a choice)
 
 
 def text(d, i):
@@ -86,7 +86,7 @@ def if_entries(d, i):
         if c == 0x19:
             return out, i + 2
         cat, a = c & 0x38, d[i + 2:i + 8]
-        join = "and " if c & 0x80 else "or " if out and (c & 0x38) in (0, 8, 0x20) else ""
+        join = "and " if c & 0x80 else "or " if c & 0x40 else ""   # scriptIfInstruction: 0x80 and, 0x40 or
         if cat == 0:
             t = struct.unpack_from("<H", a)[0]
             out.append((f"{join}{'!' if c & 7 else ''}trigger({t})", None))
@@ -135,7 +135,8 @@ def insn(d, i):
         count = d[i + 1]
         targets = list(struct.unpack_from(f"<{count + 1}H", d, i + 2))
         s, nxt = text(d, i + 2 + (count + 1) * 2)
-        return f'SELECT {", ".join(f"0x{t:04X}" for t in targets[:count])} "{s}"', targets[:count], nxt + 2
+        # the menu ends with its text: the first choice's code can start right there (script 6 at 0x7C2)
+        return f'SELECT {", ".join(f"0x{t:04X}" for t in targets[:count])} "{s}"', targets[:count], nxt
     if op == 0x18:
         count = struct.unpack_from("<H", d, i + 2)[0]
         targets = list(struct.unpack_from(f"<{count}H", d, i + 4))

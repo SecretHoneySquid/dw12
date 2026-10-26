@@ -17,13 +17,29 @@
  *   --trigger N:ID        at VBlank N, set story trigger ID (45: has the Old Rod)
  *   --pstat N:ID:VALUE    at VBlank N, set script variable ID (0x71 = 1: curling paid for)
  *   --lifetime N:HOURS    at VBlank N, set the partner's remaining lifetime (0: dies of old age)
+ *   --stat N:NAME=V,...   at VBlank N, set partner values as the test menu's Partner page does (names: the start
+ *                         of a field name there: hp, mp, off, def, speed, brains, weight, care, discipline,
+ *                         happiness, battles, evolution (timer), lifetime, age, tiredness, virus, lives)
  *   --partner N:STATE     from VBlank N, once the Tamer walks freely, start what the Triangle menu would
  *                         (partnerSetState: 4 scold, 15 praise)
- *   --evolve N:TYPE       from VBlank N, once the Tamer walks freely, evolve the partner into TYPE
+ *   --evolve N:TYPE       from VBlank N, once the Tamer walks freely, evolve the partner into TYPE (the partner's
+ *                         state is logged before and after, [vstate] / [vdiff] lines)
+ *   --vision N:TYPE[:TX:TZ]  from VBlank N, once the Tamer walks freely, play G11's vision of TYPE (Digimon routine
+ *                         11, as a crater script calls it; the stand-in on collision tile TX, TZ, default where the
+ *                         partner is); the partner's state before, when restored and at the end, diffed
  *   --section N:SECTION   from VBlank N, once the Tamer walks freely, run SECTION of the map's script
+ *   --poke N:ADDR:VALUE   at VBlank N, write the 32-bit VALUE at PS1 address ADDR (hex; a variable's address from
+ *                         the build's dw1.map), e.g. a mod's setting to compare looks without a rebuild
+ *   --peek N:ADDR:LEN     at VBlank N, print LEN bytes (hex) from PS1 address ADDR (hex)
+ *   --show-trigger N:ID   at VBlank N, print whether story trigger ID is set
+ *   --npc N:RECORD        from VBlank N, once the Tamer walks freely, place the map's Digimon record RECORD (its own
+ *                         type, home spot) as a head's LOAD_DIGIMON + SET_DIGIMON would (one more species)
  *   --seek-tile N:LO:HI:LEN  from VBlank N for LEN VBlanks, walk onto the nearest tile whose trigger
  *                         is LO..HI (80..109: press Cross there, 110..119: exits) and tap Cross
+ *   --moves N:S0,S1,S2[,S3]  at VBlank N, equip the partner's moves (animation slots 0x2E +; -1 = none; S3 the
+ *                         finisher, unchanged when left out)
  *   --log-pos N           log the screen and the entity positions every N VBlanks
+ *   --trace-gs N          at VBlank N, log each GsSortObject4 call: triangles drawn, back-facing, dropped (GTE flag)
  *   --monkey SEED:N       from VBlank N, random play: held directions, Cross taps, now and then the
  *                         menu (Triangle) and Circle, rarely Start (crash hunting)
  *   --warp-every N        every N VBlanks, warp to a random screen that has a map file
@@ -32,6 +48,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include "gpu.h"
 #include "gpu_hd.h"
@@ -40,15 +57,21 @@
 #define MAX_SHOTS 256
 #define MAX_PRESSES 1024
 
-static unsigned shots[MAX_SHOTS], n_shots, shot_every, quit_at, log_pos;
+static unsigned shots[MAX_SHOTS], n_shots, shot_every, quit_at, log_pos, trace_gs;
+extern int GS_TRACE;
 static unsigned vram_dumps[16], n_vram_dumps;
 static struct {
     unsigned at;
     char keys[200];
-} menus[16];
+} menus[64];
 static unsigned n_menus;
-static unsigned seek_at, seek_len, tile_at, tile_len;
-static int seek_slot = -1, tile_lo, tile_hi = -1;
+static unsigned seek_at, seek_len;
+static int seek_slot = -1;
+static struct {
+    unsigned at, len;
+    int lo, hi;
+} tile_seeks[16]; /* --seek-tile, several in a row */
+static unsigned n_tile_seeks;
 static struct {
     unsigned at;
     int screen, exit, done;
@@ -127,11 +150,54 @@ static struct {
     int state, done, evolve; /* evolve: state is a type to evolve into (--evolve) */
 } partner_states[16];
 static unsigned n_partner_states;
+int Game_Vision(int type, int tile_x, int tile_z);
+void Game_WatchTick(unsigned vblank);
+static struct {
+    unsigned at;
+    int type, tile_x, tile_z, done;
+} visions[8];
+static unsigned n_visions;
 static unsigned lifetime_at;
 static int lifetime_hours = -1;
+int Dev_FieldCount(void);                 /* game/devmenu_game.c: the test menu's partner values */
+const char *Dev_FieldName(int f);
+void Dev_FieldSet(int f, int v);
+static struct {
+    unsigned at;
+    int field, value;
+} stats[32];
+static unsigned n_stats;
+static struct {
+    unsigned at;
+    int slots[4];
+} moves_set[8];
+static unsigned n_moves_set;
+void Game_SetMoves(const int *slots);
 int Game_RunSection(int section);
 static unsigned section_at;
 static int section_id = -1;
+int Game_PlaceNpc(int record);
+static struct {
+    unsigned at;
+    int record;
+} npcs[8]; /* --npc, several */
+static unsigned n_npcs;
+extern unsigned char Ps1_Ram[];
+static struct {
+    unsigned at, addr;
+    int value;
+} pokes[16]; /* --poke */
+static unsigned n_pokes;
+static struct {
+    unsigned at, addr, len;
+} peeks[16]; /* --peek */
+static unsigned n_peeks;
+int Dev_Trigger(int trigger); /* game/devmenu_game.c */
+static struct {
+    unsigned at;
+    int id;
+} show_triggers[16]; /* --show-trigger */
+static unsigned n_show_triggers;
 static struct {
     unsigned at;
     int id, value;
@@ -188,10 +254,14 @@ int Host_TestOption(int argc, char **argv, int *i)
         return 1;
     }
     if (strcmp(a, "--shot-every") == 0) { shot_every = (unsigned)strtoul(argv[++*i], NULL, 0); return 1; }
+    if (strcmp(a, "--trace-gs") == 0) { trace_gs = (unsigned)strtoul(argv[++*i], NULL, 0); return 1; }
     if (strcmp(a, "--menu") == 0) {
         char *colon;
         const char *arg = argv[++*i];
-        if (n_menus < 16 && (colon = strchr(arg, ':')) != NULL) {
+        if (n_menus >= sizeof(menus) / sizeof(menus[0])) {
+            fprintf(stderr, "[test] more than %u --menu options: %s ignored\n",
+                    (unsigned)(sizeof(menus) / sizeof(menus[0])), arg);
+        } else if ((colon = strchr(arg, ':')) != NULL) {
             menus[n_menus].at = (unsigned)strtoul(arg, NULL, 0);
             snprintf(menus[n_menus].keys, sizeof(menus[n_menus].keys), "%s", colon + 1);
             n_menus++;
@@ -228,6 +298,11 @@ int Host_TestOption(int argc, char **argv, int *i)
         if (sscanf(argv[++*i], "%u:%i", &section_at, &section_id) != 2) section_id = -1;
         return 1;
     }
+    if (strcmp(a, "--npc") == 0) {
+        const char *spec = argv[++*i];
+        if (n_npcs < 8 && sscanf(spec, "%u:%i", &npcs[n_npcs].at, &npcs[n_npcs].record) == 2) n_npcs++;
+        return 1;
+    }
     if (strcmp(a, "--partner") == 0 || strcmp(a, "--evolve") == 0) {
         unsigned at = 0;
         int state = 0;
@@ -239,8 +314,81 @@ int Host_TestOption(int argc, char **argv, int *i)
         }
         return 1;
     }
+    if (strcmp(a, "--vision") == 0) {   /* --vision N:TYPE[:TX:TZ] */
+        unsigned at = 0;
+        int type = 0, tx = 0xFF, tz = 0xFF;
+        if (sscanf(argv[++*i], "%u:%i:%i:%i", &at, &type, &tx, &tz) >= 2 && n_visions < 8) {
+            visions[n_visions].at = at;
+            visions[n_visions].type = type;
+            visions[n_visions].tile_x = tx;
+            visions[n_visions].tile_z = tz;
+            n_visions++;
+        }
+        return 1;
+    }
+    if (strcmp(a, "--moves") == 0) {   /* --moves N:S0,S1,S2[,S3]: equipped animation slots (0x2E + tech position) */
+        unsigned at;
+        int v[4] = { -1, -1, -1, -1 };
+        if (sscanf(argv[++*i], "%u:%i,%i,%i,%i", &at, &v[0], &v[1], &v[2], &v[3]) >= 2 && n_moves_set < 8) {
+            moves_set[n_moves_set].at = at;
+            memcpy(moves_set[n_moves_set++].slots, v, sizeof(v));
+        }
+        return 1;
+    }
+    if (strcmp(a, "--stat") == 0) {
+        unsigned at;
+        char list[512], *tok, *save = NULL;
+        if (sscanf(argv[++*i], "%u:%511s", &at, list) != 2) return 1;
+        for (tok = strtok_r(list, ",", &save); tok != NULL && n_stats < 32; tok = strtok_r(NULL, ",", &save)) {
+            char *eq = strchr(tok, '=');
+            int f;
+            if (eq == NULL) continue;
+            *eq = 0;
+            for (f = 0; f < Dev_FieldCount() && strncasecmp(Dev_FieldName(f), tok, strlen(tok)) != 0; f++) {
+            }
+            if (f == Dev_FieldCount()) {
+                fprintf(stderr, "[test] --stat: no partner value \"%s\"\n", tok);
+                continue;
+            }
+            stats[n_stats].at = at;
+            stats[n_stats].field = f;
+            stats[n_stats++].value = atoi(eq + 1);
+        }
+        return 1;
+    }
     if (strcmp(a, "--lifetime") == 0) {
         if (sscanf(argv[++*i], "%u:%d", &lifetime_at, &lifetime_hours) != 2) lifetime_hours = -1;
+        return 1;
+    }
+    if (strcmp(a, "--show-trigger") == 0) {
+        unsigned at = 0;
+        int id = 0;
+        if (sscanf(argv[++*i], "%u:%i", &at, &id) == 2 && n_show_triggers < 16) {
+            show_triggers[n_show_triggers].at = at;
+            show_triggers[n_show_triggers].id = id;
+            n_show_triggers++;
+        }
+        return 1;
+    }
+    if (strcmp(a, "--peek") == 0) {
+        unsigned at = 0, addr = 0, len = 0;
+        if (sscanf(argv[++*i], "%u:%x:%x", &at, &addr, &len) == 3 && n_peeks < 16) {
+            peeks[n_peeks].at = at;
+            peeks[n_peeks].addr = addr;
+            peeks[n_peeks].len = len;
+            n_peeks++;
+        }
+        return 1;
+    }
+    if (strcmp(a, "--poke") == 0) {
+        unsigned at = 0, addr = 0;
+        int value = 0;
+        if (sscanf(argv[++*i], "%u:%x:%i", &at, &addr, &value) == 3 && n_pokes < 16) {
+            pokes[n_pokes].at = at;
+            pokes[n_pokes].addr = addr;
+            pokes[n_pokes].value = value;
+            n_pokes++;
+        }
         return 1;
     }
     if (strcmp(a, "--pstat") == 0) {
@@ -301,7 +449,15 @@ int Host_TestOption(int argc, char **argv, int *i)
     }
     if (strcmp(a, "--warp-every") == 0) { warp_every = (unsigned)strtoul(argv[++*i], NULL, 0); return 1; }
     if (strcmp(a, "--seek-tile") == 0) {
-        if (sscanf(argv[++*i], "%u:%d:%d:%u", &tile_at, &tile_lo, &tile_hi, &tile_len) != 4) tile_hi = -1;
+        unsigned at, len;
+        int lo, hi;
+        if (sscanf(argv[++*i], "%u:%d:%d:%u", &at, &lo, &hi, &len) == 4 && n_tile_seeks < 16) {
+            tile_seeks[n_tile_seeks].at = at;
+            tile_seeks[n_tile_seeks].len = len;
+            tile_seeks[n_tile_seeks].lo = lo;
+            tile_seeks[n_tile_seeks].hi = hi;
+            n_tile_seeks++;
+        }
         return 1;
     }
     if (strcmp(a, "--seek") == 0) {
@@ -343,7 +499,11 @@ uint16_t Host_ScriptedButtons(int port)
     }
     if (port != 0) return bits;
     if (seek_slot >= 0 && v >= seek_at && v < seek_at + seek_len) bits |= Game_SeekButtons(seek_slot, v);
-    if (tile_hi >= 0 && v >= tile_at && v < tile_at + tile_len) bits |= Game_SeekTileButtons(tile_lo, tile_hi, v);
+    for (k = 0; k < n_tile_seeks; k++) {
+        if (v >= tile_seeks[k].at && v < tile_seeks[k].at + tile_seeks[k].len) {
+            bits |= Game_SeekTileButtons(tile_seeks[k].lo, tile_seeks[k].hi, v);
+        }
+    }
     if (monkey_on && v >= monkey_at) bits |= monkey_buttons(v);
     return bits;
 }
@@ -505,6 +665,7 @@ void Host_TestTick(void)
         if (vram_dumps[k] == v) dump_vram(v);
     }
     if (shot_every && v % shot_every == 0) shot(v);
+    GS_TRACE = trace_gs != 0 && v >= trace_gs && v < trace_gs + 3;   /* --trace-gs: the drawing of the next frames (the game draws every 2nd VBlank) */
     if (log_pos && v % log_pos == 0) Game_LogPosition(v);
     for (k = 0; k < n_warps; k++) {
         if (!warps[k].done && v >= warps[k].at && Game_Warp(warps[k].screen, warps[k].exit)) warps[k].done = 1;
@@ -521,7 +682,38 @@ void Host_TestTick(void)
     for (k = 0; k < n_pstats; k++) {
         if (pstats[k].at == v) Game_SetPStat(pstats[k].id, pstats[k].value);
     }
+    for (k = 0; k < n_show_triggers; k++) {
+        if (show_triggers[k].at == v) {
+            printf("[test] VBlank %u: trigger %d is %s\n", v, show_triggers[k].id,
+                   Dev_Trigger(show_triggers[k].id) ? "set" : "clear");
+        }
+    }
+    for (k = 0; k < n_peeks; k++) {
+        if (v >= peeks[k].at && (peeks[k].len >> 16) == 0 && v == peeks[k].at) {
+            unsigned b;
+            printf("[peek] VBlank %u, 0x%08X:", v, peeks[k].addr);
+            for (b = 0; b < peeks[k].len; b++) {
+                printf("%s%02X", b % 16 == 0 ? "\n[peek]   " : " ", Ps1_Ram[(peeks[k].addr + b) & 0x1FFFFF]);
+            }
+            printf("\n");
+        }
+    }
+    for (k = 0; k < n_pokes; k++) {
+        if (pokes[k].at == v) {
+            *(int32_t *)(Ps1_Ram + (pokes[k].addr & 0x1FFFFC)) = pokes[k].value;
+            printf("[test] poke 0x%08X = %d\n", pokes[k].addr, pokes[k].value);
+        }
+    }
     if (lifetime_hours >= 0 && lifetime_at == v) Game_SetLifetime(lifetime_hours);
+    for (k = 0; k < n_moves_set; k++) {
+        if (moves_set[k].at == v) Game_SetMoves(moves_set[k].slots);
+    }
+    for (k = 0; k < n_stats; k++) {
+        if (stats[k].at == v) {
+            Dev_FieldSet(stats[k].field, stats[k].value);
+            printf("[test] VBlank %u: %s = %d\n", v, Dev_FieldName(stats[k].field), stats[k].value);
+        }
+    }
     for (k = 0; k < n_partner_states; k++) {
         if (!partner_states[k].done && v >= partner_states[k].at &&
             (partner_states[k].evolve ? Game_Evolve(partner_states[k].state)
@@ -529,7 +721,17 @@ void Host_TestTick(void)
             partner_states[k].done = 1;
         }
     }
+    for (k = 0; k < n_visions; k++) {
+        if (!visions[k].done && v >= visions[k].at &&
+            Game_Vision(visions[k].type, visions[k].tile_x, visions[k].tile_z)) {
+            visions[k].done = 1;
+        }
+    }
+    Game_WatchTick(v);
     if (section_id >= 0 && v >= section_at && Game_RunSection(section_id)) section_id = -1;
+    for (k = 0; k < n_npcs; k++) {
+        if (npcs[k].record >= 0 && v >= npcs[k].at && Game_PlaceNpc(npcs[k].record)) npcs[k].record = -1;
+    }
     for (k = 0; k < n_times; k++) {
         if (!times[k].done && v >= times[k].at && Game_SetTime(times[k].hour, times[k].minute)) times[k].done = 1;
     }

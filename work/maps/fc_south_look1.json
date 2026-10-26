@@ -1,0 +1,13 @@
+{
+ "note": "File City South, look 1 of the Battle Tower's crater, the screen's normal look (0-3 tower wins; the user: \"the crack should be there from the beginning\"): real canyon cracks in the green grass (Great Canyon screens 41 / 38 laid through both cameras); nothing blocked, the rim cells (press X, 90) along the cracks, a ring of step-on cells (60) just outside them. The art (stage 1 of work/tools/fcs_looks/stages.py, the approved v2 drafts) is made beforehand, with numpy, by `python -P -E work/tools/fcs_looks/make.py 1` into work/out/fcs_looks/look1 (game art: work/out only): one 256-colour picture with its own day / dusk / night palettes, and the crater's cells; the build (map_kitbash.py apply_art) lays them over the base recipe's screen. The rim cells run FCS01.dws section 90, the ring section 60. Zoomed out to 0.75 (the user: the camera \"a little higher up so we can see more of the map\", then \"a bit higher\"): make.py shrinks the base picture (padded to 5 x 4 tiles by mirroring its tree edges) and the projection distance before drawing the stage.",
+ "extends": "work/maps/fc_south.json",
+ "look": {
+  "art": "work/out/fcs_looks/look1",
+  "stage": 1,
+  "zoom": 0.75,
+  "tiles": [
+   5,
+   4
+  ]
+ }
+}

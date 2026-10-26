@@ -1,0 +1,22 @@
+; Server room (SERVER1): DW2's city map 28 (a lab with a data dome) as a DW1 screen, made by
+;   dw2_room.py export 28 work/out/final_area/SERVER1 --file SERVER1 --cells 81:10,12,3,1 --exit 0=239:0
+; Exit 0 (the stairs at the bottom) leads back (placeholder: File City south's arrival 0, until the crater screen
+; exists); the floor in front of the dome is press-X 81: into the data arena (DATAARENA, screen 243). Arrival 1 is in
+; front of the dome (where the arena's exit lands). $SCRIPT and $SCREEN are filled in by g9_maps.py.
+
+section 0x100                       ; map head
+    SET_SCRIPT $SCRIPT $SCREEN
+    SET_PSTAT 0xF5 0x00             ; as Factorial Town's heads
+    SET_BGM 0x16                    ; Factorial Town's music
+    END_SECTION
+
+section 81                          ; press X in front of the dome
+    SET_DIALOG_OWNER 0xFF
+    TEXT "The dome hums with data.|Something huge is moving|inside it."
+    SET_DIALOG_OWNER 0xFD
+    SELECT @enter @stay "Step inside|Not now"
+@enter:
+    WARP_TO 0xF3 0x00 0xFF          ; DATAARENA (screen 243), arrival 0
+    END_SECTION
+@stay:
+    END_SECTION

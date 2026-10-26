@@ -1,0 +1,44 @@
+; Triceramon's shop (TRISHOP): a copy of Monochromon's shop in Great Canyon (screen 49) with Triceramon (type 191,
+; built on Monochromon) at the counter, in the workshop shed in File City south. The job is Monochromon's (script 49,
+; lifted below; his customers, scripts 199-202, are copied as TRICUST1-4 and come back here). Pay as his, plus
+; Brains +30 and MP +300 (Max MP and the bar), once a day.
+; Triggers: 771 Triceramon has joined the city (only the test menu sets it until his recruitment is decided),
+; 772 met him here, 773 worked a shift here, 774 the half-way line was said (Monochromon's 101).
+; Pstat 0xD0: days since the last shift (a G9 daily counter, "daily_pstats" in the registry).
+; $SCRIPT, $SCREEN and $ID_... are filled in by g9_maps.py.
+
+section 0x100                       ; map head, as Monochromon's (MAPHEAD.SCN section 0x31)
+    SET_SCRIPT $SCRIPT $SCREEN
+    SET_PSTAT 0xF5 0x01
+    SET_BGM 0x07
+    IF trigger(771) else @head_end
+    LOAD_DIGIMON 0xBF               ; Triceramon, NPC slot 0 (talk id 5, as Monochromon's)
+    SET_DIGIMON 0xBF 0x00 0x00
+@head_end:
+    END_SECTION
+
+; Monochromon's script with Triceramon's edits (matched by shape: the dialogue rewrite moves text and offsets)
+#lift-script 49 t
+; arrival: his counter animation while he is there (Monochromon's: until he joins the city)
+#sub ~IF !trigger\(247\) else~IF trigger(771) else~
+; the counter: closed without him; his own welcome the first time, "come back tomorrow" after a shift today, else
+; Monochromon's "You want to work?" and the Yes / No
+#sub ~(?s)section 0x51\n    IF trigger\(247\) else (@t_L_\w+)\n    END_SECTION 0x00\n\1:\n(    BYTES 4c 00 fd 05[^\n]*\n)    IF trigger\(136\) else (@t_L_\w+)\n    JUMP_TO (@t_L_\w+)\n\3:\n.*?(@t_L_\w+:\n    SET_DIALOG_OWNER 0xFD\n    SELECT)~section 0x51\n    IF trigger(771) else @tri_closed\n\2    IF trigger(772) else @tri_first\n    IF trigger(773) and pstat[0xD0] == 0 else \4\n    SET_DIALOG_OWNER 0x05\n    TEXT "That's enough work for|one day. Come back tomorrow!"\n    END_SECTION\n@tri_closed:\n    END_SECTION\n@tri_first:\n    SET_TRIGGER 772\n    SET_DIALOG_OWNER 0x05\n    TEXT "Welcome to my shop! Jijimon|says the new city needs one."\n    TEXT "I could use a hand at the|counter. Work a shift and|I'll pay you for it."\n    TEXT "Customers keep you sharp, too.|Your partner will learn a lot."\n    TEXT "It takes eight hours.|Want to give it a try?"\n\5~
+; his own half-way flag
+#sub ~trigger\(101\)~trigger(774)~
+#sub ~UNSET_TRIGGER 101~UNSET_TRIGGER 774~
+#sub ~SET_TRIGGER 101~SET_TRIGGER 774~
+; customers: the copies that come back to this script
+#sub ~JUMP_TO_FILE 199 51~JUMP_TO_FILE $ID_TRICUST1 51~
+#sub ~JUMP_TO_FILE 200 51~JUMP_TO_FILE $ID_TRICUST2 51~
+#sub ~JUMP_TO_FILE 201 51~JUMP_TO_FILE $ID_TRICUST3 51~
+#sub ~JUMP_TO_FILE 202 51~JUMP_TO_FILE $ID_TRICUST4 51~
+; the best result: his thanks and 2000 Bits instead of Monochromon joining the city (no city points, no trigger 247)
+#sub ~(?s)(@t_L_\w+:\n)    SET_DIALOG_OWNER 0x05\n(?:    TEXT [^\n]*\n)+    SET_DIALOG_OWNER 0xFD\n.*?    BYTES 5a 00 08 0a[^\n]*\n~\1    SET_DIALOG_OWNER 0x05\n    TEXT "What a day! I haven't sold|this much in ages."\n    TEXT "You earned a bonus.|See you tomorrow!"\n~
+#sub ~    SET_DIALOG_OWNER 0xFF\n    TEXT [^\n]*\n(    TEXT [^\n]*\n    BYTES 2a 00 d0 07 00 00[^\n]*\n)    ADD_TO_PSTAT 0x01 0x02\n    SET_TRIGGER 247\n~    SET_DIALOG_OWNER 0xFF\n\1~
+; every pay-out: the bonus before the clock jumps eight hours; after it the day's mark (so a shift past midnight
+; does not count as tomorrow), then out to File City south in front of the shed
+#sub ~(    BYTES 25 69[^\n]*\n)~    BYTES 35 03 1e 00   ; ADD_STAT Brains +30\n    BYTES 35 05 2c 01   ; ADD_STAT Max MP +300\n    BYTES 35 07 2c 01   ; ADD_STAT MP +300\n    SET_DIALOG_OWNER 0xFF\n    TEXT "Brains went up by 30!|Max MP went up by 300!"\n\1~
+#sub ~WARP_TO 0x2C 0x02 0xFF~SET_PSTAT 0xD0 0\n    SET_TRIGGER 773\n    WARP_TO 0xEF 0x01 0xFF~
+; the unreachable copy of the script's start after its end (retail leftovers)
+#sub ~\n    BYTES ff 00 10 00 fe 00 10 00 51 00[^\n]*~~

@@ -29,9 +29,25 @@ if missing:
     raise SystemExit(f"no --mmd STEM=SECTOR:SIZE for {missing}")
 
 
+TAKEN = set(re.findall(r"^    - name: (\w+)$", (root / "text/main/main.yaml").read_text(encoding="utf-8"), re.M))
+
+
+CNAMES = {sp["stem"]: sp["cname"] for sp in cfg["species"] if sp.get("cname")}
+
+
 def cname(m):
-    """C identifier for the name macro / skeleton: the DW2 name in capitals."""
-    return re.sub(r"[^A-Z0-9]", "", m["name"].upper())
+    """C identifier for the name macro / skeleton: species.json "cname" when given (a second type with the same shown
+    name, e.g. the final boss DIAX 'Diaboromon' as DIABOROMON_BOSS), else the name in capitals (with _DW12 when a
+    retail type has it, e.g. the enemy DemiMeramon's DEMIMERAMON)."""
+    if m["stem"] in CNAMES:
+        return CNAMES[m["stem"]]
+    c = re.sub(r"[^A-Z0-9]", "", m["name"].upper())
+    return c + "_DW12" if c in TAKEN else c
+
+
+_dup = sorted({c for c in map(cname, metas) if [cname(m) for m in metas].count(c) > 1} | ({c for c in CNAMES.values()} & TAKEN))
+if _dup:
+    raise SystemExit(f"C names used twice (give one species a \"cname\" in species.json): {_dup}")
 
 
 # --- counts
@@ -102,7 +118,9 @@ G.edit("src/main/map.c", map_c)
 def partner_rows(s):
     a, b = G.array_body(s, r"RaiseData RAISE_DATA\[NUM_PARTNER_ROWS\] = \{")
     raise_rows = G.groups(s[a:b])
-    s = G.append_rows(s, r"RaiseData RAISE_DATA\[NUM_PARTNER_ROWS\] = \{", [raise_rows[m["template"]] for m in metas])
+    # care data (sleep, hunger, weight...) from "raise_template" when the builder set one (dw1_species_rigid.py)
+    s = G.append_rows(s, r"RaiseData RAISE_DATA\[NUM_PARTNER_ROWS\] = \{",
+                      [raise_rows[m.get("raise_template", m["template"])] for m in metas])
     a, b = G.array_body(s, r"int8_t ITEM_TAKE_DISTANCE\[NUM_PARTNER_ROWS\] = \{")
     dist = G.flat(s[a:b])
     return G.append_rows(s, r"int8_t ITEM_TAKE_DISTANCE\[NUM_PARTNER_ROWS\] = \{", [dist[m["template"]] for m in metas])
@@ -151,9 +169,12 @@ G.edit("src/main/file_table_us.c", ftable)
 G.edit("text/main/main.yaml", lambda s: s.rstrip("\n") + "\n" + "".join(
     f"    - name: {cname(m)}\n      ja: {sp.get('ja', m['name'])}\n      en_us: {m['name']}\n" for m, sp in zip(metas, cfg["species"])))
 
-# --- optional test: evolution items 0x47.. turn any partner into type 180, 181, ... (no level check for new types)
+# --- optional test: evolution items 0x47.. turn any partner into type 180, 181, ... (no level check for new types).
+# "hidden" species (species.json; G11's vision egg) get no item: nothing in normal play may turn a partner into them
+# (the items follow list order, so a hidden species should stay at the end of the list).
+shown = [(t, m) for t, m, sp in zip(types, metas, cfg["species"]) if not sp.get("hidden")]
 if "--evo-item-test" in opts:
-    targets = [0xB4] + types
+    targets = [0xB4] + [t for t, _ in shown]
 
     def items(s):
         a, b = G.array_body(s, r"uint8_t EVOLUTION_ITEM_TARGET\[44\] = \{")
@@ -190,7 +211,7 @@ if "--evo-item-test" in opts:
 
     # The re-targeted items' descriptions name their new Digimon (the item menu showed "Digivolve to Birdramon!" on
     # an item that gives Gazimon). ITEM_DESCS entries are in item order, NULL entries included (gen_text.py).
-    target_names = ["Veedramon"] + [m["name"] for m in metas]
+    target_names = ["Veedramon"] + [m["name"] for _, m in shown]
 
     def descriptions(s):
         head = s.index("\nITEM_DESCS:\n")
@@ -212,4 +233,5 @@ if "--evo-item-test" in opts:
     G.edit("text/main/item.yaml", descriptions)
 
 print(f"G3 source changes applied: types {types[0]}..{types[-1]} ({', '.join(m['stem'] for m in metas)})"
-      + (f"; evolution items 0x47..0x{0x47 + n:02x} -> types 180..{types[-1]}" if "--evo-item-test" in opts else ""))
+      + (f"; evolution items 0x47..0x{0x47 + len(shown):02x} -> types 180..{shown[-1][0]}" if "--evo-item-test" in opts else "")
+      + "".join(f"; type {t} ({m['name']}) hidden" for t, m, sp in zip(types, metas, cfg["species"]) if sp.get("hidden")))

@@ -1,0 +1,20 @@
+; G9 test screen: a recoloured copy of the Drill Tunnel cave (screen 28) in free slot 239, reached through screen 28's
+; new exit 2 at the bottom of the cave floor. $SCRIPT and $SCREEN are filled in by g9_maps.py.
+
+section 0x100                       ; map head (runMapHeadScript sends screen $SCREEN here)
+    SET_SCRIPT $SCRIPT $SCREEN      ; load the screen's files, events from this script
+    SET_PSTAT 0xF5 1                ; as screen 28's head
+    SET_BGM 4
+    LOAD_DIGIMON 0x9e               ; the Digimon standing in this cave (the map's NPC slot 0, talk section 5)
+    SET_DIGIMON 0x9e 0 0
+    END_SECTION
+
+section 81                          ; press X at the green spot (the dirt box in screen 28)
+    SET_DIALOG_OWNER 0xFF
+    TEXT "This is a new screen.|Made with the G9 map tools."
+    END_SECTION
+
+section 5                           ; talking to NPC 0
+    SET_DIALOG_OWNER 5
+    TEXT "Welcome to the new cave!"
+    END_SECTION

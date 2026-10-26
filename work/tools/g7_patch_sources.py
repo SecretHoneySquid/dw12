@@ -372,3 +372,22 @@ void dw12ReadSectors(int32_t sector, void *buffer, int32_t count)
     G.edit("src/main/model.c", model_c)
     print(f"G7 NPC loading: {len(tex)} texture slots read beside their models")
 
+
+
+# The fifth NPC species' palette (2026-10-20, the HUD colour bug): loadMMD / loadMMDAsync give NPC model slot k its
+# texture CLUT block (16 x 16) at (32 + 16k, 488); slot 4's (96, 488) is SYSTEM_W.TIM's CLUT block (ETCTIM.BIN, loaded
+# only at game start and when a game loads): renderStatusBars reads (96, 498 / 500 / 503) and the menus' type / tech
+# icons rows 488-490. A screen with five NPC species (File City's plaza in the roof scene, the market at night with
+# Myotismon) overwrote it for the rest of the session: olive bars, dark green faces. Slot 4 gets (240, 488) instead
+# (clutPage 0x7A0F), free in 54 VRAM dumps (no disc TIM, no code there; 176 is battle effect slots 12-15, 288 / 304
+# STDDAT); slots 0-3 are unchanged. Everything else follows clutPage: the CLUT upload (uploadModelTexture), the model
+# primitives (clutPage - 0x7A00) and the flattened sprite (clutPage + 0x3C0).
+def npc_clut(s):
+    old = "\t\tm->clutPage = ((((k << 4) + 0x20) >> 4) & 0x3F) | 0x7A00;\n"
+    new = ("\t\tm->clutPage = k == 4 ? 0x7A0F : (((((k << 4) + 0x20) >> 4) & 0x3F) | 0x7A00); "
+           "/* dw12 G7: slot 4 at (240, 488), not the HUD's (96, 488) */\n")
+    return G.rep(s, old, new, count=2)
+
+
+G.edit("src/main/model.c", npc_clut)
+print("G7 NPC palettes: model slot 4's CLUT at (240, 488) (slots 0-3 at 32 + 16k, 488 as before)")

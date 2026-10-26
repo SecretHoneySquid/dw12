@@ -1,0 +1,150 @@
+; WaruMonzaemon's Rift Chamber (CHAMBER, screen 242; replaces the Server Room SERVER1): the crater's "Enter? Yes"
+; jumps the Tamer down here (FCS01.dws @enter -> arrival 0, the landing at the front). Built by
+; work/tools/final_chamber.py from work/maps/final_chamber.json (Quaternius's Modular Sci-Fi MegaKit, CC0); its open
+; look CHAMBERO (the throne gate lit) is the screen's variant for trigger 765 (the registry).
+; Cells: 110 the way-back pad (exit 0 -> 239:3, the crater's near rim), 60 the entrance band past the landing,
+; 61 the duel plate's centre, 95 the ramp's foot in the sealed look (press X; the ramp and the dais blocked), 62 the
+; throne gate's opening in the open look (step-on: a script warp to the Data Arena, so DATAARENA.dws section 0xFE
+; pans to the boss; the low dais and its ramp are walkable there: DW1 draws characters at y = 0, so the dais is only
+; 0.12 m high). Arrivals: 0 the landing, 1 on the dais in front of the gate (DATAARENA's exit 0 -> 242:1), 2 the
+; plate's far edge facing the gate (after the win).
+; NPC slot 0: WaruMonzaemon (type 70, talk 5; Toy Town's record, screen 151 slot 0, stats set in the registry) at the
+; stairs' foot; the purple shadow bear on this screen too (g11_rift_patch_sources.py: screens 241 and 242).
+; Triggers: 765 WaruMonzaemon beaten (the gate open: CHAMBERO), 766 his entrance seen; 789 Diaboromon beaten
+; (DATAARENA.dws): the room calm and empty. Pstats (not saved): 0xDE the taunt said this visit, 0xDF arriving by the
+; crater's jump (set by FCS01.dws @enter, cleared in section 0xFE here).
+; $SCRIPT and $SCREEN are filled in by g9_maps.py.
+
+section 0x100                       ; map head
+    SET_SCRIPT $SCRIPT $SCREEN
+    SET_PSTAT 0xF5 0x01             ; as Mt. Infinity's heads
+    SET_PSTAT 0xDE 0                ; no taunt yet this visit
+    IF trigger(789) else @head_tense
+    SET_BGM 0x16                    ; Diaboromon beaten: calm (Factorial Town's music, the old Server Room's)
+    JUMP_TO @head_npc
+@head_tense:
+    SET_BGM 0x1B                    ; Mt. Infinity's music (as the Data Arena)
+@head_npc:
+    IF !trigger(765) and !trigger(789) else @head_end   ; (789 without 765: a save from before this room)
+    LOAD_DIGIMON 0x46               ; WaruMonzaemon (type 70)
+    SET_DIGIMON 0x46 0x00 0x00      ; NPC slot 0, no auto-talk
+@head_end:
+    END_SECTION
+
+section 0xFE                        ; after a script's warp onto this screen
+    IF pstat[0xDF] == 1 else @fe_end
+    SET_PSTAT 0xDF 0                ; the jump's landing: the Tamer and the partner drop in from above
+    BYTES 72 fd d8 f5 01 01         ; ENTITY_MOVE_TO_AXIS Tamer, y -2600, 1 tick (up out of the view)
+    WAIT_FOR_ENTITY 0xFD
+    BYTES 72 fc d8 f5 01 01         ; ENTITY_MOVE_TO_AXIS partner, y -2600, 1 tick
+    WAIT_FOR_ENTITY 0xFC
+    BYTES 67 00 19 00               ; DELAY 25 (1/20 s each): the screen fades in, the area's name shows
+    BYTES 72 fd 00 00 01 0c         ; ENTITY_MOVE_TO_AXIS Tamer, y 0 in 12 ticks: the drop
+    WAIT_FOR_ENTITY 0xFD
+    BYTES 5a 00 08 06               ; PLAY_SOUND 08 06 (a hit)
+    BYTES 56 00 fd 0e               ; PLAY_ANIMATION Tamer 0x0E (retail, with "Ahhh!")
+    BYTES 72 fc 00 00 01 0c         ; ENTITY_MOVE_TO_AXIS partner, y 0 in 12 ticks
+    WAIT_FOR_ENTITY 0xFC
+    BYTES 5a 00 08 06               ; PLAY_SOUND 08 06
+    BYTES 67 00 14 00               ; DELAY 20
+    BYTES 56 00 fd 00               ; PLAY_ANIMATION Tamer 0x00 (stand)
+@fe_end:
+    END_SECTION
+
+section 60                          ; the entrance band past the landing (step-on: every frame he stands on it)
+    IF !trigger(765) else @band_end
+    IF trigger(766) then @band_again
+    SET_TRIGGER 766
+    BYTES 50 00 05 28               ; MOVE_CAMERA_TO_ENTITY talk 5 (WaruMonzaemon), 40 ticks
+    WAIT_FOR_ENTITY 0xC8
+    SET_DIALOG_OWNER 0x05
+    TEXT "Hahaha! So you jumped.|I knew you would, Tamer."
+    TEXT "Every fight in my tower|fed the egg under the|meadow. You did it all!"
+    BYTES 4e 05 00 00 50 00 00 00   ; ENTITY_WALK_TO WaruMonzaemon (0, 80): down onto the duel plate
+    BYTES 4e fd 00 00 e0 fc 00 00   ; ENTITY_WALK_TO Tamer (0, -800): the plate's near edge
+    WAIT_FOR_ENTITY 0x05
+    WAIT_FOR_ENTITY 0xFD
+    SET_DIALOG_OWNER 0x05
+    TEXT "Machinedramon's broken|data became that egg...|and your battles fed it."
+    TEXT "He needs one more meal.|And that meal is YOU!"
+    JUMP_TO @fight
+@band_again:                        ; back after losing to him: the taunt, once a visit; the fight is on the plate
+    IF pstat[0xDE] == 0 else @band_end
+    SET_PSTAT 0xDE 1
+    BYTES 50 00 05 28               ; MOVE_CAMERA_TO_ENTITY talk 5, 40 ticks
+    WAIT_FOR_ENTITY 0xC8
+    SET_DIALOG_OWNER 0x05
+    TEXT "Back for more? Hahaha!|Step onto the plate!"
+    BYTES 50 00 fd 28               ; MOVE_CAMERA_TO_ENTITY the Tamer, 40 ticks
+    WAIT_FOR_ENTITY 0xC8
+@band_end:
+    END_SECTION
+
+section 61                          ; the duel plate's centre (step-on): the fight again after a loss
+    IF !trigger(765) and trigger(766) else @plate_end
+    BYTES 50 00 05 28               ; camera to him
+    WAIT_FOR_ENTITY 0xC8
+    JUMP_TO @fight
+@plate_end:
+    END_SECTION
+
+section 5                           ; talking to WaruMonzaemon (reachable only after his entrance)
+    IF !trigger(765) else @talk_end
+    BYTES 50 00 05 28
+    WAIT_FOR_ENTITY 0xC8
+    JUMP_TO @fight
+@talk_end:
+    END_SECTION
+
+section 95                          ; the stairs' foot before he is beaten (press X; sealed look only)
+    IF trigger(789) then @gate_old_save ; Diaboromon beaten in a save from before this room: let him through
+    IF !trigger(765) else @gate_end
+    SET_DIALOG_OWNER 0xFF
+    TEXT "The gate is sealed.|WaruMonzaemon is in the way."
+@gate_end:
+    END_SECTION
+@gate_old_save:
+    WARP_TO 0xF3 0x00 0xFF
+    END_SECTION
+
+section 62                          ; the throne gate's opening once it is open (step-on; open look only)
+    IF trigger(765) else @open_end
+    WARP_TO 0xF3 0x00 0xFF          ; the Data Arena (243), arrival 0: a script warp (its section 0xFE pans to him)
+@open_end:
+    END_SECTION
+
+@fight:                             ; WaruMonzaemon alone, no running away (as the tower's floors)
+    BYTES 50 00 fd 28               ; MOVE_CAMERA_TO_ENTITY the Tamer (the battle keeps this view)
+    WAIT_FOR_ENTITY 0xC8
+    SET_PSTAT 0xFA 1                ; a set party
+    SET_PSTAT 0xFB 5                ; his talk id
+    SET_PSTAT 0xFC 0xFF
+    SET_PSTAT 0xFD 0xFF
+    SET_TRIGGER 1                   ; no fleeing
+    BYTES 27 00                     ; FADEOUT_HUD
+    BYTES 67 00 01 00               ; DELAY 1
+    BYTES 66 00                     ; START_BATTLE (a loss ends the script: the lost-life scene, Jijimon's house)
+    UNSET_TRIGGER 1
+    SET_TRIGGER 765
+    SET_DIALOG_OWNER 0x05
+    TEXT "Grrr... it doesn't matter.|He's already awake."
+    TEXT "Go on, then. Meet the|Digimon you raised...|Hahaha..."
+    JUMP_AND_LINK @bank_drops       ; his drop into the Item Bank (the reload below would clear it)
+    UNLOAD_ENTITY 0x05
+    BYTES 27 00                     ; FADEOUT_HUD: close the box
+    SET_PSTAT 0xFE 16               ; fade length (CALL_ROUTINE 0x2D reads pstat 0xFE)
+    CALL_ROUTINE 0x2D               ; fade to white: the gate opens
+    BYTES 67 00 10 00               ; DELAY 16
+    WARP_TO 0xF2 0x02 0xFF          ; this screen again at arrival 2 (facing the gate): the open look (CHAMBERO, 765)
+    END_SECTION
+
+@bank_drops:                        ; the items the fight dropped (on the ground until a screen change clears them) go
+                                    ; into the Item Bank: G11 Digimon routine 13 (g11_bank_patch_sources.py), pstat 0xFE
+                                    ; = how many; the line only when some went in (an item with 99 banked stays put)
+    SET_PSTAT 0xFE 0
+    CALL_DIGIMON_ROUTINE 0x0D
+    IF pstat[0xFE] == 0 then @bank_end
+    SET_DIALOG_OWNER 0xFF
+    TEXT "The dropped items have been|added to the bank."
+@bank_end:
+    JUMP_RETURN

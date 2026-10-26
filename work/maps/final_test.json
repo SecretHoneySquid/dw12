@@ -1,0 +1,129 @@
+{
+ "note": "G11 test registry (disc g11_final): a copy of file_city_south.json plus the final area (DW2 server rooms as DW1 screens, rows 242 and 243; work/maps/final_area_fragment.json holds just those). File City south: Jijimon's house -> File City main (TWNA) -> the market (TWNB, 24 versions by which shops are built) -> down to the new meadow. After the final boss Jijimon lives there (his house leaves him out). Built by g3_build.py --maps work/maps/file_city_south.json The workshop shed in its top-right corner is Triceramon's shop (TRISHOP, a copy of Monochromon's in Great Canyon) with his customers' scripts (TRICUST1-4); pstat 0xD0 counts days for its once-a-day job.",
+ "first_script": 222,
+ "screens": [
+  {
+   "screen": 239,
+   "file": "FCSOUTH",
+   "recipe": "work/maps/fc_south.json",
+   "script": "work/maps/FCS01.dws",
+   "name_id": 43
+  },
+  {
+   "screen": 240,
+   "file": "TRISHOP",
+   "copy": 49,
+   "exits": {
+    "0": [
+     239,
+     1
+    ]
+   },
+   "npc_types": {
+    "0": 191
+   },
+   "script": "work/maps/TRISHOP.dws",
+   "name": "Triceramon's Shop"
+  },
+  {
+   "screen": 242,
+   "file": "SERVER1",
+   "map": "work/out/final_area/SERVER1",
+   "script": "work/maps/SERVER1.dws",
+   "name": "Server Room"
+  },
+  {
+   "screen": 243,
+   "file": "DATAARENA",
+   "map": "work/out/final_area/DATAARENA",
+   "script": "work/maps/DATAARENA.dws",
+   "name": "Data Arena"
+  }
+ ],
+ "links": [
+  {
+   "screens": [
+    180,
+    181,
+    182,
+    183,
+    184,
+    185,
+    186,
+    187,
+    188,
+    189,
+    190,
+    191,
+    192,
+    193,
+    194,
+    195,
+    196,
+    197,
+    198,
+    199,
+    200,
+    201,
+    202,
+    203
+   ],
+   "exit": 7,
+   "to": [
+    239,
+    0
+   ],
+   "rect": [
+    240,
+    520,
+    220,
+    120
+   ],
+   "rows": 2,
+   "spawn_at": [
+    350,
+    500,
+    2048
+   ]
+  }
+ ],
+ "overrides": [
+  {
+   "screen": 218,
+   "script": "work/maps/jijimon_house.dws"
+  }
+ ],
+ "scripts": [
+  {
+   "name": "TRICUST1",
+   "script": "work/maps/tri_customer.dws",
+   "params": {
+    "RETAIL": 199
+   }
+  },
+  {
+   "name": "TRICUST2",
+   "script": "work/maps/tri_customer.dws",
+   "params": {
+    "RETAIL": 200
+   }
+  },
+  {
+   "name": "TRICUST3",
+   "script": "work/maps/tri_customer.dws",
+   "params": {
+    "RETAIL": 201
+   }
+  },
+  {
+   "name": "TRICUST4",
+   "script": "work/maps/tri_customer.dws",
+   "params": {
+    "RETAIL": 202
+   }
+  }
+ ],
+ "daily_pstats": [
+  208
+ ]
+}

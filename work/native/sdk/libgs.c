@@ -242,8 +242,11 @@ void GsClearOt(unsigned short offset, unsigned short point, GsOT *otp)
     ClearOTagR((u_long *)otp->org, 1 << otp->length);
 }
 
+static void report_work_base_use(void);
+
 void GsDrawOt(GsOT *ot)
 {
+    report_work_base_use();
     DrawOTag((u_long *)ot->tag);
     Native_WipeApply(); /* the mod's screen-change wipe: the old screen over part of this frame (wipe.c) */
     Native_BannerApply(); /* its area-name banner's text (banner.c) */
@@ -275,9 +278,39 @@ GsOT *GsSortOt(GsOT *ot_src, GsOT *ot_dest)
     return ot_dest;
 }
 
+/* The game's two packet areas (GS_WORK_BASES, 0x14000 B each at their PS1 address among main's variables) are
+ * swapped for larger native ones, so partner models with more triangles than the PS1 had room for (the mod's new
+ * species, up to the full PlayStation models they come from) never write packets past them. Native globals: inside
+ * the 16 MB window the 24-bit links need. A frame that passes the PS1's 0x14000 is reported once (GsDrawOt). */
+#define NATIVE_WORK_BASE_SIZE 0x60000
+extern PACKET GS_WORK_BASES[2][0x14000];
+static PACKET native_work_bases[2][NATIVE_WORK_BASE_SIZE] __attribute__((aligned(16)));
+static PACKET *work_base_start;
+
 void GsSetWorkBase(PACKET *outpacketp)
 {
+    if (outpacketp == GS_WORK_BASES[0] || outpacketp == GS_WORK_BASES[1])
+        outpacketp = native_work_bases[outpacketp == GS_WORK_BASES[1]];
+    if (outpacketp == native_work_bases[0] || outpacketp == native_work_bases[1])
+        work_base_start = outpacketp;
     GsOUT_PACKET_P = outpacketp;
+}
+
+static void report_work_base_use(void)
+{
+    static long most;
+    long used;
+    if (!work_base_start || GsOUT_PACKET_P < work_base_start ||
+        GsOUT_PACKET_P > work_base_start + NATIVE_WORK_BASE_SIZE + 0x1000)
+        return;
+    used = (long)(GsOUT_PACKET_P - work_base_start);
+    if (used > most) {
+        if (used > 0x14000 && most <= 0x14000)
+            printf("[libgs] a frame used %ld B of packets, more than the PS1's 0x14000\n", used);
+        if (used > NATIVE_WORK_BASE_SIZE)
+            printf("[libgs] packets overflowed the native work base: %ld B\n", used);
+        most = used;
+    }
 }
 
 PACKET *GsGetWorkBase(void)
@@ -880,6 +913,11 @@ typedef PACKET *(*TmdFnL)(void *op, SVECTOR *vp, SVECTOR *np, PACKET *pk, int n,
                           u_long *scratch);
 typedef PACKET *(*TmdFnN)(void *op, SVECTOR *vp, PACKET *pk, int n, int shift, GsOT *ot, u_long *scratch);
 
+/* --trace-gs (test hooks): per GsSortObject4 call, triangles drawn / back-facing / dropped for a GTE flag */
+int GS_TRACE;
+static unsigned gs_tr_ok, gs_tr_back, gs_tr_err, gs_tr_flags;
+static int gs_tr_box[4] = { 32767, 32767, -32768, -32768 };
+
 void GsSortObject4(GsDOBJ2 *objp, GsOT *ot, int shift, u_long *scratch)
 {
     u_long attr = objp->attribute;
@@ -962,6 +1000,14 @@ void GsSortObject4(GsDOBJ2 *objp, GsOT *ot, int shift, u_long *scratch)
         left -= n;
         p += n * tmd_prim_size(mode, ((u_short *)p)[1] & 0xFF);
     }
+    if (GS_TRACE) {
+        printf("[gs] object %p: %lu prims, %lu verts: drawn %u, back %u, GTE flag %u (flags 0x%08X), screen x %d..%d y %d..%d\n",
+               (void *)objp->tmd, (unsigned long)obj[5], (unsigned long)obj[1], gs_tr_ok, gs_tr_back, gs_tr_err, gs_tr_flags,
+               gs_tr_box[0], gs_tr_box[2], gs_tr_box[1], gs_tr_box[3]);
+    }
+    gs_tr_ok = gs_tr_back = gs_tr_err = gs_tr_flags = 0;
+    gs_tr_box[0] = gs_tr_box[1] = 32767;
+    gs_tr_box[2] = gs_tr_box[3] = -32768;
 }
 
 /* ---- TMD primitive handlers (retail GsTMDfast*) ---- */
@@ -999,14 +1045,39 @@ static void load0(const SVECTOR *a)
     Gte_Lwc2(GTE_VZ0, &a->vz);
 }
 
-static int flag_error(void) { return (int32_t)Gte_Cfc2(GTE_FLAG) < 0; }
+static int flag_error(void)
+{
+    uint32_t f = Gte_Cfc2(GTE_FLAG);
+    if ((int32_t)f < 0) {
+        gs_tr_err++;
+        gs_tr_flags |= f;
+        return 1;
+    }
+    return 0;
+}
 
 /* RTPT done: back faces (NCLIP <= 0) and GTE errors are dropped. */
 static int front3(void)
 {
     if (flag_error()) return 0;
     Gte_Command(GTE_CMD_NCLIP);
-    return (int32_t)Gte_Mfc2(GTE_MAC0) > 0;
+    if ((int32_t)Gte_Mfc2(GTE_MAC0) > 0) {
+        gs_tr_ok++;
+        if (GS_TRACE) {   /* the drawn triangles' screen extent */
+            int k;
+            for (k = 0; k < 3; k++) {
+                uint32_t xy = Gte_Mfc2(GTE_SXY0 + k);
+                int sx = (int16_t)(xy & 0xFFFF), sy = (int16_t)(xy >> 16);
+                if (sx < gs_tr_box[0]) gs_tr_box[0] = sx;
+                if (sy < gs_tr_box[1]) gs_tr_box[1] = sy;
+                if (sx > gs_tr_box[2]) gs_tr_box[2] = sx;
+                if (sy > gs_tr_box[3]) gs_tr_box[3] = sy;
+            }
+        }
+        return 1;
+    }
+    gs_tr_back++;
+    return 0;
 }
 
 /* Link a packet of len words after the tag at OTZ (retail: (OTZ - offset) >> shift, 16 bits). */

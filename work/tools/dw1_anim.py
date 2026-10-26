@@ -71,6 +71,27 @@ def unwrap_euler(out):
             out[f][b][3:6] = best[1]
 
 
+def close_loop(target, chans=range(CH)):
+    """In place, for a forever loop (target: per frame, per bone, 9 channels). DW1 stores deltas and its end-of-loop
+    jump keeps the pose (anim.c tickAnimation), so a last frame that differs from the first drifts every cycle
+    (Infermon's walk: legs 320 units per cycle). A rotation that already matches the first frame (whole turns or
+    the other Euler solution, which unwrap_euler can end a loop on) takes the first frame's angles on the last frame;
+    any other gap is spread over the cycle as a linear ramp."""
+    n = len(target)
+    if n < 2:
+        return
+    first, last = target[0], target[-1]
+    for b in range(len(first)):
+        r0, r1 = M.rot_matrix(*first[b][3:6]), M.rot_matrix(*last[b][3:6])
+        if max(abs(x - y) for p, q in zip(r0, r1) for x, y in zip(p, q)) < 2e-3:
+            last[b][3:6] = list(first[b][3:6])
+        gap = [last[b][c] - first[b][c] if c in chans else 0 for c in range(CH)]
+        if any(abs(g) > 1e-9 for g in gap):
+            for f in range(1, n):
+                for c in range(CH):
+                    target[f][b][c] -= gap[c] * f / (n - 1)
+
+
 def resample(track, n_out, cyclic):
     """Uniform time-stretch of a DW2 track to n_out DW1 frames (cyclic: last frame equals the first)."""
     n_in = len(track)

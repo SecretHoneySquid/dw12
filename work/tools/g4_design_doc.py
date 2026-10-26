@@ -7,7 +7,7 @@ from pathlib import Path
 STATS = ["hp", "mp", "offense", "defense", "speed", "brain"]
 SHORT = {"hp": "HP", "mp": "MP", "offense": "Off", "defense": "Def", "speed": "Spd", "brain": "Brn"}
 FIRST_TECH = {"Fire": 0, "Battle": 40, "Air": 8, "Earth": 32, "Ice": 16, "Mech": 24, "Filth": 49}   # evl.c moveBase
-LEVEL_NO = {"In-Training": 2, "Rookie": 3, "Champion": 4, "Ultimate": 5}
+LEVEL_NO = {"Fresh": 1, "In-Training": 2, "Rookie": 3, "Champion": 4, "Ultimate": 5}
 
 
 def main():
@@ -61,7 +61,10 @@ def main():
         return out
 
     def fmt_new(n, req):
-        out = {"care": req["care"], "weight": req["weight"], "bonus": []}
+        if not req:   # a fixed evolution (G10: Tsumemon -> Keramon, getFreshEvolutionTarget)
+            return {"care": "-", "weight": None, "bonus": [], "stats": "fixed: from " +
+                    ", ".join(m["name"] for m in new.values() if n["name"] in m["to"])}
+        out = {"care": req["care"], "weight": req["weight"], "bonus": [], "all": bool(req.get("all"))}
         if n["level"] == "Rookie":
             out["stats"] = "highest: " + "/".join(SHORT[k] for k in req["highest"])
             out["bonus"].append("from " + req["from"])
@@ -72,8 +75,9 @@ def main():
                 out["bonus"].append("from " + b["from"])
             if "discipline" in b:
                 out["bonus"].append(f"discipline {b['discipline']}")
-            if "happiness" in b:
-                out["bonus"].append(f"happiness {b['happiness']}")
+            if "happiness" in b:   # a number: at least; "<N": below (G10)
+                h = b["happiness"]
+                out["bonus"].append(f"happiness below {h[1:]}" if isinstance(h, str) else f"happiness {h}")
             if "battles" in b:
                 out["bonus"].append(("max " if b["battles"].startswith("<=") else "") + b["battles"].lstrip("<>=") + " battles")
             if "techs" in b:
@@ -81,13 +85,16 @@ def main():
         return out
 
     def care_txt(c):
-        return ("max " if c.startswith("<=") else "min ") + c.lstrip("<>=")
+        return c if c == "-" else ("max " if c.startswith("<=") else "min ") + c.lstrip("<>=")
 
     def weight_txt(w):
-        return f"{w} ({max(1, w - 5)}–{w + 5})"
+        return "-" if w is None else f"{w} ({max(1, w - 5)}–{w + 5})"
 
     def row(r):
-        return f"{r['stats']} | {care_txt(r['care'])} | {weight_txt(r['weight'])} | {' or '.join(r['bonus']) or '-'}"
+        bonus = " or ".join(r["bonus"]) or "-"
+        if r.get("all"):   # G10 flag 0x20
+            bonus += " (all four needed)"
+        return f"{r['stats']} | {care_txt(r['care'])} | {weight_txt(r['weight'])} | {bonus}"
 
     # ---------- evolution graph after the proposal
     to_after = {d["name"]: list(D[t]["name"] for t in (d["path"] or {"to": []})["to"] if 1 <= t < 66) for d in partners}
@@ -107,10 +114,10 @@ def main():
             problems.append(f"{src} has {len(tos)} evolution targets (max 6)")
         for t in tos:
             ls, lt = LEVEL_NO.get(level_of(src)), LEVEL_NO.get(level_of(t))
-            if ls and lt and lt != ls + 1:
+            if ls and lt and lt != ls + 1 and not new.get(src, {}).get("skips_level"):   # G10: Tsumemon, by design
                 problems.append(f"{src} ({level_of(src)}) -> {t} ({level_of(t)}) skips or repeats a level")
     for n in new.values():
-        if n["level"] != "Rookie" and not from_after.get(n["name"]):
+        if n["level"] not in ("Fresh", "Rookie") and not from_after.get(n["name"]):   # a Fresh hatches from an egg
             problems.append(f"{n['name']} cannot be reached")
 
     # ---------- techs: compatibility with the template's effects, first-tech rule, list sizes
@@ -125,7 +132,8 @@ def main():
     for n in new.values():
         ts = [int(x, 16) for x in n["techs"]]
         base = FIRST_TECH[n["specialties"][0]]
-        if not any(base <= t <= base + 8 for t in ts[:-1] + ts[-1:]):
+        # below Rookie the game equips the first tech whatever the specialty (evl.c: level < 3 -> moves[0] = 0x2e)
+        if n["level"] not in ("Fresh", "In-Training") and not any(base <= t <= base + 8 for t in ts[:-1] + ts[-1:]):
             problems.append(f"{n['name']}: no {n['specialties'][0]} tech (ids {base}..{base + 8}); evolution would equip an empty slot")
         bad = [tech(t) for t in ts if mark(n, t) == "✗"]
         if bad:

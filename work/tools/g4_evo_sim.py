@@ -19,23 +19,27 @@ def orig_req(r):
 def new_req(q, ids):
     b = q.get("bonus", {})
     bat = b.get("battles")
+    hap = b.get("happiness", -1)   # G10: "<N" = below N
     return {"stats": {k: (v // 10 if k in ("hp", "mp") else v) for k, v in q["stats"].items()},
             "care": int(q["care"].lstrip("<>=")), "max_care": q["care"].startswith("<="), "weight": q["weight"],
-            "from": ids.get(b.get("from"), -1), "discipline": b.get("discipline", -1), "happiness": b.get("happiness", -1),
+            "from": ids.get(b.get("from"), -1), "discipline": b.get("discipline", -1),
+            "happiness": int(hap[1:]) if isinstance(hap, str) else hap, "happiness_below": isinstance(hap, str),
             "battles": int(bat.lstrip("<>=")) if bat else -1, "max_battles": bool(bat and bat.startswith("<=")),
-            "techs": b.get("techs", -1)}
+            "techs": b.get("techs", -1), "all": bool(q.get("all"))}
 
 
 def points(req, cur, p):
     pts = (p["care"] <= req["care"]) if req["max_care"] else (p["care"] >= req["care"])
     pts += abs(p["weight"] - req["weight"]) <= 5
     pts += all(p[k] >= v for k, v in req["stats"].items())
+    happy = (p["happiness"] < req["happiness"]) if req.get("happiness_below") else (p["happiness"] >= req["happiness"])
     bonus = (req["from"] != -1 and cur == req["from"]) or (req["discipline"] != -1 and p["discipline"] >= req["discipline"]) \
-        or (req["happiness"] != -1 and p["happiness"] >= req["happiness"]) \
+        or (req["happiness"] != -1 and happy) \
         or (req["techs"] != -1 and p["techs"] >= req["techs"])
     if req["battles"] != -1:
         bonus = bonus or ((p["battles"] <= req["battles"]) if req["max_battles"] else (p["battles"] >= req["battles"]))
-    return pts + bonus
+    pts += bonus
+    return 0 if req.get("all") and pts < 4 else pts   # G10 flag 0x20: every part needed
 
 
 def choose(cur, targets, reqs, p):
@@ -78,13 +82,13 @@ def main():
     D = data["digimon"]
     ids = {d["name"]: d["type"] for d in D[:66]} | {x["name"]: x["type"] for x in prop["new"]}
     name = {v: k for k, v in ids.items()}
-    lvl = {d["type"]: d["level"] for d in D[:66]} | {x["type"]: {"Rookie": 3, "Champion": 4, "Ultimate": 5}[x["level"]]
+    lvl = {d["type"]: d["level"] for d in D[:66]} | {x["type"]: {"Fresh": 1, "In-Training": 2, "Rookie": 3, "Champion": 4, "Ultimate": 5}[x["level"]]
                                                      for x in prop["new"]}
     reqs_before = {d["type"]: orig_req(d["requirements"]) for d in D[1:63]}
     paths_before = {d["type"]: [t for t in (d["path"] or {"to": []})["to"] if 1 <= t < 66] for d in D[1:63]}
     reqs_after = dict(reqs_before)
     for x in prop["new"]:
-        if x["level"] != "Rookie":
+        if x["level"] in ("Champion", "Ultimate"):   # Rookies use the In-Training rule; Fresh / In-Training rows are unused
             reqs_after[x["type"]] = new_req(x["req"], ids)
     for nm, q in prop["existing"]["requirements"].items():
         reqs_after[ids[nm]] = new_req(q, ids)

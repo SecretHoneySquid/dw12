@@ -24,6 +24,10 @@ extern int32_t HAS_IMMORTAL_HOUR;
 extern int8_t IMMORTAL_HOUR;
 extern int16_t DAY;
 void partnerSetState(int32_t state);
+void tamerSetState(int32_t state);
+int32_t isTriggerSet(uint16_t trigger);
+void setTrigger(uint16_t trigger);
+void unsetTrigger(uint16_t trigger);
 int16_t getFreshEvolutionTarget(int32_t currentDigimon);
 int16_t getInTrainingEvolutionTarget(int32_t currentDigimon);
 int16_t getRookieEvolutionTarget(int32_t currentDigimon);
@@ -63,7 +67,7 @@ int Dev_DigimonLevel(int type)
 /* ---- partner values (the PCSX-Redux evolution test window's list, and a few more) ---- */
 
 enum { F_HP, F_MP, F_OFF, F_DEF, F_SPEED, F_BRAINS, F_WEIGHT, F_CARE, F_DISCIPLINE, F_HAPPINESS, F_BATTLES,
-       F_EVO_TIMER, F_LIFETIME, F_AGE, F_TIREDNESS, F_VIRUS, F_COUNT };
+       F_EVO_TIMER, F_LIFETIME, F_AGE, F_TIREDNESS, F_VIRUS, F_LIVES, F_COUNT };
 
 static const struct {
     const char *name;
@@ -86,6 +90,7 @@ static const struct {
     { "Age", 1, 0, 99, "days" },
     { "Tiredness", 10, 0, 100, "" },
     { "Virus bar", 1, 0, 16, "16: turns into Sukamon" },
+    { "Lives", 1, 0, 3, "a lost story battle or 12 h sick: -1; at 0 the game picks the egg" },
 };
 
 int Dev_FieldCount(void)
@@ -133,6 +138,9 @@ static int16_t *field(int f)
 
 int Dev_FieldGet(int f)
 {
+    if (f == F_LIVES) {   /* an int8_t in PARTNER_ENTITY, not PARTNER_PARA */
+        return PARTNER_ENTITY.lives;
+    }
     int16_t *p = field(f);
     return p != NULL ? *p : 0;
 }
@@ -140,10 +148,14 @@ int Dev_FieldGet(int f)
 void Dev_FieldSet(int f, int v)
 {
     int16_t *p = field(f);
-    if (p == NULL || !Dev_InGame()) {
+    if ((p == NULL && f != F_LIVES) || !Dev_InGame()) {
         return;
     }
     v = v < FIELDS[f].lo ? FIELDS[f].lo : v > FIELDS[f].hi ? FIELDS[f].hi : v;
+    if (f == F_LIVES) {
+        PARTNER_ENTITY.lives = (int8_t)v;
+        return;
+    }
     *p = (int16_t)v;
     /* the current HP and MP stay within the maximum */
     if (f == F_HP && CURRENT.currentHP > BASE.hp) {
@@ -247,11 +259,8 @@ int Dev_EvoPreview(void)
     }
     level = Dev_DigimonLevel(type);
     switch (level) {
-    case 1:
-        if (type == 0x01 || type == 0x0F || type == 0x1D || type == 0x2B) {
-            r = getFreshEvolutionTarget(type); /* it clears the timer: put back below */
-        }
-        break;
+    case 1: r = getFreshEvolutionTarget(type); break; /* -1 for a type it does not know (native_build.py); it
+                                                          clears the timer: put back below */
     case 2: r = getInTrainingEvolutionTarget(type); break;
     case 3: r = getRookieEvolutionTarget(type); break;
     case 4: r = getChampionEvolutionTarget(type); break;
@@ -306,13 +315,15 @@ int Dev_PartnerTypeStep(int type, int dir)
     return type;
 }
 
-/* Evolves the partner into `type` the way an evolution item does (item.c: EVOLUTION_TARGET, state 13). */
+/* Evolves the partner into `type` the way an evolution item does (item.c: EVOLUTION_TARGET, Tamer state 6 so he
+   stands still through the scene, partner state 13). */
 int Dev_EvolveInto(int type)
 {
     if (!Dev_InField() || !partner_type(type)) {
         return 0;
     }
     EVOLUTION_TARGET = (int16_t)type;
+    tamerSetState(6);
     partnerSetState(13);
     return 1;
 }
@@ -326,6 +337,88 @@ int Dev_Die(void)
     PARTNER_PARA.remainingLifetime = 0;
     end_immortal_hour();
     return 1;
+}
+
+int Dev_Lives(void)
+{
+    return Dev_InGame() ? PARTNER_ENTITY.lives : 0;
+}
+
+/* All three lives lost: lives 0 and lifetime 0, as the game does when the last one goes (script_interp.c after a lost
+   story battle). It dies once the Tamer is back in control, and with no lives left the game picks the egg itself (a
+   Numemon may leave Tsumemon's secret egg). */
+int Dev_LoseAllLives(void)
+{
+    if (!Dev_InGame()) {
+        return 0;
+    }
+    PARTNER_ENTITY.lives = 0;
+    PARTNER_PARA.remainingLifetime = 0;
+    end_immortal_hour();
+    return 1;
+}
+
+/* ---- techniques ---- */
+
+void learnMove(int32_t move);
+int32_t hasMove(int32_t move);
+
+#define LAST_TAUGHT_MOVE 0x39 /* ids 0-57: the technique chart's cells (game_menu.c); 58+ are finishers */
+
+/* A technique the learned field can hold: one of the game's own taught ids, or a mod technique (id 122+, the
+   field's last word) that some Digimon's list holds (none in a vanilla build, where those bits stay alone). */
+static int taught(int id)
+{
+    int t, i;
+    if (id >= 0 && id <= LAST_TAUGHT_MOVE) {
+        return 1;
+    }
+    if (id < 122 || id > 127) {
+        return 0;
+    }
+    for (t = 0; t < NUM_DIGIMON; t++) {
+        for (i = 0; i < 16; i++) {
+            if (DIGIMON_DATA[t].moves[i] == id) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* Learn every technique (learnMove: two pairs of ids share their bits, as in the game): the Tamer menu's technique
+   chart then lets the partner equip any one its own list holds. Returns how many ids were learned. */
+int Dev_LearnAllMoves(void)
+{
+    int id, n = 0;
+    if (!Dev_InGame()) {
+        return 0;
+    }
+    for (id = 0; id < 128; id++) {
+        if (taught(id)) {
+            learnMove(id);
+            n++;
+        }
+    }
+    return n;
+}
+
+/* The partner's own list: how many techniques it holds that can be learned (finishers excluded), and how many of
+   them are learned now. */
+void Dev_MovesUsable(int *learned, int *total)
+{
+    int i, type = Dev_PartnerType();
+    *learned = *total = 0;
+    if (!Dev_InGame() || type < 0 || type >= NUM_DIGIMON) {
+        return;
+    }
+    for (i = 0; i < 16; i++) {
+        int id = DIGIMON_DATA[type].moves[i];
+        if (id != 0xff && taught(id)) {
+            (*total)++;
+            *learned += hasMove(id) ? 1 : 0;
+        }
+    }
 }
 
 /* ---- money and clock ---- */
@@ -357,4 +450,135 @@ int Dev_SetHour(int hour)
     }
     advanceToTime((hour % 24 + 24) % 24, MINUTE);
     return 1;
+}
+
+/* A story trigger (the World page's "Game beaten" switch is trigger 50). */
+int Dev_Trigger(int trigger)
+{
+    return Dev_InGame() && isTriggerSet((uint16_t)trigger) == 1;
+}
+
+int Dev_SetTrigger(int trigger, int on)
+{
+    if (!Dev_InGame()) {
+        return 0;
+    }
+    if (on) {
+        setTrigger((uint16_t)trigger);
+    } else {
+        unsetTrigger((uint16_t)trigger);
+    }
+    return 1;
+}
+
+/* ---- File City's recruits (the World page's "Recruit all Digimon") ----
+ * Every Digimon that can join File City, with the triggers its retail script sets at its "<X> joins the city!" point
+ * (the US scripts, work/tools/dw1_script_disasm.py): trigger 200 + its type always, plus what that point sets with
+ * it. Where a Digimon can join in several places, one of them (the script named): Mojyamon's 107 is the Freezeland
+ * one of script 129 (each place hides its own Mojyamon), Nanimon's 333 the place of script 109 (each of five places
+ * has its trigger; pstat 0x15 counts the Nanimon found, 1 after the first, which is the one that joins). Devimon,
+ * Airdramon and MetalGreymon join at the game's end (script 184 also sets trigger 50 there, the World page's own
+ * "Game beaten" switch: not set here). Prosperity is the game's own sum (recalculatePPandArena: Rookie 1,
+ * Champion 2, Ultimate 3, Numemon / Sukamon / Nanimon 1), which the scripts also add up as each one joins. */
+void recalculatePPandArena(void);
+
+static const struct {
+    const char *name;
+    uint16_t triggers[3];
+} RECRUITS[] = {
+    { "Agumon", { 203 } }, { "Betamon", { 204 } }, { "Greymon", { 205, 87 } }, { "Devimon", { 206 } },
+    { "Airdramon", { 207 } }, { "Tyrannomon", { 208 } }, { "Meramon", { 209 } }, { "Seadramon", { 210 } },
+    { "Numemon", { 211 } }, { "MetalGreymon", { 212 } }, { "Mamemon", { 213 } }, { "Monzaemon", { 214 } },
+    { "Gabumon", { 217 } }, { "Elecmon", { 218 } }, { "Kabuterimon", { 219 } }, { "Angemon", { 220 } },
+    { "Birdramon", { 221 } }, { "Garurumon", { 222 } }, { "Frigimon", { 223 } }, { "Whamon", { 224 } },
+    { "Vegiemon", { 225 } }, { "SkullGreymon", { 226, 129, 266 } }, { "MetalMamemon", { 227 } },
+    { "Vademon", { 228 } }, { "Patamon", { 231 } }, { "Kunemon", { 232 } }, { "Unimon", { 233 } },
+    { "Ogremon", { 234 } }, { "Shellmon", { 235 } }, { "Centarumon", { 236 } }, { "Bakemon", { 237 } },
+    { "Drimogemon", { 238 } }, { "Sukamon", { 239 } }, { "Andromon", { 240 } }, { "Giromon", { 241 } },
+    { "Etemon", { 242 } }, { "Biyomon", { 245 } }, { "Palmon", { 246 } }, { "Monochromon", { 247 } },
+    { "Leomon", { 248 } }, { "Coelamon", { 249 } }, { "Kokatorimon", { 250 } }, { "Kuwagamon", { 251 } },
+    { "Mojyamon", { 252, 107 } }, { "Nanimon", { 253, 48, 333 } }, { "Megadramon", { 254 } },
+    { "Piximon", { 255 } }, { "Digitamamon", { 256 } }, { "Penguinmon", { 257 } }, { "Ninjamon", { 258 } },
+};
+#define RECRUIT_COUNT ((int)(sizeof(RECRUITS) / sizeof(RECRUITS[0])))
+
+int Dev_RecruitTotal(void)
+{
+    return RECRUIT_COUNT;
+}
+
+/* How many have joined (their trigger 200 + type set). */
+int Dev_RecruitCount(void)
+{
+    int i, n = 0;
+    if (!Dev_InGame()) {
+        return 0;
+    }
+    for (i = 0; i < RECRUIT_COUNT; i++) {
+        n += isTriggerSet(RECRUITS[i].triggers[0]) == 1;
+    }
+    return n;
+}
+
+/* The city's prosperity points (pstat 0x01, what Jijimon reads out). */
+int Dev_Prosperity(void)
+{
+    return Dev_InGame() ? readPStat(1) : 0;
+}
+
+/* A fixed prosperity for testing the tower's stages (55 / 60 / 70): pstat 0x0F = 0x80 | the value. The game recounts
+   prosperity from who has joined whenever it loads, saves or Recruit all runs (recalculatePPandArena); the native
+   build's fix there (native_build.py) gives the fixed value instead while bit 0x80 is set. 0x0F is one of the saved
+   pstats (0x00-0x22 go into the save) that no script or game code uses, so the value stays through saving, loading
+   and restarting. */
+#define DEV_PP_FIXED 0x0f
+
+int Dev_ProsperityFixed(void)
+{
+    return Dev_InGame() && (readPStat(DEV_PP_FIXED) & 0x80) != 0;
+}
+
+int Dev_SetProsperity(int value)
+{
+    if (!Dev_InGame()) {
+        return 0;
+    }
+    value = value < 0 ? 0 : value > 100 ? 100 : value;
+    writePStat(DEV_PP_FIXED, 0x80 | value);
+    writePStat(1, value);
+    return 1;
+}
+
+/* Back to the game's own count, recounted at once; returns it, or -1 without a game. */
+int Dev_ClearProsperity(void)
+{
+    if (!Dev_InGame()) {
+        return -1;
+    }
+    writePStat(DEV_PP_FIXED, 0);
+    recalculatePPandArena();
+    return readPStat(1);
+}
+
+/* Every Digimon joins File City as its script records it; returns the prosperity, or -1 without a game. Who had
+   joined already keeps what it had; the city's screens show it from the next screen change. */
+int Dev_RecruitAll(void)
+{
+    int i, k;
+    if (!Dev_InGame()) {
+        return -1;
+    }
+    for (i = 0; i < RECRUIT_COUNT; i++) {
+        if (isTriggerSet(RECRUITS[i].triggers[0]) == 1) {
+            continue;
+        }
+        if (RECRUITS[i].triggers[0] == 253 && readPStat(0x15) == 0) {
+            writePStat(0x15, 1); /* Nanimon: the first one found joins */
+        }
+        for (k = 0; k < 3 && RECRUITS[i].triggers[k] != 0; k++) {
+            setTrigger(RECRUITS[i].triggers[k]);
+        }
+    }
+    recalculatePPandArena();
+    return readPStat(1);
 }

@@ -1,0 +1,3034 @@
+{
+ "note": "File City south: Jijimon's house -> File City main (TWNA) -> the market (TWNB, 24 versions by which shops are built) -> down to the new meadow, through a dirt path cut in the hedge at the market's bottom middle (2026-10-18; work/tools/market_gate.py makes the 24 edited pictures into work/out/market_gate first, the link's 'art'; exit 7 is the path's last two rows, collision cells 36-48 of rows 85-86: 86 lies below the picture, open so the Tamer can reach 85). After the final boss Jijimon lives there (his house leaves him out). Built by g3_build.py --maps work/maps/file_city_south.json The workshop shed that stood in its top-right corner (out for now, 2026-10-19) was Triceramon's shop (TRISHOP, a copy of Monochromon's in Great Canyon; the screen stays, unreachable) with his customers' scripts (TRICUST1-4); pstat 0xD0 counts days for its once-a-day job. The Battle Tower (BTOWER, screen 241: File City's tournament arena drawn as a field screen by work/tools/tower_arena.py, host WaruMonzaemon, 1v1 / 1v2 / 1v3 floors; script TOWER.dws) is reached through the dark tower in the top-right corner (its door, step-on 53, comes with the look art: fcs_looks/tower.py): ten floors, wins in triggers 790-799. The meadow has four looks by tower wins, all with the crater (work/tools/fcs_looks, recipes work/maps/fc_south_look*.json, zoomed out to 0.75): look 1 (the cracks) is the screen's own map file FCSOUTH from the start (2026-10-18, the user: the crack should be there from the beginning), variants FCSOUTH2-4 at 4 / 7 / 9 wins (in step with the visions: Tsumemon -> Keramon at 4, Keramon -> Infermon at 7, Infermon -> Diaboromon at 9; the user moved look 4 and the purple to 9 wins on 2026-10-20, 'Enter?' stays at 10), picked when the screen loads; the crater's rim (press X, 90) runs FCS01.dws section 90, the touch cells on the crack and against the crater wall (step-on, 60) section 60 (the vision plays by itself the first time). Final area (2026-10-18, redone 2026-10-21): 242 CHAMBER, WaruMonzaemon's Rift Chamber (the crater's Enter? jumps down to its landing, arrival 0; built by python -P -E work/tools/final_chamber.py from work/maps/final_chamber.json and Quaternius's Modular Sci-Fi MegaKit, CC0, work/vendor; its way-back pad, exit 0, leads to File City South's arrival 3 at the crater's near rim; WaruMonzaemon, Toy Town's record with the last guard's stats, in front of the throne gate; beaten, trigger 765 picks the open look CHAMBERO, whose gate's foot warps by script to 243:0; script CHAMBER.dws) and 243 DATAARENA (the final boss Diaboromon: type 206, DIAX, the partner's model built at 1.5x; trigger 789 when beaten); the crater's Enter? -> 242:0. Rebuild their map folders: python -P -E work/tools/final_chamber.py ; python -P -E work/tools/dw2_room.py arena work/out/final_area/DATAARENA --file DATAARENA --boss 206 --boss-stats max --exit 0=242:1 --floor 16,22,4 --tiles 6,5 --dist 7000 --proj 1066 --boss-z 0 --streaks none --rim --abyss 2600,0.10 --dim 0.75 (2026-10-21: about twice the floor, 16 x 22 tiles in a 6 x 5 picture, a longer lens for the 1.5x boss at the far end; its falling data is drawn by game code, g11_arena_patch_sources.py, from the folder's arena.json; the boss at the caps: HP / MP 9999, Off / Def / Spd / Brn 999, 9999 Bits; darker, --dim 0.75, and his home in the floor's middle: the first visit's scene has him walk there from the far end, trigger 779, 2026-10-21). Crater looks: python -P -E work/tools/fcs_looks/make.py first.",
+ "first_script": 222,
+ "screens": [
+  {
+   "screen": 239,
+   "file": "FCSOUTH",
+   "recipe": "work/maps/fc_south_look0.json",
+   "script": "work/maps/FCS01.dws",
+   "name_id": 43,
+   "variants": [
+    {
+     "trigger": 798,
+     "file": "FCSOUTH4",
+     "recipe": "work/maps/fc_south_look4.json"
+    },
+    {
+     "trigger": 796,
+     "file": "FCSOUTH3",
+     "recipe": "work/maps/fc_south_look3.json"
+    },
+    {
+     "trigger": 793,
+     "file": "FCSOUTH2",
+     "recipe": "work/maps/fc_south_look2.json"
+    },
+    {
+     "trigger": 628,
+     "file": "FCSOUTH1",
+     "recipe": "work/maps/fc_south_look1.json"
+    }
+   ]
+  },
+  {
+   "screen": 240,
+   "file": "TRISHOP",
+   "copy": 49,
+   "exits": {
+    "0": [
+     239,
+     1
+    ]
+   },
+   "npc_types": {
+    "0": 191
+   },
+   "script": "work/maps/TRISHOP.dws",
+   "name": "Triceramon's Shop"
+  },
+  {
+   "screen": 241,
+   "file": "BTOWER",
+   "npcs": [
+    {
+     "from": 151,
+     "slot": 0,
+     "pos": [
+      0,
+      2000
+     ],
+     "rotation": 0,
+     "stay": false,
+     "set": {
+      "follow_mode": 2,
+      "tracking_range": 600,
+      "ai_sections": [
+       0,
+       -1,
+       -1,
+       -1,
+       -1,
+       -1,
+       -1,
+       -1
+      ],
+      "waypoints": [
+       [
+        40,
+        0,
+        0
+       ]
+      ],
+      "script": 5
+     }
+    }
+   ],
+   "coll_cells": [
+    {
+     "value": 54,
+     "note": "the ring's middle (radius 550 around (0, 100)): from 10 wins until Diaboromon is beaten, while WaruMonzaemon waits in the Rift Chamber, the Tamer remarks on the empty ring (TOWER.dws section 54; the user, 2026-10-26)",
+     "cells": [
+      [
+       47,
+       44,
+       6,
+       1
+      ],
+      [
+       46,
+       45,
+       8,
+       1
+      ],
+      [
+       45,
+       46,
+       10,
+       1
+      ],
+      [
+       45,
+       47,
+       10,
+       1
+      ],
+      [
+       45,
+       48,
+       10,
+       1
+      ],
+      [
+       45,
+       49,
+       10,
+       1
+      ],
+      [
+       45,
+       50,
+       10,
+       1
+      ],
+      [
+       45,
+       51,
+       10,
+       1
+      ],
+      [
+       46,
+       52,
+       8,
+       1
+      ],
+      [
+       47,
+       53,
+       6,
+       1
+      ]
+     ]
+    },
+    {
+     "value": 55,
+     "note": "the ring around it (to radius 950): re-arms the remark (TOWER.dws section 55)",
+     "cells": [
+      [
+       46,
+       40,
+       8,
+       1
+      ],
+      [
+       44,
+       41,
+       12,
+       1
+      ],
+      [
+       43,
+       42,
+       14,
+       1
+      ],
+      [
+       42,
+       43,
+       16,
+       1
+      ],
+      [
+       42,
+       44,
+       5,
+       1
+      ],
+      [
+       53,
+       44,
+       5,
+       1
+      ],
+      [
+       41,
+       45,
+       5,
+       1
+      ],
+      [
+       54,
+       45,
+       5,
+       1
+      ],
+      [
+       41,
+       46,
+       4,
+       1
+      ],
+      [
+       55,
+       46,
+       4,
+       1
+      ],
+      [
+       41,
+       47,
+       4,
+       1
+      ],
+      [
+       55,
+       47,
+       4,
+       1
+      ],
+      [
+       41,
+       48,
+       4,
+       1
+      ],
+      [
+       55,
+       48,
+       4,
+       1
+      ],
+      [
+       41,
+       49,
+       4,
+       1
+      ],
+      [
+       55,
+       49,
+       4,
+       1
+      ],
+      [
+       41,
+       50,
+       4,
+       1
+      ],
+      [
+       55,
+       50,
+       4,
+       1
+      ],
+      [
+       41,
+       51,
+       4,
+       1
+      ],
+      [
+       55,
+       51,
+       4,
+       1
+      ],
+      [
+       41,
+       52,
+       5,
+       1
+      ],
+      [
+       54,
+       52,
+       5,
+       1
+      ],
+      [
+       42,
+       53,
+       5,
+       1
+      ],
+      [
+       53,
+       53,
+       5,
+       1
+      ],
+      [
+       42,
+       54,
+       16,
+       1
+      ],
+      [
+       43,
+       55,
+       14,
+       1
+      ],
+      [
+       44,
+       56,
+       12,
+       1
+      ],
+      [
+       46,
+       57,
+       8,
+       1
+      ]
+     ]
+    }
+   ],
+   "script": "work/maps/TOWER.dws",
+   "name": "Battle Tower",
+   "map": "work/out/tower_arena/BTOWER",
+   "variants": [
+    {
+     "trigger": 775,
+     "file": "BTOWERA",
+     "map": "work/out/tower_arena/BTOWER",
+     "npcs": [
+      {
+       "from": 151,
+       "slot": 0,
+       "pos": [
+        0,
+        2000
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 2,
+        "tracking_range": 600,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 5
+       }
+      },
+      {
+       "from": 168,
+       "slot": 4,
+       "pos": [
+        -500,
+        400
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 6
+       }
+      },
+      {
+       "from": 95,
+       "slot": 0,
+       "pos": [
+        500,
+        400
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 7
+       }
+      },
+      {
+       "from": 168,
+       "slot": 5,
+       "pos": [
+        -500,
+        400
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 8
+       }
+      },
+      {
+       "from": 117,
+       "slot": 0,
+       "pos": [
+        500,
+        400
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 9
+       }
+      }
+     ]
+    },
+    {
+     "trigger": 784,
+     "file": "BTOWERAP",
+     "map": "work/out/tower_arena/BTOWERP",
+     "npcs": [
+      {
+       "from": 151,
+       "slot": 0,
+       "pos": [
+        0,
+        2000
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 2,
+        "tracking_range": 600,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 5
+       }
+      },
+      {
+       "from": 168,
+       "slot": 4,
+       "pos": [
+        -500,
+        400
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 6
+       }
+      },
+      {
+       "from": 95,
+       "slot": 0,
+       "pos": [
+        500,
+        400
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 7
+       }
+      },
+      {
+       "from": 168,
+       "slot": 5,
+       "pos": [
+        -500,
+        400
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 8
+       }
+      },
+      {
+       "from": 117,
+       "slot": 0,
+       "pos": [
+        500,
+        400
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 9
+       }
+      }
+     ]
+    },
+    {
+     "trigger": 776,
+     "file": "BTOWERB",
+     "map": "work/out/tower_arena/BTOWER",
+     "npcs": [
+      {
+       "from": 151,
+       "slot": 0,
+       "pos": [
+        0,
+        2000
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 2,
+        "tracking_range": 600,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 5
+       }
+      },
+      {
+       "from": 143,
+       "slot": 0,
+       "pos": [
+        -600,
+        250
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 6
+       }
+      },
+      {
+       "from": 9,
+       "slot": 1,
+       "pos": [
+        0,
+        600
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 7
+       }
+      },
+      {
+       "from": 79,
+       "slot": 0,
+       "pos": [
+        600,
+        250
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 8
+       }
+      },
+      {
+       "from": 247,
+       "slot": 5,
+       "pos": [
+        -600,
+        250
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 9
+       }
+      },
+      {
+       "from": 31,
+       "slot": 0,
+       "pos": [
+        0,
+        600
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 10,
+        "hp": 4000,
+        "current_hp": 4000,
+        "mp": 3500,
+        "current_mp": 3500,
+        "offense": 520,
+        "defense": 280,
+        "speed": 260,
+        "brain": 250,
+        "bits": 2400
+       }
+      },
+      {
+       "from": 129,
+       "slot": 0,
+       "pos": [
+        600,
+        250
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 11
+       }
+      }
+     ]
+    },
+    {
+     "trigger": 785,
+     "file": "BTOWERBP",
+     "map": "work/out/tower_arena/BTOWERP",
+     "npcs": [
+      {
+       "from": 151,
+       "slot": 0,
+       "pos": [
+        0,
+        2000
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 2,
+        "tracking_range": 600,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 5
+       }
+      },
+      {
+       "from": 143,
+       "slot": 0,
+       "pos": [
+        -600,
+        250
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 6
+       }
+      },
+      {
+       "from": 9,
+       "slot": 1,
+       "pos": [
+        0,
+        600
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 7
+       }
+      },
+      {
+       "from": 79,
+       "slot": 0,
+       "pos": [
+        600,
+        250
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 8
+       }
+      },
+      {
+       "from": 247,
+       "slot": 5,
+       "pos": [
+        -600,
+        250
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 9
+       }
+      },
+      {
+       "from": 31,
+       "slot": 0,
+       "pos": [
+        0,
+        600
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 10,
+        "hp": 4000,
+        "current_hp": 4000,
+        "mp": 3500,
+        "current_mp": 3500,
+        "offense": 520,
+        "defense": 280,
+        "speed": 260,
+        "brain": 250,
+        "bits": 2400
+       }
+      },
+      {
+       "from": 129,
+       "slot": 0,
+       "pos": [
+        600,
+        250
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 11
+       }
+      }
+     ]
+    },
+    {
+     "trigger": 777,
+     "file": "BTOWERC",
+     "map": "work/out/tower_arena/BTOWER",
+     "npcs": [
+      {
+       "from": 151,
+       "slot": 0,
+       "pos": [
+        0,
+        2000
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 2,
+        "tracking_range": 600,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 5
+       }
+      },
+      {
+       "from": 221,
+       "slot": 0,
+       "pos": [
+        0,
+        450
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 6
+       }
+      },
+      {
+       "from": 3,
+       "slot": 0,
+       "pos": [
+        0,
+        450
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 7
+       }
+      },
+      {
+       "from": 159,
+       "slot": 0,
+       "pos": [
+        -500,
+        400
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 8
+       }
+      },
+      {
+       "from": 153,
+       "slot": 4,
+       "pos": [
+        500,
+        400
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 9
+       }
+      },
+      {
+       "from": 19,
+       "slot": 0,
+       "pos": [
+        -500,
+        400
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 10
+       }
+      },
+      {
+       "from": 222,
+       "slot": 0,
+       "pos": [
+        500,
+        400
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 11
+       }
+      }
+     ]
+    },
+    {
+     "trigger": 786,
+     "file": "BTOWERCP",
+     "map": "work/out/tower_arena/BTOWERP",
+     "npcs": [
+      {
+       "from": 151,
+       "slot": 0,
+       "pos": [
+        0,
+        2000
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 2,
+        "tracking_range": 600,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 5
+       }
+      },
+      {
+       "from": 221,
+       "slot": 0,
+       "pos": [
+        0,
+        450
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 6
+       }
+      },
+      {
+       "from": 3,
+       "slot": 0,
+       "pos": [
+        0,
+        450
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 7
+       }
+      },
+      {
+       "from": 159,
+       "slot": 0,
+       "pos": [
+        -500,
+        400
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 8
+       }
+      },
+      {
+       "from": 153,
+       "slot": 4,
+       "pos": [
+        500,
+        400
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 9
+       }
+      },
+      {
+       "from": 19,
+       "slot": 0,
+       "pos": [
+        -500,
+        400
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 10
+       }
+      },
+      {
+       "from": 222,
+       "slot": 0,
+       "pos": [
+        500,
+        400
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 11
+       }
+      }
+     ]
+    },
+    {
+     "trigger": 778,
+     "file": "BTOWERD",
+     "map": "work/out/tower_arena/BTOWER",
+     "npcs": [
+      {
+       "from": 151,
+       "slot": 0,
+       "pos": [
+        0,
+        2000
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 2,
+        "tracking_range": 600,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 5
+       }
+      },
+      {
+       "from": 143,
+       "slot": 3,
+       "pos": [
+        -600,
+        250
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 6
+       }
+      },
+      {
+       "from": 227,
+       "slot": 0,
+       "pos": [
+        0,
+        600
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 7
+       }
+      },
+      {
+       "from": 225,
+       "slot": 3,
+       "pos": [
+        600,
+        250
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 8,
+        "hp": 6000,
+        "current_hp": 6000,
+        "mp": 5000,
+        "current_mp": 5000,
+        "offense": 700,
+        "defense": 480,
+        "speed": 400,
+        "brain": 500,
+        "bits": 3500
+       }
+      },
+      {
+       "from": 47,
+       "slot": 3,
+       "pos": [
+        -600,
+        250
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 9
+       }
+      },
+      {
+       "from": 12,
+       "slot": 0,
+       "pos": [
+        0,
+        600
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 10
+       }
+      },
+      {
+       "from": 254,
+       "slot": 6,
+       "pos": [
+        600,
+        250
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 11
+       }
+      }
+     ]
+    },
+    {
+     "trigger": 787,
+     "file": "BTOWERDP",
+     "map": "work/out/tower_arena/BTOWERP",
+     "npcs": [
+      {
+       "from": 151,
+       "slot": 0,
+       "pos": [
+        0,
+        2000
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 2,
+        "tracking_range": 600,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 5
+       }
+      },
+      {
+       "from": 143,
+       "slot": 3,
+       "pos": [
+        -600,
+        250
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 6
+       }
+      },
+      {
+       "from": 227,
+       "slot": 0,
+       "pos": [
+        0,
+        600
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 7
+       }
+      },
+      {
+       "from": 225,
+       "slot": 3,
+       "pos": [
+        600,
+        250
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 8,
+        "hp": 6000,
+        "current_hp": 6000,
+        "mp": 5000,
+        "current_mp": 5000,
+        "offense": 700,
+        "defense": 480,
+        "speed": 400,
+        "brain": 500,
+        "bits": 3500
+       }
+      },
+      {
+       "from": 47,
+       "slot": 3,
+       "pos": [
+        -600,
+        250
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 9
+       }
+      },
+      {
+       "from": 12,
+       "slot": 0,
+       "pos": [
+        0,
+        600
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 10
+       }
+      },
+      {
+       "from": 254,
+       "slot": 6,
+       "pos": [
+        600,
+        250
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 11
+       }
+      }
+     ]
+    },
+    {
+     "trigger": 798,
+     "file": "BTOWERP",
+     "map": "work/out/tower_arena/BTOWERP",
+     "npcs": [
+      {
+       "from": 151,
+       "slot": 0,
+       "pos": [
+        0,
+        2000
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 2,
+        "tracking_range": 600,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 5
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "screen": 242,
+   "file": "CHAMBER",
+   "map": "work/out/final_area/CHAMBER",
+   "script": "work/maps/CHAMBER.dws",
+   "name": "Rift Chamber",
+   "npcs": [
+    {
+     "from": 151,
+     "slot": 0,
+     "pos": [
+      0,
+      330
+     ],
+     "rotation": 0,
+     "stay": false,
+     "set": {
+      "follow_mode": 2,
+      "tracking_range": 600,
+      "ai_sections": [
+       0,
+       -1,
+       -1,
+       -1,
+       -1,
+       -1,
+       -1,
+       -1
+      ],
+      "waypoints": [
+       [
+        40,
+        0,
+        0
+       ]
+      ],
+      "script": 5,
+      "hp": 9999,
+      "current_hp": 9999,
+      "mp": 8000,
+      "current_mp": 8000,
+      "offense": 950,
+      "defense": 850,
+      "speed": 800,
+      "brain": 850,
+      "bits": 6000
+     }
+    }
+   ],
+   "variants": [
+    {
+     "trigger": 765,
+     "file": "CHAMBERO",
+     "map": "work/out/final_area/CHAMBERO",
+     "npcs": [
+      {
+       "from": 151,
+       "slot": 0,
+       "pos": [
+        0,
+        330
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 2,
+        "tracking_range": 600,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 5,
+        "hp": 9999,
+        "current_hp": 9999,
+        "mp": 8000,
+        "current_mp": 8000,
+        "offense": 950,
+        "defense": 850,
+        "speed": 800,
+        "brain": 850,
+        "bits": 6000
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "screen": 243,
+   "file": "DATAARENA",
+   "map": "work/out/final_area/DATAARENA",
+   "script": "work/maps/DATAARENA.dws",
+   "name": "Data Arena"
+  }
+ ],
+ "links": [
+  {
+   "screens": [
+    180,
+    181,
+    182,
+    183,
+    184,
+    185,
+    186,
+    187,
+    188,
+    189,
+    190,
+    191,
+    192,
+    193,
+    194,
+    195,
+    196,
+    197,
+    198,
+    199,
+    200,
+    201,
+    202,
+    203
+   ],
+   "exit": 7,
+   "to": [
+    239,
+    0
+   ],
+   "art": "work/out/market_gate",
+   "cells": [
+    [
+     36,
+     85,
+     13,
+     2
+    ]
+   ],
+   "spawn_at": [
+    300,
+    590,
+    2048
+   ],
+   "variants": [
+    {
+     "trigger": 627,
+     "retail": true,
+     "suffix": "O",
+     "note": "while the path is still being dug (below 60 prosperity: market.dws): each version's untouched retail TWNBxx.MAP / .TFS (the original hedge, overlay pieces and collision; no exit 7) under the name TWNBxxO, a file table row at the retail file's own sectors (still on the disc: no new data); the HD pack has their tiles and pieces"
+    }
+   ]
+  }
+ ],
+ "overrides": [
+  {
+   "screen": 218,
+   "script": "work/maps/jijimon_house.dws"
+  },
+  {
+   "screen": 205,
+   "script": "work/maps/jijimon_house2.dws",
+   "npc_copies": [
+    {
+     "from": 1,
+     "set": {
+      "type": 130
+     }
+    }
+   ]
+  },
+  {
+   "screens": [
+    180,
+    181,
+    182,
+    183,
+    184,
+    185,
+    186,
+    187,
+    188,
+    189,
+    190,
+    191,
+    192,
+    193,
+    194,
+    195,
+    196,
+    197,
+    198,
+    199,
+    200,
+    201,
+    202,
+    203
+   ],
+   "script": "work/maps/market.dws"
+  },
+  {
+   "screens": [
+    168,
+    169,
+    170,
+    171,
+    172,
+    173,
+    174,
+    175,
+    176,
+    177,
+    178,
+    179
+   ],
+   "script": "work/maps/plaza.dws",
+   "coll_cells": [
+    {
+     "screens": [
+      168,
+      173
+     ],
+     "value": 84,
+     "cells": [
+      [
+       53,
+       48,
+       3,
+       1
+      ],
+      [
+       53,
+       49,
+       3,
+       1
+      ],
+      [
+       54,
+       50,
+       3,
+       1
+      ],
+      [
+       54,
+       51,
+       3,
+       1
+      ],
+      [
+       54,
+       52,
+       3,
+       1
+      ],
+      [
+       55,
+       53,
+       3,
+       1
+      ],
+      [
+       55,
+       54,
+       3,
+       1
+      ],
+      [
+       56,
+       55,
+       3,
+       1
+      ],
+      [
+       56,
+       56,
+       3,
+       1
+      ],
+      [
+       56,
+       57,
+       3,
+       1
+      ],
+      [
+       56,
+       58,
+       3,
+       1
+      ]
+     ],
+     "note": "press X by the crate house's right wall (3 cells wide): plaza.dws section 0x54, the roof watcher vanishes"
+    },
+    {
+     "screens": [
+      174,
+      179
+     ],
+     "value": 84,
+     "cells": [
+      [
+       56,
+       45,
+       3,
+       1
+      ],
+      [
+       56,
+       46,
+       3,
+       1
+      ],
+      [
+       57,
+       47,
+       3,
+       1
+      ],
+      [
+       57,
+       48,
+       3,
+       1
+      ],
+      [
+       58,
+       49,
+       3,
+       1
+      ],
+      [
+       58,
+       50,
+       3,
+       1
+      ],
+      [
+       58,
+       51,
+       3,
+       1
+      ],
+      [
+       59,
+       52,
+       3,
+       1
+      ],
+      [
+       59,
+       53,
+       3,
+       1
+      ],
+      [
+       59,
+       54,
+       3,
+       1
+      ]
+     ],
+     "note": "the same by the dog house's right wall"
+    }
+   ]
+  },
+  {
+   "screen": 206,
+   "script": "work/maps/jijimon_room.dws"
+  },
+  {
+   "screen": 211,
+   "script": "work/maps/item_keeper.dws"
+  },
+  {
+   "screen": 216,
+   "script": "work/maps/item_shop.dws"
+  }
+ ],
+ "npc_overlays": [
+  {
+   "note": "Soulmon in the market from 6 Battle Tower wins (795, floor 6 beaten) and only while the city has its night look (4 wins, 793: the 'also' group; the user, 2026-10-20) until Diaboromon is beaten (789), whenever the city looks like night (not dusk, 16:00-19:59): record 7 (Ogremon, a random visitor) becomes Overdell's Soulmon (screen 35 record 5) on Ogremon's path at walking pace (AI sections walk / wait), talk 13 (market.dws: 'I used to be a police officer...', 'I protected the city...'); market.dws's head places him under the same conditions",
+   "screens": [
+    180,
+    203
+   ],
+   "triggers": [
+    795
+   ],
+   "also": [
+    793
+   ],
+   "until": 789,
+   "hours": [
+    20,
+    16
+   ],
+   "slot": 7,
+   "npc": {
+    "from": 35,
+    "slot": 5,
+    "pos": [
+     -55,
+     -2051
+    ],
+    "rotation": 3072,
+    "stay": false,
+    "set": {
+     "follow_mode": 12,
+     "tracking_range": 0,
+     "script": 13,
+     "ai_sections": [
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0
+     ],
+     "waypoints": [
+      [
+       -1038,
+       0,
+       259
+      ],
+      [
+       120,
+       0,
+       0
+      ],
+      [
+       344,
+       0,
+       1683
+      ],
+      [
+       120,
+       0,
+       0
+      ],
+      [
+       1778,
+       0,
+       -327
+      ],
+      [
+       120,
+       0,
+       0
+      ],
+      [
+       -55,
+       0,
+       -2051
+      ],
+      [
+       120,
+       0,
+       0
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "note": "Myotismon in the market from 8 Battle Tower wins (797) until 789, at all hours: record 3 (Kunemon, the 232 / 79 quest Digimon) becomes Myotismon, type 66 (VAND, the battle model: the story-only NPC_MYOTISMON, type 177, has no battle animations), where Kunemon stands, watching the Tamer (follow mode 2, range 500), talk 14 (market.dws: 'I have a bad feeling about this...'); market.dws's head places him outside the three visitors and skips Kunemon then",
+   "screens": [
+    180,
+    203
+   ],
+   "triggers": [
+    797
+   ],
+   "until": 789,
+   "slot": 3,
+   "npc": {
+    "from": 180,
+    "slot": 3,
+    "pos": [
+     2132,
+     848
+    ],
+    "rotation": 512,
+    "stay": false,
+    "set": {
+     "type": 66,
+     "follow_mode": 2,
+     "tracking_range": 500,
+     "script": 14,
+     "ai_sections": [
+      0,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1
+     ],
+     "waypoints": [
+      [
+       40,
+       0,
+       0
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "note": "Cherrymon in the plaza from 7 Battle Tower wins (796) until 789, all hours, in the place of Kokatorimon's statue of the Tamer (the user's 'scarecrow', 2026-10-20) by the shed and the Item Bank: record 2 (Andromon, a random day visitor) becomes Misty Trees' Cherrymon (screen 119 record 0) standing at (-1620, -1950) (the statue's pedestal, 70 to the left so his collision box leaves the way down from the Item Bank's door free; picture (161, 439) on every version), at 0.8 of his size (g11_city_patch_sources.py), turning to watch the Tamer anywhere on the screen (follow mode 2, tracking range 10000), talk 13 (plaza.dws: '...'); plaza.dws's head places him after Whamon, not counted, and then no Kokatorimon (record 3); its section 0xFE hides the statue while he stands there",
+   "screens": [
+    168,
+    179
+   ],
+   "triggers": [
+    796
+   ],
+   "until": 789,
+   "slot": 2,
+   "npc": {
+    "from": 119,
+    "slot": 0,
+    "pos": [
+     -1620,
+     -1950
+    ],
+    "rotation": 0,
+    "stay": false,
+    "set": {
+     "follow_mode": 2,
+     "tracking_range": 10000,
+     "script": 13,
+     "ai_sections": [
+      0,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1
+     ],
+     "waypoints": [
+      [
+       10,
+       0,
+       0
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "note": "Diaboromon on Jijimon's roof (crate house, plaza 168-173) from 9 Battle Tower wins (798; the user, 2026-10-20) until he vanishes (788: the Tamer pressed X by the house's right side, plaza.dws section 0x54; FCS01.dws's Diaboromon vision and the test menu's floors setter clear it) or is beaten (789), on any entrance (the user, 2026-10-21): record 1 (Sukamon, a night visitor) becomes Diaboromon (type 204), facing the camera, swaying in a loop (animation slot 0x06); talk 15 (no talk: current HP 0 keeps him out of the collision tests, so his box over the house never blocks the way to the dog house's door); pstat 0xDB says whether he is there (plaza.dws's head places him and skips Sukamon then)",
+   "screens": [
+    168,
+    173
+   ],
+   "triggers": [
+    798
+   ],
+   "until": [
+    789,
+    788
+   ],
+   "flag": 219,
+   "slot": 1,
+   "npc": {
+    "from": 168,
+    "slot": 1,
+    "pos": [
+     84,
+     -436
+    ],
+    "rotation": 0,
+    "stay": false,
+    "set": {
+     "type": 204,
+     "y": -750,
+     "follow_mode": 1,
+     "tracking_range": 0,
+     "script": 15,
+     "ai_sections": [
+      0,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1
+     ],
+     "waypoints": [
+      [
+       40,
+       0,
+       0
+      ]
+     ],
+     "current_hp": 0
+    }
+   }
+  },
+  {
+   "note": "the same on the dog house (plaza 174-179), on its ridge, higher up",
+   "screens": [
+    174,
+    179
+   ],
+   "triggers": [
+    798
+   ],
+   "until": [
+    789,
+    788
+   ],
+   "flag": 219,
+   "slot": 1,
+   "npc": {
+    "from": 168,
+    "slot": 1,
+    "pos": [
+     120,
+     -570
+    ],
+    "rotation": 0,
+    "stay": false,
+    "set": {
+     "type": 204,
+     "y": -1104,
+     "follow_mode": 1,
+     "tracking_range": 0,
+     "script": 15,
+     "ai_sections": [
+      0,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1
+     ],
+     "waypoints": [
+      [
+       40,
+       0,
+       0
+      ]
+     ],
+     "current_hp": 0
+    }
+   }
+  },
+  {
+   "note": "his reveal on the crate house: the same record when he is there and the Tamer comes in from the Green Gym (112) or the market (180-203) and the reveal has not been shown in this appearance (767; set with 788 when he vanishes, cleared with it): pstat 0xDC = 1 makes plaza.dws's section 0xFE move the camera to him while he plays his victory animation (0x0B)",
+   "screens": [
+    168,
+    173
+   ],
+   "triggers": [
+    798
+   ],
+   "until": [
+    789,
+    767
+   ],
+   "flag": 220,
+   "slot": 1,
+   "npc": {
+    "from": 168,
+    "slot": 1,
+    "pos": [
+     84,
+     -436
+    ],
+    "rotation": 0,
+    "stay": false,
+    "set": {
+     "type": 204,
+     "y": -750,
+     "follow_mode": 1,
+     "tracking_range": 0,
+     "script": 15,
+     "ai_sections": [
+      0,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1
+     ],
+     "waypoints": [
+      [
+       40,
+       0,
+       0
+      ]
+     ],
+     "current_hp": 0
+    }
+   },
+   "from": [
+    112,
+    [
+     180,
+     203
+    ]
+   ]
+  },
+  {
+   "note": "his reveal on the dog house: the same record when he is there and the Tamer comes in from the Green Gym (112) or the market (180-203) and the reveal has not been shown in this appearance (767; set with 788 when he vanishes, cleared with it): pstat 0xDC = 1 makes plaza.dws's section 0xFE move the camera to him while he plays his victory animation (0x0B)",
+   "screens": [
+    174,
+    179
+   ],
+   "triggers": [
+    798
+   ],
+   "until": [
+    789,
+    767
+   ],
+   "flag": 220,
+   "slot": 1,
+   "npc": {
+    "from": 168,
+    "slot": 1,
+    "pos": [
+     120,
+     -570
+    ],
+    "rotation": 0,
+    "stay": false,
+    "set": {
+     "type": 204,
+     "y": -1104,
+     "follow_mode": 1,
+     "tracking_range": 0,
+     "script": 15,
+     "ai_sections": [
+      0,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1
+     ],
+     "waypoints": [
+      [
+       40,
+       0,
+       0
+      ]
+     ],
+     "current_hp": 0
+    }
+   },
+   "from": [
+    112,
+    [
+     180,
+     203
+    ]
+   ]
+  },
+  {
+   "note": "WaruMonzaemon by the fountain from 55 prosperity until the hedge path opens (the user, 2026-10-25: 'he should just stand by the fountain, the cutscene starts when we talk to him'): market.dws's head sets 718 before the map loads (55 prosperity and the path still dug, 627); this row puts Toy Town's WaruMonzaemon (screen 151 record 0, type 70) into record 7 (Ogremon, a random visitor, skipped then) in front of the fountain at (50, -800) on all 24 versions, facing down the screen, idling and turning to watch the Tamer (follow mode 2, range 1200), talk 15 (market.dws: his scene the first time, 720; a short line after)",
+   "screens": [
+    180,
+    203
+   ],
+   "triggers": [
+    718
+   ],
+   "slot": 7,
+   "npc": {
+    "from": 151,
+    "slot": 0,
+    "pos": [
+     50,
+     -800
+    ],
+    "rotation": 0,
+    "stay": false,
+    "set": {
+     "follow_mode": 2,
+     "tracking_range": 1200,
+     "script": 15,
+     "ai_sections": [
+      0,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1
+     ],
+     "waypoints": [
+      [
+       10,
+       0,
+       0
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "note": "Drimogemon drilling into the bottom hedge between the clinic and the arena, where the path will be cut (the user, 2026-10-25 / 26: spot C, against the hedge), from 55 with WaruMonzaemon at the fountain (718; the user, 2026-10-26: 'He shouldn't be there before WaruMonzaemon') until the path opens at 60 (the user, 2026-10-25: closed from the start until 60 prosperity; not in saves with a floor won, 790): market.dws's head sets 718 before the map loads (55 and below 60, not 790, not 717); this row puts Drill Tunnel's digging Drimogemon (TUNN03, screen 26 record 0, type 158: 'Today we're digging...', slot 0x1D) into record 6 (Megadramon, a visitor once he has joined) at (-250, -3350), facing the hedge (rotation 0), his drill in its top edge between the tap block and the arena's corner post (cell 47, 83: floor on all 24 versions; his box may reach the hedge's wall cells: he never moves), follow mode 0, talk 16 (market.dws section 0x10); the head places him (not counted toward the visitors) and skips Megadramon; section 0xFE starts his drilling (the original hedge's collision closes the way); talk 16 is his Drill Tunnel talk",
+   "screens": [
+    180,
+    203
+   ],
+   "triggers": [
+    718
+   ],
+   "slot": 6,
+   "npc": {
+    "from": 26,
+    "slot": 0,
+    "pos": [
+     -250,
+     -3350
+    ],
+    "rotation": 0,
+    "stay": false,
+    "set": {
+     "follow_mode": 0,
+     "tracking_range": 0,
+     "script": 16,
+     "ai_sections": [
+      0,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1
+     ],
+     "waypoints": [
+      [
+       10,
+       0,
+       0
+      ]
+     ]
+    }
+   }
+  }
+ ],
+ "scripts": [
+  {
+   "name": "TRICUST1",
+   "script": "work/maps/tri_customer.dws",
+   "params": {
+    "RETAIL": 199
+   }
+  },
+  {
+   "name": "TRICUST2",
+   "script": "work/maps/tri_customer.dws",
+   "params": {
+    "RETAIL": 200
+   }
+  },
+  {
+   "name": "TRICUST3",
+   "script": "work/maps/tri_customer.dws",
+   "params": {
+    "RETAIL": 201
+   }
+  },
+  {
+   "name": "TRICUST4",
+   "script": "work/maps/tri_customer.dws",
+   "params": {
+    "RETAIL": 202
+   }
+  }
+ ],
+ "daily_pstats": [
+  208
+ ],
+ "battle_party_reset": true
+}

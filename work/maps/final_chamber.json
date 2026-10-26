@@ -1,0 +1,162 @@
+{
+ "note": "WaruMonzaemon's Rift Chamber (screen 242), built by work/tools/final_chamber.py from Quaternius's Modular Sci-Fi MegaKit (CC0, work/vendor/web_quaternius_scifi_megakit_oga). The user's pick of 2026-10-21 (the chamber mock-up): jump down the crater, land at the front, WaruMonzaemon guards the throne gate on the dais at the back; beaten, the gate opens to the Data Arena (243). Pieces: model metres (glTF: y up, -z = away from the camera), 'at' [x, z], 'y' height, 'yaw' degrees about +y, 's' scale (one number or [sx, sy, sz], applied before the turn); world = (x, -y, -z) * scale. 'tag' front: drawn again in front of characters (an overlay piece); 'variants': only in these looks. Cells, arrivals and the effects are in DW1 world units. 2026-10-21 v2 (the user: the way into the arena 'shouldn't be on the stairs but further up'): DW1 has no floor heights (characters walk at y = 0 over the picture), so the dais is a low platform (0.12 m: a character on it is drawn about 2 px low; at 1 m it was 19 of his 29 px) with a shallow ribbed ramp of steps; in the open look the ramp and the dais are walkable (its other edges blocked) and the warp to the arena (step-on 62) is in the gate's opening; arrival 1 (back from the arena) stands on the dais in front of the gate, arrival 2 (after the win) at the plate's far edge facing the gate. The sealed look blocks the ramp and the dais (WaruMonzaemon at the ramp's foot, the sealed text there).",
+ "kits": {"mega": "work/vendor/web_quaternius_scifi_megakit_oga/extracted/glTF"},
+ "textures": "work/vendor/web_quaternius_scifi_megakit_oga/extracted/Textures",
+ "scale": 220,
+ "camera": {"pitch": 40, "dist": 10000, "projection": 1150, "width": 6, "height": 4, "look": [0, 520]},
+ "lights_from": 98,
+ "sound_bank": 17,
+ "variants": {
+  "sealed": {"file": "CHAMBER", "out": "work/out/final_area/CHAMBER"},
+  "open": {"file": "CHAMBERO", "out": "work/out/final_area/CHAMBERO", "trigger": 765}
+ },
+ "pieces": [
+  {"p": "Platforms/Platform_Metal", "at": [-8, -6]},
+  {"p": "Platforms/Platform_DarkPlates", "at": [-4, -6]},
+  {"p": "Platforms/Platform_Metal", "at": [0, -6]},
+  {"p": "Platforms/Platform_DarkPlates", "at": [4, -6]},
+  {"p": "Platforms/Platform_Metal", "at": [8, -6]},
+  {"p": "Platforms/Platform_DarkPlates", "at": [-8, -2]},
+  {"p": "Platforms/Platform_Metal", "at": [-4, -2]},
+  {"p": "Platforms/Platform_DarkPlates", "at": [0, -2]},
+  {"p": "Platforms/Platform_Metal", "at": [4, -2]},
+  {"p": "Platforms/Platform_DarkPlates", "at": [8, -2]},
+  {"p": "Platforms/Platform_Metal", "at": [-8, 2]},
+  {"p": "Platforms/Platform_DarkPlates", "at": [-4, 2]},
+  {"p": "Platforms/Platform_Metal", "at": [0, 2]},
+  {"p": "Platforms/Platform_DarkPlates", "at": [4, 2]},
+  {"p": "Platforms/Platform_Metal", "at": [8, 2]},
+  {"p": "Platforms/Platform_DarkPlates", "at": [-8, 6]},
+  {"p": "Platforms/Platform_Metal", "at": [-4, 6]},
+  {"p": "Platforms/Platform_DarkPlates", "at": [0, 6]},
+  {"p": "Platforms/Platform_Metal", "at": [4, 6]},
+  {"p": "Platforms/Platform_DarkPlates", "at": [8, 6]},
+  {"p": "Walls/WallAstra_Straight", "at": [-8, -6], "yaw": -90},
+  {"p": "Walls/TopAstra_Straight", "at": [-8, -6], "yaw": -90},
+  {"p": "Walls/WallAstra_Straight", "at": [-4, -6], "yaw": -90},
+  {"p": "Walls/TopAstra_Straight", "at": [-4, -6], "yaw": -90},
+  {"p": "Walls/WallAstra_Straight", "at": [0, -6], "yaw": -90},
+  {"p": "Walls/TopAstra_Straight", "at": [0, -6], "yaw": -90},
+  {"p": "Walls/WallAstra_Straight", "at": [4, -6], "yaw": -90},
+  {"p": "Walls/TopAstra_Straight", "at": [4, -6], "yaw": -90},
+  {"p": "Walls/WallAstra_Straight", "at": [8, -6], "yaw": -90},
+  {"p": "Walls/TopAstra_Straight", "at": [8, -6], "yaw": -90},
+  {"p": "Walls/WallAstra_Straight", "at": [-8, -6]},
+  {"p": "Walls/TopAstra_Straight", "at": [-8, -6]},
+  {"p": "Walls/WallAstra_Straight", "at": [-8, -2]},
+  {"p": "Walls/TopAstra_Straight", "at": [-8, -2]},
+  {"p": "Walls/WallAstra_Straight", "at": [-8, 2]},
+  {"p": "Walls/TopAstra_Straight", "at": [-8, 2]},
+  {"p": "Walls/WallAstra_Straight", "at": [-8, 6]},
+  {"p": "Walls/TopAstra_Straight", "at": [-8, 6]},
+  {"p": "Walls/WallAstra_Straight", "at": [8, -6], "yaw": 180},
+  {"p": "Walls/TopAstra_Straight", "at": [8, -6], "yaw": 180},
+  {"p": "Walls/WallAstra_Straight", "at": [8, -2], "yaw": 180},
+  {"p": "Walls/TopAstra_Straight", "at": [8, -2], "yaw": 180},
+  {"p": "Walls/WallAstra_Straight", "at": [8, 2], "yaw": 180},
+  {"p": "Walls/TopAstra_Straight", "at": [8, 2], "yaw": 180},
+  {"p": "Walls/WallAstra_Straight", "at": [8, 6], "yaw": 180},
+  {"p": "Walls/TopAstra_Straight", "at": [8, 6], "yaw": 180},
+  {"p": "Columns/Column_Hollow", "at": [-10, -8]},
+  {"p": "Columns/Column_Hollow", "at": [10, -8]},
+  {"p": "Platforms/Platform_Simple", "at": [-2, -6], "y": 0.12},
+  {"p": "Platforms/Platform_Simple", "at": [2, -6], "y": 0.12},
+  {"p": "Walls/ShortWall_AccentStrip_Straight", "at": [-3, -2], "yaw": -90, "s": [1, 0.12, 0.5]},
+  {"p": "Walls/ShortWall_AccentStrip_Straight", "at": [3, -2], "yaw": -90, "s": [1, 0.12, 0.5]},
+  {"p": "Walls/ShortWall_AccentStrip_Straight", "at": [-6, -6], "yaw": 180, "s": [1, 0.12, 1]},
+  {"p": "Walls/ShortWall_AccentStrip_Straight", "at": [6, -6], "s": [1, 0.12, 1]},
+  {"p": "Platforms/Platform_Stairs_4Wide", "at": [0, -4], "s": [1, 0.06, 0.5]},
+  {"p": "Platforms/Door_Frame_A", "at": [0, -8], "y": 0.12, "s": 1.25},
+  {"p": "Platforms/Door_DarkMetal", "at": [0, -8.05], "y": 0.12, "s": 1.25, "variants": ["sealed"]},
+  {"p": "Platforms/Door_DarkMetal", "at": [0, -8.05], "y": 0.12, "yaw": 180, "s": 1.25, "variants": ["sealed"]},
+  {"p": "Columns/Column_Large_Straight", "at": [-5.5, -7.2], "s": [1, 0.8, 1], "tag": "front"},
+  {"p": "Columns/Column_Large_Straight", "at": [5.5, -7.2], "s": [1, 0.8, 1], "tag": "front"},
+  {"p": "Props/Prop_Light_Floor", "at": [-5.5, -4.5]},
+  {"p": "Props/Prop_Light_Floor", "at": [5.5, -4.5]},
+  {"p": "Props/Prop_PipeHolder", "at": [-6.5, -7.3]},
+  {"p": "Props/Prop_PipeHolder", "at": [6.5, -7.3]},
+  {"p": "Columns/Column_Pipes", "at": [-8.5, 2.0], "tag": "front"},
+  {"p": "Columns/Column_Pipes", "at": [8.5, 2.0], "tag": "front"},
+  {"p": "Props/Prop_Vent_Big", "at": [-7.0, 5.0]},
+  {"p": "Props/Prop_Vent_Big", "at": [7.0, 5.0]},
+  {"p": "Platforms/Platform_Round1", "at": [0, 1.364], "s": [1.062, 1, 1.062]},
+  {"p": "Platforms/Platform_Round1", "at": [-7.05, 6.73], "s": [0.36, 1, 0.36]}
+ ],
+ "quads": [
+  {
+   "name": "portal",
+   "variants": ["open"],
+   "corners": [
+    [-2.55, 0.14, -8.12],
+    [2.55, 0.14, -8.12],
+    [2.55, 5.12, -8.12],
+    [-2.55, 5.12, -8.12]
+   ],
+   "colour": [170, 80, 255],
+   "strength": 1.6,
+   "pattern": "portal"
+  }
+ ],
+ "emissive": [
+  {"materials": ["MI_Trim_01*"], "mask": "T_Trim_01_DetailMask.png", "colour": [150, 50, 235], "strength": 1.5, "albedo": 0.12},
+  {"materials": ["MI_Trim_02*"], "mask": "T_Trim_02_DetailMask.png", "colour": [150, 50, 235], "strength": 1.5, "albedo": 0.12},
+  {"materials": ["MI_PaddedWall"], "mask": "T_PaddingWall_Emissive.png", "colour": [150, 50, 235], "strength": 1.2, "albedo": 0.2},
+  {"materials": ["M_Light", "M_LightFade_Red"], "colour": [190, 120, 255], "strength": 1.3, "albedo": 0.0}
+ ],
+ "light": {"sun": [-35, 62], "sun_share": 0.55, "sun_size": 3, "sky": 40, "exposure": 1.05, "bounce": 0.2, "bounce_colour": [70, 55, 95], "grime": 0.15},
+ "point_lights": [
+  {"at": [-5.5, 0.4, -4.5], "colour": [150, 60, 255], "radius": 2.5, "strength": 0.9},
+  {"at": [5.5, 0.4, -4.5], "colour": [150, 60, 255], "radius": 2.5, "strength": 0.9},
+  {"at": [-7.05, 1.2, 6.73], "colour": [160, 80, 255], "radius": 2.2, "strength": 0.9},
+  {"at": [0, 3.5, -6.6], "colour": [170, 70, 255], "radius": 4.5, "strength": 1.4, "variants": ["open"]}
+ ],
+ "grade": {"gamma": 1.05, "gain": 1.12, "tint": [0.62, 0.55, 0.88]},
+ "bloom": {"sigma": 4, "strength": 0.9},
+ "void": [10, 6, 16],
+ "effects": [
+  {"type": "beam", "at": [-1551, -1480], "radius": 150, "height": 2000, "colour": [170, 90, 255], "strength": 0.75}
+ ],
+ "collision": {
+  "floor_max": 45,
+  "sample": 20,
+  "walk_share": 0.85,
+  "body": {"radius": 80, "height": 330},
+  "occlusion_px": 3
+ },
+ "cells": [
+  {"name": "way back up (pad)", "value": 110, "circle": [-1551, -1480, 210]},
+  {"name": "entrance band", "value": 60, "rect": [-2200, -1200, 2200, -1000]},
+  {"name": "duel plate centre", "value": 61, "circle": [0, -300, 450]},
+  {"name": "sealed: the ramp and the dais blocked", "value": 128, "rect": [-900, 500, 900, 1800], "variants": ["sealed"], "force": true},
+  {"name": "sealed gate (press X, the ramp's foot)", "value": 95, "rect": [-400, 300, 400, 500], "variants": ["sealed"], "force": true},
+  {"name": "open: the dais's front edge left of the ramp blocked", "value": 128, "rect": [-900, 800, -450, 900], "variants": ["open"], "force": true},
+  {"name": "open: the dais's front edge right of the ramp blocked", "value": 128, "rect": [450, 800, 900, 900], "variants": ["open"], "force": true},
+  {"name": "open: the dais's left side blocked", "value": 128, "rect": [-900, 900, -800, 1800], "variants": ["open"], "force": true},
+  {"name": "open: the dais's right side blocked", "value": 128, "rect": [800, 900, 900, 1800], "variants": ["open"], "force": true},
+  {"name": "open gate (step-on 62 in the gate's opening, from its frame's front: a script warp to 243:0, the arena's scene plays)", "value": 62, "rect": [-300, 1600, 300, 1800], "variants": ["open"], "force": true}
+ ],
+ "arrivals": [
+  {"name": "landing (from the crater's jump)", "x": 0, "z": -1450, "rotation": 2048, "target": [239, 3]},
+  {"name": "on the dais in front of the gate (back from the arena: DATAARENA's exit 0 -> 242:1)", "x": 0, "z": 1250, "rotation": 0, "target": [-1, -1]},
+  {"name": "the plate's far edge facing the gate (after the win: CHAMBER.dws warps here)", "x": 0, "z": 220, "rotation": 2048, "target": [-1, -1]}
+ ],
+ "check": {
+  "chars": [
+   {"name": "Tamer", "type": 0, "x": 0, "z": -1450, "rotation": 2048},
+   {"name": "partner (MetalGreymon; the game puts him 200 behind the Tamer, here moved aside to show both)", "type": 12, "x": -330, "z": -1650, "rotation": 2048},
+   {"name": "WaruMonzaemon", "type": 70, "x": 0, "z": 330, "rotation": 0, "recolour": "waru_purple", "variants": ["sealed"]}
+  ],
+  "behind_column": {"type": 0, "x": -1870, "z": -240, "rotation": 1024},
+  "path": [
+   [0, 300],
+   [0, 520],
+   [0, 700],
+   [0, 860],
+   [0, 1050],
+   [0, 1300],
+   [0, 1550],
+   [-500, 1200],
+   [500, 1500]
+  ]
+ }
+}

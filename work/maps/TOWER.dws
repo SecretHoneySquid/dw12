@@ -1,0 +1,516 @@
+; Battle Tower (screen 241, BTOWER): File City's tournament arena, the steel ring (STDDAT T_TOGI drawn as a field
+; screen by work/tools/tower_arena.py), reached from the dark tower in File City South (its door, step-on 53 there; the
+; pad at the ring's near edge here, step-on 52, leads back). The host WaruMonzaemon (NPC slot 0, talk 5) runs the floor
+; menu. A floor's fight: the floor's arena version (its NPC records: a screen holds 8) is loaded with that floor's
+; opponents in the ring (the map head reads pstat 0xD7 = a fight is due, 0xD8 = the floor) and section 0xFE (run after
+; a script's warp) starts it as a story battle with a set party (pstat 0xFA = 1, 0xFB-0xFD their talk ids; DW1 battles
+; take up to three) and no fleeing (trigger 1). The line-ups (floors 1-2 two Champions, 3-4 three Champions, 5-6 one
+; Ultimate, 7-8 two Ultimates, 9 three Ultimates, 10 Machinedramon, Piximon and Megadramon) are in
+; work/maps/tower_floors.json; work/tools/tower_floors.py writes the parts between the "generated" markers below and
+; the registry's arena versions (triggers 775-778, on only between the floor menu and section 0xFE).
+; Triggers: 790 + N - 1 = floor N cleared (a win sets it; floor N + 1 opens). 780-789 are reserved (789: the final boss
+; beaten). Never 384-511 (the shops' stock bits).
+; A loss is DW1's own: a life lost, the lost-life scene (script 0 section 0x4DE), back to Jijimon's house.
+; A win's drops go into the Item Bank before the room resets (@bank_drops; the warp would clear them from the ground).
+; Pstats (above 0x22: not saved): 0xD7 a fight is due (1) or not, 0xD8 the chosen floor (1-10), 0xD9 floors cleared,
+; 0xD3 the empty ring's remark made (section 54). From 10 wins (799) until Diaboromon is beaten (789) the host is not
+; here (he waits in the Rift Chamber): the map head skips him, and the ring's middle has the Tamer's remark.
+; $SCRIPT and $SCREEN are filled in by g9_maps.py.
+
+section 0x100                       ; map head
+    SET_SCRIPT $SCRIPT $SCREEN
+    SET_PSTAT 0xF5 0x00
+    SET_PSTAT 0xFA 0x00             ; no set party left over from an earlier story battle
+    SET_BGM 0x1B
+    SET_PSTAT 0xD3 0x00             ; the empty ring's remark (section 54) armed
+    IF trigger(799) and !trigger(789) then @head_nohost   ; 10 wins: he waits in the Rift Chamber (the user, 2026-10-26)
+    LOAD_DIGIMON 0x46               ; WaruMonzaemon (type 70), the host: NPC slot 0
+    SET_DIGIMON 0x46 0 0
+@head_nohost:
+    IF pstat[0xD7] == 1 then @head_floor
+@head_end:
+    END_SECTION
+
+section 0xFE                        ; after a script's warp into this room: a fight that is due starts
+    IF pstat[0xD7] == 0 then @fe_end
+    SET_PSTAT 0xD7 0                ; once (a loss leaves the tower; the reset after a win must not start it again)
+    SET_PSTAT 0xFA 0x01             ; a set party: this floor's opponents
+    SET_PSTAT 0xFC 0xFF
+    SET_PSTAT 0xFD 0xFF
+    JUMP_AND_LINK @clear_versions
+    JUMP_TO @fe_party
+@fe_fight:
+    SET_DIALOG_OWNER 0x05
+    TEXT "Floor {04D8}! Fight!"
+    SET_TRIGGER 1                   ; a story battle: no fleeing
+    BYTES 27 00                     ; FADEOUT_HUD 00
+    BYTES 67 00 01 00               ; DELAY 1
+    BYTES 66 00                     ; START_BATTLE (a loss or a flight does not come back here)
+    UNSET_TRIGGER 1
+    SET_PSTAT 0xFA 0x00
+    JUMP_TO @won
+@fe_end:
+    END_SECTION
+
+section 52                          ; the pad at the ring's near edge: back to File City South
+    BYTES 4e fd 00 00 06 f6 00 00   ; ENTITY_WALK_TO Tamer (0, -2554): onto the pad
+    WARP_TO 0xEF 2 0xFF             ; File City South (239), arrival 2 at the foot of the tower's ramp
+    END_SECTION
+
+section 54                          ; the ring's middle (step-on, every frame there; the registry's coll_cells): from 10
+; wins (799, the rift's 'Enter?': WaruMonzaemon waits in the Rift Chamber, not here) until Diaboromon is beaten (789),
+; the Tamer remarks on the empty ring, once each time he walks in (pstat 0xD3: set here, cleared on the ring around
+; the middle, section 55, and by the map head). The user, 2026-10-26: 'A dialogue should come in each time a player
+; runs into the middle of the screen'
+    IF !trigger(799) or trigger(789) then @empty_end
+    IF pstat[0xD3] == 1 then @empty_end
+    SET_PSTAT 0xD3 0x01
+    SET_DIALOG_OWNER 0xFD
+    TEXT "WaruMonzaemon isn't here...|The ring is empty."
+    TEXT "The rift in the meadow...|Did he go down there?"
+@empty_end:
+    END_SECTION
+
+section 55                          ; the ring around the middle (step-on): the remark is armed again
+    SET_PSTAT 0xD3 0x00
+    END_SECTION
+
+section 5                           ; the host: floors cleared, then the floor menu
+    JUMP_AND_LINK @count
+    SET_DIALOG_OWNER 0x05
+    TEXT "Hahaha! Welcome to my|Battle Tower! Ten floors,|and they only get harder."
+    IF pstat[0xD9] == 10 else @not_all
+    TEXT "You cleared all ten floors!|Fight on any floor you like."
+    JUMP_TO @pick
+@not_all:
+    TEXT "Floors cleared: {04D9}|Win on a floor to open|the floor above it."
+@pick:
+    TEXT "Which floor?"
+    SWITCH 0xD9 @page1 @page1 @page1 @page2 @page2 @page2 @page3 @page3 @page3 @page4 @page4
+; The menu box shows four lines: the floors in pages; Triangle (cancel) leaves on any page.
+@page1:
+    SET_DIALOG_OWNER 0xFF
+    SELECT @f1 @f2 @f3 @page2 "Floor 1|Floor 2|Floor 3|More floors"
+    JUMP_TO @bye
+@page2:
+    SET_DIALOG_OWNER 0xFF
+    SELECT @f4 @f5 @f6 @page3 "Floor 4|Floor 5|Floor 6|More floors"
+    JUMP_TO @bye
+@page3:
+    SET_DIALOG_OWNER 0xFF
+    SELECT @f7 @f8 @f9 @page4 "Floor 7|Floor 8|Floor 9|More floors"
+    JUMP_TO @bye
+@page4:
+    SET_DIALOG_OWNER 0xFF
+    SELECT @f10 @page1 @bye "Floor 10|Floors 1 to 3|Leave"
+@bye:
+    SET_DIALOG_OWNER 0x05
+    TEXT "Come back any time.|Hahaha!"
+    END_SECTION
+
+; a floor: open when the one below is cleared
+@f1:
+    SET_PSTAT 0xD8 1
+    JUMP_TO @open
+@f2:
+    SET_PSTAT 0xD8 2
+    IF trigger(790) else @sealed
+    JUMP_TO @open
+@f3:
+    SET_PSTAT 0xD8 3
+    IF trigger(791) else @sealed
+    JUMP_TO @open
+@f4:
+    SET_PSTAT 0xD8 4
+    IF trigger(792) else @sealed
+    JUMP_TO @open
+@f5:
+    SET_PSTAT 0xD8 5
+    IF trigger(793) else @sealed
+    JUMP_TO @open
+@f6:
+    SET_PSTAT 0xD8 6
+    IF trigger(794) else @sealed
+    JUMP_TO @open
+@f7:
+    SET_PSTAT 0xD8 7
+    IF trigger(795) else @sealed
+    JUMP_TO @open
+@f8:
+    SET_PSTAT 0xD8 8
+    IF trigger(796) else @sealed
+    JUMP_TO @open
+@f9:
+    SET_PSTAT 0xD8 9
+    IF trigger(797) else @sealed
+    JUMP_TO @open
+@f10:
+    SET_PSTAT 0xD8 10
+    IF trigger(798) else @sealed
+    JUMP_TO @open
+@sealed:
+    SET_DIALOG_OWNER 0x05
+    TEXT "Floor {04D8} is still sealed.|Clear the floor below it|first."
+    END_SECTION
+
+@ask:
+    SET_DIALOG_OWNER 0xFF
+    SELECT @fight @not_yet "Fight!|Not yet"
+@not_yet:
+    SET_DIALOG_OWNER 0x05
+    TEXT "Come back when you are|ready."
+    END_SECTION
+@fight:
+    SET_DIALOG_OWNER 0x05
+    TEXT "Then step into the ring!"
+    JUMP_TO @go                     ; the floor's arena version, then the warp (generated)
+@won:
+; a win: the floor's trigger and a first-time bonus of 100 Bits a floor
+    SWITCH 0xD8 @w1 @w1 @w2 @w3 @w4 @w5 @w6 @w7 @w8 @w9 @w10
+@w1:
+    IF trigger(790) then @again
+    SET_TRIGGER 790
+    BYTES 2a 00 64 00 00 00         ; ADD_MONEY 100
+    JUMP_TO @cleared
+@w2:
+    IF trigger(791) then @again
+    SET_TRIGGER 791
+    BYTES 2a 00 c8 00 00 00         ; ADD_MONEY 200
+    JUMP_TO @cleared
+@w3:
+    IF trigger(792) then @again
+    SET_TRIGGER 792
+    BYTES 2a 00 2c 01 00 00         ; ADD_MONEY 300
+    JUMP_TO @cleared
+@w4:
+    IF trigger(793) then @again
+    SET_TRIGGER 793
+    BYTES 2a 00 90 01 00 00         ; ADD_MONEY 400
+    JUMP_TO @cleared
+@w5:
+    IF trigger(794) then @again
+    SET_TRIGGER 794
+    BYTES 2a 00 f4 01 00 00         ; ADD_MONEY 500
+    JUMP_TO @cleared
+@w6:
+    IF trigger(795) then @again
+    SET_TRIGGER 795
+    BYTES 2a 00 58 02 00 00         ; ADD_MONEY 600
+    JUMP_TO @cleared
+@w7:
+    IF trigger(796) then @again
+    SET_TRIGGER 796
+    BYTES 2a 00 bc 02 00 00         ; ADD_MONEY 700
+    JUMP_TO @cleared
+@w8:
+    IF trigger(797) then @again
+    SET_TRIGGER 797
+    BYTES 2a 00 20 03 00 00         ; ADD_MONEY 800
+    JUMP_TO @cleared
+@w9:
+    IF trigger(798) then @again
+    SET_TRIGGER 798
+    BYTES 2a 00 84 03 00 00         ; ADD_MONEY 900
+    JUMP_TO @cleared
+@w10:
+    IF trigger(799) then @again
+    SET_TRIGGER 799
+    BYTES 2a 00 e8 03 00 00         ; ADD_MONEY 1000
+    SET_DIALOG_OWNER 0x05
+    TEXT "You cleared the top floor!|All ten floors are yours."
+    JUMP_TO @prize
+@cleared:
+    SET_DIALOG_OWNER 0x05
+    TEXT "Floor {04D8} cleared!|The next floor is open."
+@prize:
+    SET_DIALOG_OWNER 0xFF
+    TEXT "Got {04D8}00 Bits!"
+    JUMP_TO @reset
+@again:
+    SET_DIALOG_OWNER 0x05
+    TEXT "Well fought! You cleared|this floor before."
+@reset:                             ; the room as it was: no opponents, the Tamer at the ring's near edge
+    JUMP_AND_LINK @bank_drops       ; first the fight's drops into the Item Bank (the warp would clear them)
+    WARP_TO 0xF1 0 0xFF
+    END_SECTION
+
+@count:                             ; pstat 0xD9 = floors cleared (triggers 790-799 set)
+    SET_PSTAT 0xD9 0
+    IF trigger(790) else @c1
+    ADD_TO_PSTAT 0xD9 1
+@c1:
+    IF trigger(791) else @c2
+    ADD_TO_PSTAT 0xD9 1
+@c2:
+    IF trigger(792) else @c3
+    ADD_TO_PSTAT 0xD9 1
+@c3:
+    IF trigger(793) else @c4
+    ADD_TO_PSTAT 0xD9 1
+@c4:
+    IF trigger(794) else @c5
+    ADD_TO_PSTAT 0xD9 1
+@c5:
+    IF trigger(795) else @c6
+    ADD_TO_PSTAT 0xD9 1
+@c6:
+    IF trigger(796) else @c7
+    ADD_TO_PSTAT 0xD9 1
+@c7:
+    IF trigger(797) else @c8
+    ADD_TO_PSTAT 0xD9 1
+@c8:
+    IF trigger(798) else @c9
+    ADD_TO_PSTAT 0xD9 1
+@c9:
+    IF trigger(799) else @c10
+    ADD_TO_PSTAT 0xD9 1
+@c10:
+    JUMP_RETURN
+
+@bank_drops:                        ; the items the fight dropped (on the ground until a screen change clears them) go
+                                    ; into the Item Bank: G11 Digimon routine 13 (g11_bank_patch_sources.py), pstat 0xFE
+                                    ; = how many; the line only when some went in (an item with 99 banked stays put)
+    SET_PSTAT 0xFE 0
+    CALL_DIGIMON_ROUTINE 0x0D
+    IF pstat[0xFE] == 0 then @bank_end
+    SET_DIALOG_OWNER 0xFF
+    TEXT "The dropped items have been|added to the bank."
+@bank_end:
+    JUMP_RETURN
+
+; ---- generated by tower_floors.py: begin
+; (from work/maps/tower_floors.json; edit that file and run work/tools/tower_floors.py)
+
+@head_floor:                        ; the map head with a fight due: the floor's opponents into the ring
+    SWITCH 0xD8 @head_end @hf1 @hf2 @hf3 @hf4 @hf5 @hf6 @hf7 @hf8 @hf9 @hf10
+    JUMP_TO @head_end
+@hf1:
+    LOAD_DIGIMON 0x81
+    LOAD_DIGIMON 0x90
+    SET_DIGIMON 0x81 1 0          ; Greymon
+    SET_DIGIMON 0x90 2 0          ; Garurumon
+    JUMP_TO @head_end
+@hf2:
+    LOAD_DIGIMON 0x83
+    LOAD_DIGIMON 0xA8
+    SET_DIGIMON 0x83 3 0          ; Airdramon
+    SET_DIGIMON 0xA8 4 0          ; Kokatorimon
+    JUMP_TO @head_end
+@hf3:
+    LOAD_DIGIMON 0x84
+    LOAD_DIGIMON 0x9A
+    LOAD_DIGIMON 0xAF
+    SET_DIGIMON 0x9A 1 0          ; Ogremon
+    SET_DIGIMON 0xAF 2 0          ; Ninjamon
+    SET_DIGIMON 0x84 3 0          ; Tyrannomon
+    JUMP_TO @head_end
+@hf4:
+    LOAD_DIGIMON 0x82
+    LOAD_DIGIMON 0x85
+    LOAD_DIGIMON 0x8F
+    SET_DIGIMON 0x82 4 0          ; Devimon
+    SET_DIGIMON 0x85 5 0          ; Meramon
+    SET_DIGIMON 0x8F 6 0          ; Birdramon
+    JUMP_TO @head_end
+@hf5:
+    LOAD_DIGIMON 0x94
+    SET_DIGIMON 0x94 1 0          ; SkullGreymon
+    JUMP_TO @head_end
+@hf6:
+    LOAD_DIGIMON 0xA2
+    SET_DIGIMON 0xA2 2 0          ; Etemon
+    JUMP_TO @head_end
+@hf7:
+    LOAD_DIGIMON 0x95
+    LOAD_DIGIMON 0xA1
+    SET_DIGIMON 0xA1 3 0          ; Giromon
+    SET_DIGIMON 0x95 4 0          ; MetalMamemon
+    JUMP_TO @head_end
+@hf8:
+    LOAD_DIGIMON 0x88
+    LOAD_DIGIMON 0x89
+    SET_DIGIMON 0x89 5 0          ; Mamemon
+    SET_DIGIMON 0x88 6 0          ; MetalGreymon
+    JUMP_TO @head_end
+@hf9:
+    LOAD_DIGIMON 0x5A
+    LOAD_DIGIMON 0x70
+    LOAD_DIGIMON 0xAE
+    SET_DIGIMON 0x70 1 0          ; WaruSeadramon
+    SET_DIGIMON 0x5A 2 0          ; Tekkamon
+    SET_DIGIMON 0xAE 3 0          ; Digitamamon
+    JUMP_TO @head_end
+@hf10:
+    LOAD_DIGIMON 0x73
+    LOAD_DIGIMON 0xAC
+    LOAD_DIGIMON 0xAD
+    SET_DIGIMON 0x73 4 0          ; Machinedramon
+    SET_DIGIMON 0xAD 5 0          ; Piximon
+    SET_DIGIMON 0xAC 6 0          ; Megadramon
+    JUMP_TO @head_end
+
+@fe_party:                          ; section 0xFE: the floor's party (talk ids) into pstats 0xFB-0xFD
+    SWITCH 0xD8 @fe_end @fp1 @fp2 @fp3 @fp4 @fp5 @fp6 @fp7 @fp8 @fp9 @fp10
+    JUMP_TO @fe_end
+@fp1:
+    SET_PSTAT 0xFB 0x06          ; Greymon
+    SET_PSTAT 0xFC 0x07          ; Garurumon
+    JUMP_TO @fe_fight
+@fp2:
+    SET_PSTAT 0xFB 0x08          ; Airdramon
+    SET_PSTAT 0xFC 0x09          ; Kokatorimon
+    JUMP_TO @fe_fight
+@fp3:
+    SET_PSTAT 0xFB 0x06          ; Ogremon
+    SET_PSTAT 0xFC 0x07          ; Ninjamon
+    SET_PSTAT 0xFD 0x08          ; Tyrannomon
+    JUMP_TO @fe_fight
+@fp4:
+    SET_PSTAT 0xFB 0x09          ; Devimon
+    SET_PSTAT 0xFC 0x0A          ; Meramon
+    SET_PSTAT 0xFD 0x0B          ; Birdramon
+    JUMP_TO @fe_fight
+@fp5:
+    SET_PSTAT 0xFB 0x06          ; SkullGreymon
+    JUMP_TO @fe_fight
+@fp6:
+    SET_PSTAT 0xFB 0x07          ; Etemon
+    JUMP_TO @fe_fight
+@fp7:
+    SET_PSTAT 0xFB 0x08          ; Giromon
+    SET_PSTAT 0xFC 0x09          ; MetalMamemon
+    JUMP_TO @fe_fight
+@fp8:
+    SET_PSTAT 0xFB 0x0A          ; Mamemon
+    SET_PSTAT 0xFC 0x0B          ; MetalGreymon
+    JUMP_TO @fe_fight
+@fp9:
+    SET_PSTAT 0xFB 0x06          ; WaruSeadramon
+    SET_PSTAT 0xFC 0x07          ; Tekkamon
+    SET_PSTAT 0xFD 0x08          ; Digitamamon
+    JUMP_TO @fe_fight
+@fp10:
+    SET_PSTAT 0xFB 0x09          ; Machinedramon
+    SET_PSTAT 0xFC 0x0A          ; Piximon
+    SET_PSTAT 0xFD 0x0B          ; Megadramon
+    JUMP_TO @fe_fight
+
+@open:                              ; the host names the floor's opponents
+    SET_DIALOG_OWNER 0x05
+    SWITCH 0xD8 @ask @op1 @op2 @op3 @op4 @op5 @op6 @op7 @op8 @op9 @op10
+    JUMP_TO @ask
+@op1:
+    TEXT "Floor 1: Greymon and|Garurumon! Ready?"
+    JUMP_TO @ask
+@op2:
+    TEXT "Floor 2: Airdramon and|Kokatorimon! Ready?"
+    JUMP_TO @ask
+@op3:
+    TEXT "Floor 3: Ogremon, Ninjamon|and Tyrannomon! Ready?"
+    JUMP_TO @ask
+@op4:
+    TEXT "Floor 4: Devimon, Meramon|and Birdramon! Ready?"
+    JUMP_TO @ask
+@op5:
+    TEXT "Floor 5: SkullGreymon!|Ready?"
+    JUMP_TO @ask
+@op6:
+    TEXT "Floor 6: Etemon!|Ready?"
+    JUMP_TO @ask
+@op7:
+    TEXT "Floor 7: Giromon and|MetalMamemon! Ready?"
+    JUMP_TO @ask
+@op8:
+    TEXT "Floor 8: Mamemon and|MetalGreymon! Ready?"
+    JUMP_TO @ask
+@op9:
+    TEXT "Floor 9: WaruSeadramon,|Tekkamon and Digitamamon!|Ready?"
+    JUMP_TO @ask
+@op10:
+    TEXT "The top floor: Machinedramon,|Piximon and Megadramon!|Ready?"
+    JUMP_TO @ask
+
+@go:                                ; a fight: the floor's arena version, then into the ring
+    IF trigger(798) then @go_late    ; the purple copies (tower_floors.json late)
+    SWITCH 0xD8 @go_warp @gt1 @gt2 @gt3 @gt4 @gt5 @gt6 @gt7 @gt8 @gt9 @gt10
+    JUMP_TO @go_warp
+@gt1:
+    SET_TRIGGER 775
+    JUMP_TO @go_warp
+@gt2:
+    SET_TRIGGER 775
+    JUMP_TO @go_warp
+@gt3:
+    SET_TRIGGER 776
+    JUMP_TO @go_warp
+@gt4:
+    SET_TRIGGER 776
+    JUMP_TO @go_warp
+@gt5:
+    SET_TRIGGER 777
+    JUMP_TO @go_warp
+@gt6:
+    SET_TRIGGER 777
+    JUMP_TO @go_warp
+@gt7:
+    SET_TRIGGER 777
+    JUMP_TO @go_warp
+@gt8:
+    SET_TRIGGER 777
+    JUMP_TO @go_warp
+@gt9:
+    SET_TRIGGER 778
+    JUMP_TO @go_warp
+@gt10:
+    SET_TRIGGER 778
+    JUMP_TO @go_warp
+@go_late:
+    SWITCH 0xD8 @go_warp @gl1 @gl2 @gl3 @gl4 @gl5 @gl6 @gl7 @gl8 @gl9 @gl10
+    JUMP_TO @go_warp
+@gl1:
+    SET_TRIGGER 784
+    JUMP_TO @go_warp
+@gl2:
+    SET_TRIGGER 784
+    JUMP_TO @go_warp
+@gl3:
+    SET_TRIGGER 785
+    JUMP_TO @go_warp
+@gl4:
+    SET_TRIGGER 785
+    JUMP_TO @go_warp
+@gl5:
+    SET_TRIGGER 786
+    JUMP_TO @go_warp
+@gl6:
+    SET_TRIGGER 786
+    JUMP_TO @go_warp
+@gl7:
+    SET_TRIGGER 786
+    JUMP_TO @go_warp
+@gl8:
+    SET_TRIGGER 786
+    JUMP_TO @go_warp
+@gl9:
+    SET_TRIGGER 787
+    JUMP_TO @go_warp
+@gl10:
+    SET_TRIGGER 787
+    JUMP_TO @go_warp
+@go_warp:
+    SET_PSTAT 0xD7 1                ; the room again: the map head places the opponents
+    WARP_TO 0xF1 1 0xFF             ; arrival 1: the ring's near half
+    END_SECTION
+
+@clear_versions:                    ; the arena versions' triggers off (the room is loaded by now)
+    UNSET_TRIGGER 775
+    UNSET_TRIGGER 784
+    UNSET_TRIGGER 776
+    UNSET_TRIGGER 785
+    UNSET_TRIGGER 777
+    UNSET_TRIGGER 786
+    UNSET_TRIGGER 778
+    UNSET_TRIGGER 787
+    JUMP_RETURN
+; ---- generated by tower_floors.py: end

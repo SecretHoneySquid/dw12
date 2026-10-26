@@ -736,3 +736,8 @@ said):
   numbers and the clock change state when they render, so `renderObjects` cannot simply run again. The double buffer
   already shows a frame one tick late, so the in-betweens add no delay. Estimated 700..1000 lines; first step: the
   field's models and scroll only, checked by t = 0 and t = 1 matching the real frames.
+
+**Fifth egg in the port (2026-10-14).** The mod's G8 (NOTES §22–23) needs nothing new in the port. Test menu: the
+evolution preview now asks `getFreshEvolutionTarget` for any Fresh (a new exact fix gives its result a -1 default:
+the PS1 returns a register for types it does not list). Builds whose name does not start with `g3` need `--ps1-elf`
+(native_build picks the g3 ELF by name); copy the ELF out of `work/dw1/build/us_g3` first, every g3_build run shares it.

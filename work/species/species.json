@@ -1,116 +1,219 @@
 {
-  "_comment": "G3 species list: DW2 id, DW1 file stem (4 chars, unique), DW1 template type (body plan / timing / tech effects donor). New DW1 types are assigned in list order from 181 (180 = Veedramon). Optional per species: size = extra scale factor over DW2's proportions (builder --size).",
-  "moveset": "work/species/standard_moveset.json",
-  "species": [
-    {
-      "dw2": "0x91",
-      "stem": "VEEM",
-      "template": 3,
-      "_t": "Agumon"
-    },
-    {
-      "dw2": "0x83",
-      "stem": "GAZI",
-      "template": 17,
-      "_t": "Gabumon"
-    },
-    {
-      "dw2": "0x84",
-      "stem": "GIZA",
-      "template": 4,
-      "_t": "Betamon"
-    },
-    {
-      "dw2": "0x92",
-      "stem": "FLAM",
-      "template": 8,
-      "_t": "Tyrannomon"
-    },
-    {
-      "dw2": "0x93",
-      "stem": "RAID",
-      "template": 22,
-      "_t": "Garurumon"
-    },
-    {
-      "dw2": "0xb6",
-      "stem": "GOMA",
-      "template": 57,
-      "_t": "Penguinmon"
-    },
-    {
-      "dw2": "0xbc",
-      "stem": "CAND",
-      "template": 45,
-      "_t": "Biyomon"
-    },
-    {
-      "dw2": "0xbf",
-      "stem": "FLOR",
-      "template": 46,
-      "_t": "Palmon"
-    },
-    {
-      "dw2": "0xc5",
-      "stem": "CRAB",
-      "template": 4,
-      "_t": "Betamon"
-    },
-    {
-      "dw2": "0xc6",
-      "stem": "KIWI",
-      "template": 50,
-      "_t": "Kokatorimon"
-    },
-    {
-      "dw2": "0xcb",
-      "stem": "TRIC",
-      "template": 47,
-      "_t": "Monochromon"
-    },
-    {
-      "dw2": "0xce",
-      "stem": "TAPI",
-      "template": 18,
-      "_t": "Elecmon"
-    },
-    {
-      "dw2": "0xcf",
-      "stem": "APEM",
-      "template": 34,
-      "_t": "Ogremon"
-    },
-    {
-      "dw2": "0xd2",
-      "stem": "DOLP",
-      "template": 24,
-      "_t": "Whamon"
-    },
-    {
-      "dw2": "0xd9",
-      "stem": "DEMI",
-      "template": 31,
-      "_t": "Patamon"
-    },
-    {
-      "dw2": "0xdb",
-      "stem": "MUSH",
-      "template": 46,
-      "_t": "Palmon"
-    },
-    {
-      "dw2": "0xcd",
-      "stem": "SABR",
-      "template": 22,
-      "_t": "Garurumon"
-    },
-    {
-      "dw2": "0xd5",
-      "stem": "WARG",
-      "template": 12,
-      "_t": "MetalGreymon (Andromon donor for run, emotes, care)",
-      "size": 1.1
-    }
-  ],
-  "proposal": "work/species/g4_proposal.json"
+ "_comment": "G3 species list: DW2 id, DW1 file stem (4 chars, unique), DW1 template type (body plan / timing / tech effects donor). New DW1 types are assigned in list order from 181 (180 = Veedramon). Optional per species: size = extra scale factor over DW2's proportions (builder --size). Species without a dw2 id are one-mesh baby-skeleton types built by dw1_species_rigid.py: obj + texture (an imported model) or dw1_model (a retail type's own model); raise_template = the type whose care data they take. held_poses = {slot: pose file}: an empty animation slot gets an eased move from idle into that held pose (dw1_new_species.py --held-pose; DW2 and glTF species). anim_frames = {slot: frames file}: an empty animation slot gets a baked animation, the file's bone values per tick, a forever loop when the file says so (dw1_new_species.py --anim-frames; files written by generators such as dw1_roof_anims.py). tech_clips (glTF species) = \"TECH=CLIP[/spin=N][/roll=N][/flip=N][/during=A-B][/level=1][/strike=K],...\": the clip (an id of the clip map; a map entry may be a segment, \"name@a-b\" in 30 fps frames) each tech plays at its own template animation's timing, instead of the attack clips shared by timing (dw1_new_species.py --tech-clips; 7 of Infermon's 10 techs played one animation).",
+ "moveset": "work/species/standard_moveset.json",
+ "species": [
+  {
+   "dw2": "0x91",
+   "stem": "VEEM",
+   "template": 3,
+   "_t": "Agumon"
+  },
+  {
+   "dw2": "0x83",
+   "stem": "GAZI",
+   "template": 17,
+   "_t": "Gabumon"
+  },
+  {
+   "dw2": "0x84",
+   "stem": "GIZA",
+   "template": 4,
+   "_t": "Betamon"
+  },
+  {
+   "dw2": "0x92",
+   "stem": "FLAM",
+   "template": 8,
+   "_t": "Tyrannomon"
+  },
+  {
+   "dw2": "0x93",
+   "stem": "RAID",
+   "template": 22,
+   "_t": "Garurumon"
+  },
+  {
+   "dw2": "0xb6",
+   "stem": "GOMA",
+   "template": 57,
+   "_t": "Penguinmon"
+  },
+  {
+   "dw2": "0xbc",
+   "stem": "CAND",
+   "template": 45,
+   "_t": "Biyomon"
+  },
+  {
+   "dw2": "0xbf",
+   "stem": "FLOR",
+   "template": 46,
+   "_t": "Palmon"
+  },
+  {
+   "dw2": "0xc5",
+   "stem": "CRAB",
+   "template": 4,
+   "_t": "Betamon"
+  },
+  {
+   "dw2": "0xc6",
+   "stem": "KIWI",
+   "template": 50,
+   "_t": "Kokatorimon"
+  },
+  {
+   "dw2": "0xcb",
+   "stem": "TRIC",
+   "template": 47,
+   "_t": "Monochromon"
+  },
+  {
+   "dw2": "0xce",
+   "stem": "TAPI",
+   "template": 18,
+   "_t": "Elecmon"
+  },
+  {
+   "dw2": "0xcf",
+   "stem": "APEM",
+   "template": 34,
+   "_t": "Ogremon"
+  },
+  {
+   "dw2": "0xd2",
+   "stem": "DOLP",
+   "template": 24,
+   "_t": "Whamon"
+  },
+  {
+   "dw2": "0xd9",
+   "stem": "DEMI",
+   "template": 31,
+   "_t": "Patamon"
+  },
+  {
+   "dw2": "0xdb",
+   "stem": "MUSH",
+   "template": 46,
+   "_t": "Palmon"
+  },
+  {
+   "dw2": "0xcd",
+   "stem": "SABR",
+   "template": 22,
+   "_t": "Garurumon"
+  },
+  {
+   "dw2": "0xd5",
+   "stem": "WARG",
+   "template": 12,
+   "_t": "MetalGreymon (walk and run since 2026-10-14; Andromon donor for emotes, care)",
+   "size": 1.1
+  },
+  {
+   "stem": "DODO",
+   "name": "Dodomon",
+   "template": 1,
+   "obj": "work/vendor/dodomon_redigitize/dodomon.obj",
+   "texture": "work/vendor/dodomon_redigitize/texture01.png",
+   "_t": "Botamon (animations, hatch, tech); model and texture from Digimon World Re:Digitize, kept in work/vendor (not in git); built by dw1_species_rigid.py"
+  },
+  {
+   "stem": "DRMN",
+   "name": "Dorimon",
+   "template": 16,
+   "glb": "work/vendor/dorimon_glb/dorimon.glb",
+   "yaw": 180,
+   "_t": "Tsunomon (animations, data rows, tech); model and texture: the user's dorimon.glb (Sketchfab GLB), kept in work/vendor (not in git); built by dw1_species_rigid.py"
+  },
+  {
+   "stem": "TSUM",
+   "name": "Tsumemon",
+   "template": 1,
+   "glb": "work/vendor/tsumemon_glb/tsumemon.glb",
+   "tris": 500,
+   "_t": "Botamon (animations, hatch, tech); model and texture: the user's tsumemon.glb (Sketchfab, LorisC93, CC-BY-4.0), kept in work/vendor (not in git); built by dw1_species_rigid.py (outline shell dropped, decimated); hatches only from the G10 secret egg",
+   "multi_palette": true
+  },
+  {
+   "stem": "KERA",
+   "name": "Keramon",
+   "template": 31,
+   "glb": "work/vendor/keramon_glb/keramon.glb",
+   "clips": "0=bn01,10=bv01,100=bd02,90=bd03,50=bs01,60=ba01,70=ba02,80=bs01,11=fe02,12=fe01",
+   "tech_clips": "0x2b=60,0x2c=70,0x2f=60/spin=1,0x2a=11,0x0d=70/spin=1,0x09=10/spin=2,0x0e=12/spin=1,0x47=80",
+   "tris": 700,
+   "_t": "Patamon (slot layout, walks, care, tech anchors); model, texture and battle clips: the user's keramon.glb (Sketchfab, LorisC93, CC-BY-4.0), kept in work/vendor (not in git); built by dw1_new_species.py through glb_skin.py",
+   "bones": 27,
+   "max_mmd": 262144,
+   "size": 1.5
+  },
+  {
+   "stem": "INFE",
+   "name": "Infermon",
+   "template": 51,
+   "glb": "work/vendor/infermon_glb/infermon.glb",
+   "clips": "0=bn01,10=bv01,100=bd02,90=bd03,50=bs01,60=ba01,70=ba02,80=bs01,11=fe02,12=fe01,13=br01,14=bd01,101=bg01,102=ba02@0-20,103=ba02@50-76,105=fa01@300-420",
+   "tech_clips": "0x2b=60,0x29=10,0x0d=102/spin=1/strike=16,0x09=70/strike=24/roll=3/during=8-27,0x25=102/strike=16,0x26=12,0x27=103,0x24=11,0x20=105,0x22=101,0x64=80",
+   "_tech_clips": "one animation per technique (user: 'infermon always uses the same fighting emote no matter what move'): Sonic Jab ba01 ram, Muscle Charge bv01, Wind Cutter rear-up + 1 turn, Spinning Shot the ba02 capsule drilling (3 rolls about its long axis; user: 'B is amazing'), Poison Claw rear-up, Danger Sting fe01, Green Trap ba02 stomp, Charm Perfume fe02, Poison Powder fa01 capsule, Mass Morph bg01 guard, Scissor Claw bs01",
+   "max_mmd": 393216,
+   "size": 0.9,
+   "eye_push": 1,
+   "eye_rim": 2.5,
+   "foot_ik": true,
+   "_t": "Kuwagamon (four arms on two legs); model, texture and battle clips: the user's infermon.glb (Sketchfab, LorisC93, CC-BY-4.0), kept in work/vendor (not in git); built by dw1_new_species.py through glb_skin.py. The whole PlayStation model (1860 triangles, 31 bones) in a 384 KB budget: the native port loads partner models past the PS1's 100 KB buffer (game/model_room.c; user: no need to keep to 1999's limits), so this build needs the native exe; eyes pushed 1 unit with the mask rim linked over them (eye_rim: the pop-out halved); limbs turned so the feet follow the glTF's (foot_ik: standing, they slid up to 38 units)",
+   "bones": 31
+  },
+  {
+   "stem": "DIAB",
+   "name": "Diaboromon",
+   "template": 26,
+   "glb": "work/vendor/diablomon_glb/diablomon.glb",
+   "clips": "0=bn01,10=bv01,100=bd02,90=bd03,50=bs01,60=ba01,70=ba02,80=bs01,11=fe02,12=fe01,101=bg01",
+   "tech_clips": "0x2b=70,0x30=70/spin=1,0x2e=60,0x2d=101,0x2f=60/spin=1,0x28=12,0x2a=10,0x29=11,0x10=11/spin=1,0x11=101/spin=1,0x12=12/spin=1,0x1b=50,0x19=50/spin=1,0x50=80",
+   "tris": 880,
+   "_t": "SkullGreymon (hunched, long clawed arms; its tech effects use bones up to 4, so Diaboromon fits in 22 bones and spends the bytes on triangles: with Devimon, 28 bones, the hands decimated to slivers); model, texture and battle clips: the user's diablomon.glb (Sketchfab, LorisC93, CC-BY-4.0), kept in work/vendor (not in git); built by dw1_new_species.py through glb_skin.py",
+   "bones": 22,
+   "max_mmd": 262144,
+   "size": 1.05,
+   "anim_frames": {"0x06": "work/species/diab_roof_sway.frames.json", "0x14": "work/species/diab_victory_breathe.frames.json"},
+   "_anim": "slot 0x06 (empty in SkullGreymon's table; nothing in the game plays 6 on a Digimon): the roof watcher's puppet sway, a seamless 80-tick loop (File City's plaza from 9 tower wins; plaza.dws starts it with PLAY_ANIMATION 00 <talk id> 06); frames from python -P -E work/tools/dw1_roof_anims.py work/out/species/DIAB work/species/diab_roof_sway.frames.json (the user's pick, 2026-10-21; it replaced the squat of 2026-10-20, work/species/diab_squat_pose.json, which --held-pose can still build). Slot 0x14 (empty in SkullGreymon's table): breathing in his victory pose, a seamless 32-tick loop whose first frame is exactly the last frame of his victory animation (0x0B), so the roof scene switches to it on E1's last tick (plaza.dws: PLAY_ANIMATION 0B, DELAY 44, PLAY_ANIMATION 14) instead of E1 freezing (the user, 2026-10-21); frames from python -P -E work/tools/dw1_roof_anims.py work/out/species/DIAB work/species/diab_victory_breathe.frames.json --breathe, rewrite them whenever slot 0x0B changes"
+  },
+  {
+   "stem": "DEGG",
+   "name": "DigiEgg",
+   "template": 1,
+   "tama_egg": 6,
+   "hidden": true,
+   "_t": "G11 (crater visions): a stand-in 'egg Digimon' for the evolution scene's egg -> Tsumemon vision; never reachable in normal play (hidden: no evolution item, no evolution path into or out of it, not in g4_proposal.json so not on the chart, not a hatchling, not an enemy; getFreshEvolutionTarget returns -1 for it). Model: TAMA.TMD's secret egg (G10's egg 6: egg 3's prims with TAMA.TIM row 499) in its six shell parts on bones 2-7, so EVL shatters them one by one; Botamon's rows, animation timing and root motion; built by dw1_species_egg.py"
+  },
+  {
+   "stem": "DIAX",
+   "name": "Diaboromon",
+   "cname": "DIABOROMON_BOSS",
+   "template": 26,
+   "glb": "work/vendor/diablomon_glb/diablomon.glb",
+   "clips": "0=bn01,10=bv01,100=bd02,90=bd03,50=bs01,60=ba01,70=ba02,80=bs01,11=fe02,12=fe01,101=bg01",
+   "tech_clips": "0x2b=70,0x30=70/spin=1,0x2e=60,0x2d=101,0x2f=60/spin=1,0x28=12,0x2a=10,0x29=11,0x10=11/spin=1,0x11=101/spin=1,0x12=12/spin=1,0x1b=50,0x19=50/spin=1,0x50=80",
+   "tris": 880,
+   "bones": 22,
+   "max_mmd": 262144,
+   "size": 1.575,
+   "hidden": true,
+   "_t": "The final boss (Data Arena, screen 243; type 206): DIAB's build at 1.5x (size 1.05 x 1.5), so DIGIMON_DATA radius / height come out 1.5x too and the battle (melee distance, hit sparks, shadow, projectile hit tests) fits him (NOTES 30.33; user's pick 2026-10-20). Same glTF, clips, triangles, bones and techs (the name 'Diaboromon' finds DIAB's G4 tech list; 'cname' keeps the C names apart). Hidden: no evolution item or path, not on the chart; the partner Diaboromon (DIAB, 204), the crater vision and the roof scene stay at 1x. Stays after DEGG so 204 / 205 keep their numbers."
+  }
+ ],
+ "proposal": "work/species/g4_proposal.json",
+ "retired": [
+  {
+   "stem": "DMER",
+   "name": "DemiMeramon",
+   "template": 29,
+   "raise_template": 16,
+   "dw1_model": 127,
+   "_t": "Poyomon (animations, tech), Tsunomon (care data); the enemy DemiMeramon's own model and texture (type 127); built by dw1_species_rigid.py",
+   "_retired": "2026-10-14: DemiMeramon is a Fresh; it gave way to Dorimon as Dodomon's In-Training. Builds (dw1_species_rigid.py --model 127) but is not in the game until it moves back into 'species'."
+  }
+ ]
 }

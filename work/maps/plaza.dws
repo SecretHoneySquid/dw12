@@ -1,0 +1,93 @@
+; File City's plaza (screens 168-179, TWNA02-13: one per stage of the city; script 162) while the city is corrupted
+; (the user, 2026-10-20). g9 builds this script once per plaza screen (registry "overrides" with "screens": $SCREEN
+; is that screen) and sends the screen's map head here instead of MAPHEAD.SCN section $SCREEN; the plaza's events are
+; the retail script's (162), copied as they are, with two additions:
+; - Cherrymon in the place of Kokatorimon's statue of the Tamer (the user's "scarecrow", 2026-10-20: "Make cherrymon
+;   substitute the scarecrow. And size him down a bit.") from 7 Battle Tower wins (796) until Diaboromon is beaten
+;   (789), all hours: the registry's "npc_overlays" row swaps NPC record 2 (Andromon, type 160: only his random day
+;   visit is lost) for Misty Trees' Cherrymon (screen 119 record 0, type 121) on the statue's spot by the shed and the
+;   Item Bank: world (-1620, 0, -1950), picture (161, 439) on every version (the statue's pedestal, its retail
+;   impassable cells (33-35, 69-70), 70 to the left: his collision box, 0.8 x 400 to each side, then leaves the way
+;   down from the Item Bank's door free); follow mode 2 (stands and turns to watch the Tamer anywhere on the screen: tracking
+;   range 10000; g11_city_patch_sources.py slows his turn and draws him at 0.8 of his size, his collision and talk
+;   distance with him), talk 13. The head places him right after Whamon's block, before the story-event checks,
+;   without counting him toward the three visitors (pstat 0x2A), notes in pstat 0xDD that he stands there (1) or not
+;   (0), and while he does places no record 3 (Kokatorimon the sculptor, by day and early in the morning: the user,
+;   "to not clog up too much") and skips Andromon's block (record 2 is his); the baby (record 0) is out by day as in
+;   retail. The end of section 0xFE hides the statue (map overlay instances 0x1B-0x20, the same on all twelve
+;   versions; retail 0xFE shows them once Kokatorimon has joined, trigger 250) while he stands there.
+; - Diaboromon on Jijimon's roof from 9 Battle Tower wins (798, with the Diaboromon vision; 'Enter?' stays at 10) until
+;   he vanishes (788) or is beaten (789), on any entrance (the user, 2026-10-21: "E1 is good. Then maybe we can just have
+;   him standing on the house like C, just waving, but resetting, looping on the waving. And then when the tamer walks
+;   up and speaks to the house from the right side, it flashes black, and once it fades back he is gone"). The overlay
+;   rows for record 1 (Sukamon's, a night visitor) put Diaboromon (type 204, talk 15, current HP 0: never in the
+;   collision tests, so his box over the house cannot block the dog house's door) on the roof (crate house 168-173,
+;   dog house 174-179) and set pstat 0xDB to 1 when they did; the head places him (not on a visit where the Greymon or
+;   Airdramon event is due: then 0xDB / 0xDC go to 0) and skips Sukamon then. Section 0xFE's end starts his sway
+;   (animation slot 0x06, an 80-tick loop: work/tools/dw1_roof_anims.py). His reveal, once per appearance (767): when
+;   the Tamer comes in from the market (180-203) or the Green Gym (112), the reveal rows set pstat 0xDC and 0xFE first
+;   moves the camera up to him while he rears up (his victory animation, slot 0x0B), then breathes in its end pose
+;   (slot 0x14, a 32-tick loop whose first frame is E1's last: the switch on that tick shows no jump and no freeze;
+;   one breath), glides back to the Tamer, and only then starts the sway (the roof is out of sight from both
+;   arrivals, so the change of animation is not seen). Press X on the walkable cells along the house's right wall (collision value 84, the registry's
+;   "coll_cells", three cells wide on every version): section 0x54 fades to black (Digimon routine 14,
+;   g11_city_patch_sources.py), unloads him and his model, sets 788 (gone) and 767, and fades back (routine 15).
+;   FCS01.dws's Diaboromon vision and the test menu's floors setter clear 788 and 767: he is back, and the reveal plays
+;   again on the next entry from the market or the gym.
+; Talk 13 (section 0x0D) is Cherrymon's "..."; Diaboromon's talk 15 (section 0x0F) is never reached. Not 0x0C: the
+; port's PLAY_ANIMATION writes into talk id 0x0C's NPC (Whamon here, as on the PS1).
+; $SCRIPT and $SCREEN are filled in by g9_maps.py.
+
+section 0x100                       ; map head, as MAPHEAD.SCN section $SCREEN
+#lift 0 $SCREEN p
+#sub ~SET_SCRIPT 162 ~SET_SCRIPT $SCRIPT ~
+; Cherrymon (record 2) after Whamon's block, not counted toward the three visitors, then Diaboromon (record 1,
+; while the overlay rows put him there: pstat 0xDB)
+; (not on a visit where the Greymon or Airdramon event is due: both end in a battle on this screen, and
+; loadBattleData plays animation 0x21 on every placed NPC; Cherrymon's table has only 31 entries)
+#sub ~(    SET_DIGIMON 0x92 0x07 0x00\n    ADD_TO_PSTAT 0x2A 0x01\n@\w+:\n)~\1    SET_PSTAT 0xDD 0x00\n    IF !trigger(796) or trigger(789) then @cherry_no\n    IF trigger(87) and !trigger(205) then @cherry_no\n    IF trigger(354) and !trigger(88) then @cherry_no\n    IF trigger(354) and !trigger(355) then @cherry_no\n    LOAD_DIGIMON 0x79\n    SET_DIGIMON 0x79 0x02 0x00\n    SET_PSTAT 0xDD 0x01\n@cherry_no:\n    IF pstat[0xDB] == 1 else @diab_no\n    IF trigger(87) and !trigger(205) then @diab_off\n    IF trigger(354) and !trigger(88) then @diab_off\n    IF trigger(354) and !trigger(355) then @diab_off\n    LOAD_DIGIMON 0xCC\n    SET_DIGIMON 0xCC 0x01 0x00\n    JUMP_TO @diab_no\n@diab_off:\n    SET_PSTAT 0xDB 0x00\n    SET_PSTAT 0xDC 0x00\n@diab_no:\n~
+; no Andromon (record 2) while Cherrymon has his record
+#sub ~(    IF trigger\(240\) and pstat\[0x6E\] <= 0 and pstat\[0x2A\] <= 2 else (@\w+)\n)~    IF trigger(796) and !trigger(789) then \2\n\1~
+; no Kokatorimon (record 3) while Cherrymon stands in the plaza (pstat 0xDD)
+#sub ~(    IF !trigger\(84\) and trigger\(250\) else (@\w+)\n)~    IF pstat[0xDD] == 1 then \2\n\1~
+#sub ~(    IF trigger\(250\) and trigger\(84\) and pstat\[0x6B\] >= 4 and pstat\[0x6B\] < 8 else (@\w+)\n)~    IF pstat[0xDD] == 1 then \2\n\1~
+; no Sukamon (record 1) while Diaboromon has his record (the overlay row's flag)
+#sub ~(    IF trigger\(239\) else (@\w+)\n    LOAD_DIGIMON 0x9F\n)~    IF pstat[0xDB] == 1 then \2\n\1~
+
+#lift-script 162 q
+; the end of section 0xFE (the retail one's last label, its END_SECTION, then section 0x33): Kokatorimon's statue
+; hidden while Cherrymon stands in its place (after the retail SET_OBJ_VISIBILITY that shows it), then Diaboromon:
+; the reveal (pstat 0xDC) and his sway
+#sub ~(@\w+:\n)(    END_SECTION 0x00\n)(\s*section 0x33\b)~\1    IF pstat[0xDD] == 1 else @statue_end\n    BYTES 57 00 1b 01   ; SET_OBJ_VISIBILITY 0x1B hidden: Cherrymon stands in the statue's place\n    BYTES 57 00 1c 01\n    BYTES 57 00 1d 01\n    BYTES 57 00 1e 01\n    BYTES 57 00 1f 01\n    BYTES 57 00 20 01\n@statue_end:\n    IF pstat[0xDB] == 1 else @roof_end\n    IF pstat[0xDC] == 1 else @roof_sway\n    SET_TRIGGER 767\n    BYTES 67 00 14 00   ; DELAY 20 (1 s: the screen change ends)\n    BYTES 50 00 0f 28   ; MOVE_CAMERA_TO_ENTITY talk 0x0F (Diaboromon), 40 ticks\n    WAIT_FOR_ENTITY 0xC8\n    BYTES 56 00 0f 0b   ; PLAY_ANIMATION talk 0x0F, slot 0x0B (his victory: he rears up, 45 ticks)\n    BYTES 67 00 2c 00   ; DELAY 44: the frame of E1's last tick (the script resumes before the animations tick)\n    BYTES 56 00 0f 14   ; PLAY_ANIMATION talk 0x0F, slot 0x14 (breathing in E1's end pose, from that very frame)\n    BYTES 67 00 20 00   ; DELAY 32 (one breath)\n    BYTES 50 00 fd 28   ; MOVE_CAMERA_TO_ENTITY the Tamer, 40 ticks\n    WAIT_FOR_ENTITY 0xC8\n@roof_sway:\n    BYTES 56 00 0f 06   ; PLAY_ANIMATION talk 0x0F, slot 0x06 (the sway loop)\n@roof_end:\n\2\3~
+; the corrupted residents' lines (from 1 win: Yuramon is Tsumemon; from 4 wins: the small farm's Tanemon is Keramon)
+; Yuramon (talk 5): the rumors set 197 (the Great Canyon bandits) and 124 (the Invisible Bridge); the same
+; conditions set them here, only the words change
+#sub ~(section 0x5\n)~\1    IF !trigger(790) or trigger(789) then @yura_old\n    IF !trigger(224) and trigger(175) then @yura_new\n    IF !trigger(175) and trigger(198) then @yura_new\n    IF !trigger(198) and trigger(103) else @yura_124\n    SET_TRIGGER 197\n    JUMP_TO @yura_new\n@yura_124:\n    IF pstat[0x01] >= 6 else @yura_new\n    SET_TRIGGER 124\n@yura_new:\n    SET_DIALOG_OWNER 0x05\n    TEXT "Rumor has it he's|waking up soon..."\n    TEXT "I want to be the first|one to say hello to him."\n    END_SECTION 0x00\n@yura_old:\n~
+; the farmer (talk 11): the Keramon lines, then the retail Meat (script 207 section 0x0B); Palmon (246) and
+; Vegiemon (225) farm the bigger versions and are not Keramon
+#sub ~(section 0xB\n)(    JUMP_TO_FILE 207 11\n)~\1    IF !trigger(793) or trigger(789) then @farm_old\n    IF trigger(225) or trigger(246) then @farm_old\n    SET_DIALOG_OWNER 0x0B\n    TEXT "I grow the Meat.|I have always grown|the Meat."\n    TEXT "Here. Eat it while|you still can."\n@farm_old:\n\2~
+
+section 0x0D                        ; Cherrymon (talk 13): only "..."
+    SET_DIALOG_OWNER 0x0D
+    TEXT "..."
+    END_SECTION 0x00
+
+section 0x0F                        ; Diaboromon (talk 15): never reached (current HP 0 keeps him out of collisions)
+    END_SECTION 0x00
+
+section 0x54                        ; press X by the house's right wall (collision value 84): he vanishes
+    IF pstat[0xDB] == 1 else @x_end
+    SET_PSTAT 0xFE 12
+    CALL_DIGIMON_ROUTINE 0x0E       ; fade to black over 12 frames (g11_city_patch_sources.py)
+    BYTES 67 00 10 00               ; DELAY 16: black
+    UNLOAD_ENTITY 0x0F
+    BYTES 79 cc                     ; UNLOAD_DIGIMON 0xCC (his model)
+    SET_PSTAT 0xDB 0x00
+    SET_TRIGGER 788                 ; gone (FCS01.dws's Diaboromon vision and the floors setter clear it)
+    SET_TRIGGER 767                 ; and no reveal until he is back
+    BYTES 67 00 0a 00               ; DELAY 10
+    SET_PSTAT 0xFE 16
+    CALL_DIGIMON_ROUTINE 0x0F       ; back from black over 16 frames
+    BYTES 67 00 12 00               ; DELAY 18
+@x_end:
+    END_SECTION 0x00

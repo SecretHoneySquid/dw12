@@ -1,9 +1,14 @@
 # Background art for the native port's AI upscaling: rebuilds screens' full backgrounds from the disc (.MAP layout + .TFS tiles), and cuts upscaled ones into the tile pack the game loads.
-#   python hd_tiles.py extract <out dir> [--disc PATH] [--maps 2,112,171 | --all]
+#   python hd_tiles.py extract <out dir> [--disc PATH] [--maps 2,112,171 | --all] [--g9 DIR]
+#   python hd_tiles.py merge <pack dir> <small pack dir>   (a pack of a few maps added to the full one: new tiles only)
 #   python hd_tiles.py pack <extract dir> <upscaled dir> <pack dir> [--scale 4]
 # extract writes NAME.png (the background through palette 0, transparent texels black) and NAME.json (grid, tile hashes,
 # palettes) per map file; pack wants NAME.png at the scale in the upscaled dir and writes NAME/<tile hash>.png,
-# NAME/palettes.bin and index.txt. All output is game art: keep it out of git (work/out is ignored).
+# NAME/palettes.bin and index.txt. --g9 DIR: a mod build's G9 container (DIR/g9_manifest.json, DIR/DW12MAP.BIN): a
+# map file it replaces is read from there (the mod's edited pictures, e.g. the market's path, market_gate.py), so
+# their new tiles get art; merge then adds those tiles to the full pack without rewriting it (pack writes index.txt
+# from scratch, and the full pack's index also holds hd_pieces.py's overlay lines). All output is game art: keep it
+# out of git (work/out is ignored).
 import hashlib
 import json
 import multiprocessing
@@ -49,11 +54,18 @@ def read(disc, files, path):
         return b"".join(read_sector(f, lba + k) for k in range((size + 2047) // 2048))[:size]
 
 
-def extract_map(disc, files, screen, name, out, seen=None, stem=None):
+def extract_map(disc, files, screen, name, out, seen=None, stem=None, g9=None):
     folder = f"MAP/MAP{screen // 15 + 1}/{name}"   # buildMapPath: MAP<screen / 15 + 1>
     if folder + ".MAP" not in files or folder + ".TFS" not in files:
         return None   # a screen entry the game never loads (no files in its folder)
     mp, tfs = read(disc, files, folder + ".MAP"), read(disc, files, folder + ".TFS")
+    if g9:   # the mod's replacements (by file name, as the file table finds them)
+        man, box = g9
+        for ext in ("MAP", "TFS"):
+            if f"{name}.{ext}" in man["files"]:
+                sec, size = man["files"][f"{name}.{ext}"]
+                data = box[sec * 2048:sec * 2048 + size]
+                mp, tfs = (data, tfs) if ext == "MAP" else (mp, data)
     if seen is not None:   # the same files in another folder: upscaled once
         key = hashlib.sha1(mp + tfs).hexdigest()
         if key in seen:
@@ -102,6 +114,10 @@ def extract(a):
         entries = [(s, n) for s, n in entries if s in want]
     elif "--all" not in a:
         sys.exit("extract: --maps 2,112,... or --all")
+    g9 = None
+    if "--g9" in a:
+        d = Path(a[a.index("--g9") + 1])
+        g9 = (json.loads((d / "g9_manifest.json").read_text(encoding="utf-8")), (d / "DW12MAP.BIN").read_bytes())
     done, seen = set(), {}
     for screen, name in entries:
         folder = f"MAP{screen // 15 + 1}"
@@ -109,7 +125,7 @@ def extract(a):
             continue
         done.add((folder, name))
         # pack names are folder_name: the same name can be different files in different folders
-        r = extract_map(disc, files, screen, name, out, seen, f"{folder}_{name}" if "--all" in a else name)
+        r = extract_map(disc, files, screen, name, out, seen, f"{folder}_{name}" if "--all" in a else name, g9)
         if r:
             print(f"{screen:3d} {folder}/{name}: {r[0]} x {r[1]} tiles, {r[2]} palettes")
 
@@ -151,10 +167,36 @@ def pack(a):
     (out / "index.txt").write_text(f"dw1 hd backgrounds 1\nscale {scale}\n" + "\n".join(index) + "\n")
 
 
+def merge(a):
+    """The small pack's tiles into the full one: tile pictures the full pack lacks, and their index lines."""
+    full, small = Path(a[0]), Path(a[1])
+    lines = (full / "index.txt").read_text().splitlines()
+    have = {ln.split()[0] for ln in lines[2:] if ln and not ln.startswith("P ")}
+    add = []
+    for ln in (small / "index.txt").read_text().splitlines()[2:]:
+        if not ln:
+            continue
+        key, name = ln.split()
+        if key in have:
+            continue
+        d = full / name
+        d.mkdir(exist_ok=True)
+        if not (d / "palettes.bin").exists():
+            (d / "palettes.bin").write_bytes((small / name / "palettes.bin").read_bytes())
+        (d / f"{key}.png").write_bytes((small / name / f"{key}.png").read_bytes())
+        add.append(ln)
+        have.add(key)
+    if add:
+        (full / "index.txt").write_text("\n".join(lines + add) + "\n")
+    print(f"merge: {len(add)} new tiles into {full}")
+
+
 def main():
     a = sys.argv[1:]
     if a[:1] == ["extract"] and len(a) > 1:
         extract(a[1:])
+    elif a[:1] == ["merge"] and len(a) > 2:
+        merge(a[1:])
     elif a[:1] == ["pack"] and len(a) > 3:
         pack(a[1:])
     else:

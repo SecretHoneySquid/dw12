@@ -1,0 +1,5 @@
+; A customer at Triceramon's shop: Monochromon's customer script $RETAIL (one of 199-202) as it is, except that the
+; customer goes back to Triceramon's script (TRISHOP section 0x52) instead of Monochromon's (49).
+; $RETAIL comes from the registry's params; $ID_TRISHOP is filled in by g9_maps.py.
+#lift-script $RETAIL c
+#sub ~JUMP_TO_FILE 49 82~JUMP_TO_FILE $ID_TRISHOP 82~

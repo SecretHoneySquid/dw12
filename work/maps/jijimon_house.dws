@@ -1,0 +1,39 @@
+; Jijimon's house (screen 218) with Jijimon moved to File City south after the final boss (trigger 50,
+; TRIGGER_BEATEN_GAME_ONCE). g9 sends the screen's map head here instead of MAPHEAD.SCN section 0xDA, and the house's
+; events run from this copy of its script (178): the two places where Jijimon speaks without being talked to
+; (the save machine's first use, section 0x55; "You woke up...", section 0x14) leave him out once he has moved.
+; $SCRIPT and $SCREEN are filled in by g9_maps.py.
+
+section 0x100                       ; map head, as MAPHEAD.SCN section 0xDA
+    SET_SCRIPT $SCRIPT $SCREEN
+    SET_PSTAT 0xF5 0
+    SET_BGM 0x1C
+    IF trigger(50) then @moved
+    LOAD_DIGIMON 0x75               ; Jijimon
+    LOAD_DIGIMON 0x1E
+    LOAD_DIGIMON 0x01
+    SET_DIGIMON 0x75 0 0
+    SET_DIGIMON 0x1E 1 0
+    SET_DIGIMON 0x01 2 0
+    END_SECTION
+@moved:
+    LOAD_DIGIMON 0x1E
+    LOAD_DIGIMON 0x01
+    SET_DIGIMON 0x1E 1 0
+    SET_DIGIMON 0x01 2 0
+    END_SECTION
+
+; (the edits below match by shape, not by English or offsets: the dialogue rewrite changes both)
+#lift-script 178 h
+#sub ~IF !trigger\(94\) else (@h_L_\w+)~IF !trigger(94) and !trigger(50) else \1~
+#sub ~(    UNSET_TRIGGER 1\n)(    BYTES 56 00 05 1d[^\n]*\n(?:    [^\n]*\n)*?    BYTES 56 00 05 00[^\n]*\n)~\1    IF trigger(50) then @h_woke_end\n\2@h_woke_end:\n~
+; Tokomon (talk 6): Keramon from 4 wins, once his first gift is given (56; retail gives it when !56, !96 and
+; pstat 0x12 < 10)
+#sub ~(section 0x6\n)~\1    IF !trigger(793) or trigger(789) then @toko_old\n    IF !trigger(56) and !trigger(96) and pstat[0x12] < 10 then @toko_old\n    SET_DIALOG_OWNER 0x06\n    TEXT "A day has twenty-four|hours. I used to count|them all."\n    TEXT "Now I only count the|ones until he wakes."\n    END_SECTION 0x00\n@toko_old:\n~
+; Botamon (talk 7): Tsumemon from 1 win (not before the opening's 54: script 209 runs then)
+#sub ~(section 0x7\n)~\1    IF !trigger(790) or trigger(789) then @bota_old\n    IF !trigger(54) then @bota_old\n    SET_DIALOG_OWNER 0x07\n    TEXT "Tsunomon and Yuramon|are waiting for him too."\n    TEXT "We never even met him.|We miss him anyway."\n    END_SECTION 0x00\n@bota_old:\n~
+; WaruMonzaemon's hint (the user, 2026-10-22; at 55 since 2026-10-26: 'Put Jijimon's hint at 55'): from 55
+; prosperity, when WaruMonzaemon stands by the market's fountain, until his greeting there (720), once (719),
+; Jijimon mentions the stranger before his usual talk (the label before 'IF trigger(203)', where the meadow's copy,
+; FCS01.dws section 5, puts its city speech)
+#sub ~(@h_L_\w+:\n)(    IF trigger\(203\) else @h_L_\w+\n    JUMP_TO_FILE 210 51)~\1    IF pstat[0x01] >= 55 and !trigger(720) and !trigger(719) else @h_bear_no\n    SET_DIALOG_OWNER 0x05\n    TEXT "Oh, and a stranger in a|big bear suit came by,|asking all about you."\n    TEXT "He laughed the whole time.|Hmm... I didn't care for|that laugh one bit."\n    SET_TRIGGER 719\n@h_bear_no:\n\2~

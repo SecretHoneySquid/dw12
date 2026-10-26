@@ -1,7 +1,9 @@
 /* Native-only game-side test hooks, compiled with the game's headers (native_build.py), driven by
  * host/testhooks.c for unattended runs: the screen and the entity positions (--log-pos), an
  * autopilot that walks the Tamer to an entity slot and presses Cross at it (--seek), and a warp
- * that sends the Tamer to any screen through the game's own walk-off-an-exit path (--warp). */
+ * that sends the Tamer to any screen through the game's own walk-off-an-exit path (--warp); the
+ * partner's state before and after an evolution or a G11 vision, diffed (--evolve, --vision). */
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,8 +13,13 @@
 #include <dw/btl.h>
 #include <dw/combat.h>
 #include <dw/entity.h>
+#include <dw/evl.h>
+#include <dw/file.h>
+#include <dw/model.h>
 #include <dw/params.h>
+#include <dw/partner.h>
 #include <dw/script.h>
+#include <dw/sound.h>
 
 extern int16_t ENEMY_COUNT;
 unsigned Host_VBlankCount(void);
@@ -45,21 +52,23 @@ void Game_LogPosition(unsigned vblank)
         return;
     }
     printf("[pos] VBlank %u: day %d %02d:%02d, screen %u, game state %d, Tamer state %d, at %ld %ld %ld, "
-           "rotation %d; partner type %ld HP %d/%d MP %d/%d, state %d, discipline %d, happiness %d, lifetime %d\n",
+           "rotation %d; partner type %ld HP %d/%d MP %d/%d, state %d, discipline %d, happiness %d, lifetime %d, "
+           "anim %u frame %d; music 0x%02X\n",
            vblank, DAY, HOUR, MINUTE, CURRENT_SCREEN, GAME_STATE, TAMER_STATE, (long)p->location.vx,
            (long)p->location.vy, (long)p->location.vz, p->rotation.vy,
            (long)PARTNER_ENTITY.digimonEntity.entity.type, PARTNER_ENTITY.digimonEntity.stats.current.currentHP,
            PARTNER_ENTITY.digimonEntity.stats.base.hp, PARTNER_ENTITY.digimonEntity.stats.current.currentMP,
            PARTNER_ENTITY.digimonEntity.stats.base.mp, PARTNER_STATE, PARTNER_PARA.discipline,
-           PARTNER_PARA.happiness, PARTNER_PARA.remainingLifetime);
+           PARTNER_PARA.happiness, PARTNER_PARA.remainingLifetime, PARTNER_ENTITY.digimonEntity.entity.anim.animId,
+           (int)PARTNER_ENTITY.digimonEntity.entity.anim.animFrame, ACTIVE_BGM_FONT);
     for (i = 2; i < ENTITY_MAX; i++) {
         Entity *e = ENTITY_TABLE[i];
         NPCEntity *n = (NPCEntity *)e;
         if (e == NULL || !e->isOnMap || e->posData == NULL) continue;
-        printf("[pos]   slot %d: type %ld at %ld %ld %ld, script %u, autotalk %u, HP %d/%d, anim %u\n", i,
-               (long)e->type, (long)e->posData->location.vx, (long)e->posData->location.vy,
+        printf("[pos]   slot %d: type %ld at %ld %ld %ld, script %u, autotalk %u, HP %d/%d, anim %u, rotation %d\n",
+               i, (long)e->type, (long)e->posData->location.vx, (long)e->posData->location.vy,
                (long)e->posData->location.vz, n->scriptId, n->autotalk, n->digimonEntity.stats.current.currentHP,
-               n->digimonEntity.stats.base.hp, e->anim.animId);
+               n->digimonEntity.stats.base.hp, e->anim.animId, e->posData->rotation.vy);
     }
 }
 
@@ -143,6 +152,32 @@ void Native_LogBattleLoad(int state, short *moves, short *effects)
         }
         printf("\n");
     }
+}
+
+/* Equips the partner's moves (--moves): animation slots (0x2E + position in its tech list), -1 for none; the 4th
+ * (the finisher) only when given. */
+void Game_SetMoves(const int *slots)
+{
+    int i;
+    for (i = 0; i < 4; i++) {
+        if (i < 3 || slots[i] >= 0) {
+            PARTNER_ENTITY.digimonEntity.stats.base.moves[i] = (uint8_t)(slots[i] < 0 ? 0xFF : slots[i]);
+        }
+    }
+    printf("[test] moves %u %u %u %u\n", PARTNER_ENTITY.digimonEntity.stats.base.moves[0],
+           PARTNER_ENTITY.digimonEntity.stats.base.moves[1], PARTNER_ENTITY.digimonEntity.stats.base.moves[2],
+           PARTNER_ENTITY.digimonEntity.stats.base.moves[3]);
+}
+
+/* Tech timing trace (DW1_HIT_LOG), with the VBlank: kind 1 = an animation start at slot 0x2E or later (a, b, c =
+ * entity type, slot, bone count); kind 2 = a battle effect's attack object, the hit (caster, victim, effect id). */
+void Native_TraceHit(int kind, int a, int b, int c)
+{
+    static int on = -1;
+    if (on < 0) on = getenv("DW1_HIT_LOG") != NULL;
+    if (!on) return;
+    if (kind == 1 && b >= 0x2E) printf("[hit] %u anim type %d slot 0x%X\n", Host_VBlankCount(), a, b);
+    if (kind == 2) printf("[hit] %u attack caster %d victim %d effect %d\n", Host_VBlankCount(), a, b, c);
 }
 
 /* Battle effect interpreter trace (DW1_EFE_LOG): each script start (value -1) and each opcode, with
@@ -232,11 +267,51 @@ void Game_DumpTiles(void)
 extern uint16_t CURRENT_SCRIPT_ID;
 void callScriptSection(int32_t script, int32_t section, int32_t param);
 
+/* Not for a section that starts a battle (START_BATTLE fights the NPC last talked to, TALKED_TO_ENTITY, which no
+ * talk set here: the Tamer would be taken as the enemy); walk up and talk instead (--seek). */
 int Game_RunSection(int section)
 {
     if (GAME_STATE != 0 || TAMER_STATE != 0 || IS_SCRIPT_PAUSED != 1) return 0;
     printf("[test] run section 0x%X of script %u\n", section, CURRENT_SCRIPT_ID);
     callScriptSection(CURRENT_SCRIPT_ID, section, 0);
+    return 1;
+}
+
+/* Places record RECORD of the current map's Digimon (its own type and home spot), as a map head's LOAD_DIGIMON +
+ * SET_DIGIMON would (--npc), once the Tamer walks freely: one more species on the screen, e.g. a 5th NPC model
+ * (model slot 4). Returns 1 when done (or when the record is empty). The record layout as overworld.c's. */
+typedef struct {
+    VECTOR waypoints[8];
+    int16_t aiSections[8];
+    int16_t activeSection;
+    int16_t padding;
+} TestMapDigimonPath;
+typedef struct {
+    int16_t typeId;
+    int16_t padding0;
+    TestMapDigimonPath path;
+    VECTOR targetLocation;
+    int16_t pos[3], rot[3];
+    int16_t trackingRange, targetAngle, ccDiff, cwDiff;
+    int8_t followMode, waypointWaitTimer, animation, hasWaypointTarget, lookAtTamerState, stopAnim;
+    uint8_t pad[2];
+} TestMapDigimonEntity;
+extern TestMapDigimonEntity MAP_DIGIMON_TABLE[8];
+void scriptLoadModel(int32_t modelId);
+int32_t scriptSetDigimon(uint8_t type, uint8_t slot, uint8_t autotalk);
+
+int Game_PlaceNpc(int record)
+{
+    int type;
+
+    if (GAME_STATE != 0 || TAMER_STATE != 0 || IS_SCRIPT_PAUSED != 1) return 0;
+    type = MAP_DIGIMON_TABLE[record & 7].typeId;
+    if (type <= 0) {
+        printf("[test] npc: record %d is empty (type %d)\n", record & 7, type);
+        return 1;
+    }
+    scriptLoadModel(type);
+    printf("[test] npc: record %d, type %d placed: %d\n", record & 7, type, (int)scriptSetDigimon(type, record & 7, 0));
     return 1;
 }
 
@@ -253,16 +328,311 @@ int Game_PartnerState(int state)
     return 1;
 }
 
-/* Evolves the partner into TYPE (--evolve) the way an evolution item does (item.c: EVOLUTION_TARGET, state 13). */
+/* ---- The partner's state, before and after an evolution (--evolve) or a G11 vision (--vision) ----
+ * One "[vstate] TAG key value" line per value (everything an evolution changes or the vision saves and puts back:
+ * type, place, entity flags, stats, moves, learned techs, name, lives, PARTNER_PARA, the evolution globals, the
+ * partner model slot and its MMD, texture and CLUT in VRAM, the raised triggers, sound banks 3 / 4 (VLALL / VBALL:
+ * the VAB header and the samples in sound RAM)); later snapshots are diffed against "before" line by line. */
 extern int16_t EVOLUTION_TARGET;
+extern int8_t STOP_DISTANCE_TIMER, PARTNER_SUB_STATE;
+extern uint8_t HAS_USED_EVOITEM;
+extern int32_t HAS_IMMORTAL_HOUR;
+extern int8_t IMMORTAL_HOUR;
+extern int32_t SOME_SCRIPT_SYNC_BIT;
+extern ModelComponent PARTNER_MODEL;
+extern char *PTR_DIGIMON_FILE_NAMES[];
+extern uint8_t Spu_Ram[0x80000];                 /* sdk/spu.c */
+extern uint16_t Gpu_Vram[512][1024];             /* sdk/gpu.c: the 1x VRAM */
+void startGameTime(void);
 
+#define SNAP_SIZE 8192
+static char snap_before[SNAP_SIZE];
+static int watch_kind;       /* 0 none, 1 vision, 2 evolution */
+static int watch_phase;
+static int watch_last[6];
+
+static uint32_t fnv(const void *p, size_t n)
+{
+    const uint8_t *b = p;
+    uint32_t h = 2166136261u;
+    while (n--) {
+        h ^= *b++;
+        h *= 16777619u;
+    }
+    return h;
+}
+
+static size_t snap_put(char *buf, size_t at, const char *key, const char *fmt, ...)
+{
+    va_list ap;
+    int n;
+    if (at >= SNAP_SIZE) return at;
+    n = snprintf(buf + at, SNAP_SIZE - at, "%s ", key);
+    if (n > 0) at += (size_t)n;
+    va_start(ap, fmt);
+    n = vsnprintf(buf + at, at < SNAP_SIZE ? SNAP_SIZE - at : 0, fmt, ap);
+    va_end(ap);
+    if (n > 0) at += (size_t)n;
+    if (at < SNAP_SIZE - 1) buf[at++] = '\n';
+    if (at < SNAP_SIZE) buf[at] = 0;
+    return at;
+}
+
+static void hex(char *out, const void *p, size_t n)
+{
+    const uint8_t *b = p;
+    size_t i;
+    for (i = 0; i < n; i++) sprintf(out + 2 * i, "%02X", b[i]);
+    out[2 * n] = 0;
+}
+
+/* The bits of triggers first..first+count-1 as hex, 8 to a byte. */
+static void trigger_bits(char *out, int first, int count)
+{
+    uint8_t bytes[128] = { 0 };
+    int i;
+    for (i = 0; i < count; i++) {
+        if (isTriggerSet((uint16_t)(first + i))) bytes[i / 8] |= (uint8_t)(1 << (i % 8));
+    }
+    hex(out, bytes, (size_t)(count + 7) / 8);
+}
+
+/* Sound bank `vab`: the VAB header in RAM (size from its program count) and its samples in sound RAM. */
+static size_t snap_vab(char *buf, size_t at, int vab)
+{
+    const uint8_t *h = VHB_HEADER_ADDR[vab];
+    uint32_t fsize, body = 0;
+    unsigned ps, vs, i;
+    size_t hsize;
+    char key[8];
+    snprintf(key, sizeof(key), "vab%d", vab);
+    memcpy(&fsize, h + 12, 4);
+    ps = h[18] | h[19] << 8;
+    vs = h[22] | h[23] << 8;
+    hsize = 32 + 2048 + 512 * (size_t)ps + 512;
+    if (hsize > 0x1000 || vs > 255) return snap_put(buf, at, key, "unreadable header %02X%02X%02X%02X", h[0], h[1], h[2], h[3]);
+    for (i = 1; i <= vs; i++) {
+        const uint8_t *s = h + 32 + 2048 + 512 * ps + 2 * i;
+        body += (uint32_t)(s[0] | s[1] << 8) * 8;
+    }
+    if (VHB_SOUNDBUFFER_START[vab] + body > sizeof(Spu_Ram)) body = 0;
+    return snap_put(buf, at, key, "size %u programs %u samples %u header %08X sound RAM %u B %08X", (unsigned)fsize, ps,
+                    vs, fnv(h, hsize), (unsigned)body, fnv(Spu_Ram + VHB_SOUNDBUFFER_START[vab], body));
+}
+
+static void snapshot(char *buf)
+{
+    PartnerEntity *p = &PARTNER_ENTITY;
+    Entity *e = &p->digimonEntity.entity;
+    BaseStats *b = &p->digimonEntity.stats.base;
+    CurrentStats *c = &p->digimonEntity.stats.current;
+    PartnerPara *q = &PARTNER_PARA;
+    ModelComponent *m = &PARTNER_MODEL;
+    char tmp[600], path[32];
+    uint32_t mmd_size = 0, tex, clut;
+    size_t at = 0;
+    int x, y;
+
+    buf[0] = 0;
+    at = snap_put(buf, at, "type", "%ld", (long)e->type);
+    if (e->posData != NULL) {
+        at = snap_put(buf, at, "location", "%ld %ld %ld", (long)e->posData->location.vx, (long)e->posData->location.vy,
+                      (long)e->posData->location.vz);
+        at = snap_put(buf, at, "rotation", "%d %d %d", e->posData->rotation.vx, e->posData->rotation.vy,
+                      e->posData->rotation.vz);
+        at = snap_put(buf, at, "scale", "%ld %ld %ld", (long)e->posData->scale.vx, (long)e->posData->scale.vy,
+                      (long)e->posData->scale.vz);
+    }
+    at = snap_put(buf, at, "entity", "onMap %d onScreen %d flatSprite %d flatTimer %d", e->isOnMap, e->isOnScreen,
+                  e->flatSprite, e->flatTimer);
+    at = snap_put(buf, at, "stats", "HP %d MP %d off %d def %d speed %d brains %d", b->hp, b->mp, b->off, b->def,
+                  b->speed, b->brain);
+    at = snap_put(buf, at, "moves", "%u %u %u %u prio %u %u %u %u", b->moves[0], b->moves[1], b->moves[2], b->moves[3],
+                  b->movesPrio[0], b->movesPrio[1], b->movesPrio[2], b->movesPrio[3]);
+    at = snap_put(buf, at, "current", "HP %d MP %d unk1 %d efe %d hit %d vab %d charge %u f7 %u", c->currentHP,
+                  c->currentMP, c->unk1, c->efeSubEffect, c->isHit, c->vabId, c->chargeMode, c->field7_0x57);
+    at = snap_put(buf, at, "learned", "%08lX %08lX unk1 %08lX unk2 %08lX", (unsigned long)p->learnedMoves[0],
+                  (unsigned long)p->learnedMoves[1], (unsigned long)p->unk1, (unsigned long)p->unk2);
+    hex(tmp, p->name, sizeof(p->name));
+    at = snap_put(buf, at, "name", "%s", tmp);
+    at = snap_put(buf, at, "lives", "%d", p->lives);
+    at = snap_put(buf, at, "para", "condition %lX happiness %d discipline %d weight %d care %d battles %d evoTimer %d "
+                  "lifetime %d age %d energy %d food %d tiredness %d virus %d sleep %d:%02d-%d:%02d",
+                  (unsigned long)q->condition, q->happiness, q->discipline, q->weight, q->careMistakes, q->battles,
+                  q->evoTimer, q->remainingLifetime, q->age, q->energyLevel, q->foodLevel, q->tiredness, q->virusBar,
+                  q->sleepyHour, q->sleepyMinute, q->wakeupHour, q->wakeupMinute);
+    hex(tmp, q, sizeof(*q));
+    at = snap_put(buf, at, "para.bytes", "%s", tmp);
+    at = snap_put(buf, at, "globals", "evoItem %u immortal %ld hour %d stopTimer %d", HAS_USED_EVOITEM,
+                  (long)HAS_IMMORTAL_HOUR, IMMORTAL_HOUR, STOP_DISTANCE_TIMER);
+    at = snap_put(buf, at, "evoTarget", "%d", EVOLUTION_TARGET);
+    at = snap_put(buf, at, "partner_state", "%d/%d", PARTNER_STATE, PARTNER_SUB_STATE);
+#ifdef DW12_VISION_ROUTINE
+    at = snap_put(buf, at, "vision", "%d", DW12_VISION);
+#endif
+    if (e->type > 0 && e->type < NUM_DIGIMON && PTR_DIGIMON_FILE_NAMES[e->type] != NULL) {
+        snprintf(path, sizeof(path), "CHDAT\\MMD0\\%s.MMD", PTR_DIGIMON_FILE_NAMES[e->type]);
+        path[9] = (char)('0' + e->type / 30);
+        mmd_size = lookupFileSize(path);
+    }
+    at = snap_put(buf, at, "model", "page %u clut %u offset %u,%u id %d type %d uses %lu MMD %u B %08X", m->pixelPage,
+                  m->clutPage, m->pixelOffsetX, m->pixelOffsetY, m->modelId, m->digiType, (unsigned long)m->useCount,
+                  (unsigned)mmd_size, m->mmdPtr != NULL && mmd_size < 0x80000 ? fnv(m->mmdPtr, mmd_size) : 0);
+    tex = 2166136261u;
+    for (y = 384; y < 512; y++) tex = (tex ^ fnv(&Gpu_Vram[y][320], 64 * 2)) * 16777619u;
+    clut = 2166136261u;
+    for (y = 488; y < 512; y++) clut = (clut ^ fnv(&Gpu_Vram[y][16], 16 * 2)) * 16777619u;
+    at = snap_put(buf, at, "vram", "texture %08X clut %08X", tex, clut);
+    trigger_bits(tmp, 0x200, 0x40);
+    at = snap_put(buf, at, "raised.retail", "%s", tmp);
+    trigger_bits(tmp, 0x2d1, 44);
+    at = snap_put(buf, at, "raised.mod", "%s", tmp);
+    trigger_bits(tmp, 0, 800);
+    at = snap_put(buf, at, "triggers", "%08X", fnv(tmp, strlen(tmp)));
+    at = snap_vab(buf, at, 3);
+    at = snap_vab(buf, at, 4);
+    (void)x;
+}
+
+static void snap_print(const char *tag, const char *buf)
+{
+    const char *s = buf, *nl;
+    while (*s && (nl = strchr(s, '\n')) != NULL) {
+        printf("[vstate] %s %.*s\n", tag, (int)(nl - s), s);
+        s = nl + 1;
+    }
+}
+
+/* Prints each line of `now` that differs from the "before" snapshot; keys in `skip` (space separated) are left out
+   of the count. Returns the count. */
+static int snap_diff(const char *tag, const char *now, const char *skip)
+{
+    const char *a = snap_before, *b = now;
+    int n = 0;
+    while (*a && *b) {
+        const char *na = strchr(a, '\n'), *nb = strchr(b, '\n');
+        size_t la, lb, kl;
+        if (na == NULL || nb == NULL) break;
+        la = (size_t)(na - a);
+        lb = (size_t)(nb - b);
+        kl = strcspn(a, " ");
+        if (la != lb || memcmp(a, b, la) != 0) {
+            char key[40];
+            int skipped;
+            snprintf(key, sizeof(key), " %.*s ", (int)(kl < 32 ? kl : 32), a);
+            skipped = skip != NULL && strstr(skip, key) != NULL;
+            printf("[vdiff] %s %.*s: before %.*s | now %.*s%s\n", tag, (int)kl, a, (int)(la - kl - 1), a + kl + 1,
+                   (int)(lb - kl - 1), b + kl + 1, skipped ? " (expected)" : "");
+            if (!skipped) n++;
+        }
+        a = na + 1;
+        b = nb + 1;
+    }
+    printf("[vdiff] %s: %d difference(s) from before\n", tag, n);
+    return n;
+}
+
+static void watch_begin(int kind)
+{
+    snapshot(snap_before);
+    snap_print("before", snap_before);
+    watch_kind = kind;
+    watch_phase = 0;
+    memset(watch_last, 0xFF, sizeof(watch_last));
+}
+
+/* Once per VBlank (host/testhooks.c): logs the scene's steps and takes the later snapshots. */
+void Game_WatchTick(unsigned vblank)
+{
+    static char now[SNAP_SIZE];
+    int cur[6], k, changed = 0, vision = 0;
+    if (watch_kind == 0) return;
+#ifdef DW12_VISION_ROUTINE
+    vision = DW12_VISION;
+#endif
+    cur[0] = PARTNER_STATE;
+    cur[1] = PARTNER_SUB_STATE;
+    cur[2] = EVO_SEQUENCE_DATA.state;
+    cur[3] = (int)PARTNER_ENTITY.digimonEntity.entity.type;
+    cur[4] = vision;
+    cur[5] = PARTNER_ENTITY.digimonEntity.entity.anim.animId;
+    for (k = 0; k < 6; k++) changed |= cur[k] != watch_last[k];
+    if (changed) {
+        printf("[watch] VBlank %u: partner state %d/%d, scene state %d timer %ld, type %d, vision %d, anim %d\n", vblank,
+               cur[0], cur[1], cur[2], (long)EVO_SEQUENCE_DATA.timer, cur[3], cur[4], cur[5]);
+        memcpy(watch_last, cur, sizeof(cur));
+    }
+    if (watch_kind == 1) {
+        if (watch_phase == 0 && vision == 2) {
+            snapshot(now);
+            snap_print("restored", now);
+            /* the scene still runs: the partner state, the flag and EVOLUTION_TARGET (given back at the end) */
+            snap_diff("restored", now, " partner_state vision evoTarget ");
+            watch_phase = 1;
+        }
+        if (vision == 0 && PARTNER_STATE == 1) {
+            snapshot(now);
+            snap_print("end", now);
+            snap_diff("end", now, NULL);
+            printf("[vision] VBlank %u: over\n", vblank);
+            watch_kind = 0;
+        }
+    } else if (watch_kind == 2) {
+        if (watch_phase == 0 && PARTNER_STATE == 13) watch_phase = 1;
+        if (watch_phase == 1 && PARTNER_STATE == 1) {
+            snapshot(now);
+            snap_print("after", now);
+            snap_diff("after", now, NULL);
+            printf("[evolve] VBlank %u: over\n", vblank);
+            watch_kind = 0;
+        }
+    }
+}
+
+/* Evolves the partner into TYPE (--evolve) the way an evolution item does (item.c: EVOLUTION_TARGET, Tamer state 6,
+   partner state 13). */
 int Game_Evolve(int type)
 {
     if (GAME_STATE != 0 || TAMER_STATE != 0 || IS_SCRIPT_PAUSED != 1 || PARTNER_STATE != 1) return 0;
     printf("[test] evolve the partner (type %ld) into type %d\n", (long)PARTNER_ENTITY.digimonEntity.entity.type,
            type);
+    watch_begin(2);
     EVOLUTION_TARGET = (int16_t)type;
+    tamerSetState(6);
     partnerSetState(13);
+    return 1;
+}
+
+/* A G11 vision (--vision): as a script's SET_PSTAT 0xF7 / 0xF8 (the stand-in's tile, 0xFF: where the partner is),
+   SET_PSTAT 0xFE TYPE, CALL_DIGIMON_ROUTINE 11, with the game time stopped (scriptPauseGame) and the Tamer held
+   (state 6, as --evolve); the sync bit set afterwards so the end lets the Tamer walk again, as an item evolution. */
+int Game_Vision(int type, int tile_x, int tile_z)
+{
+    if (GAME_STATE != 0 || TAMER_STATE != 0 || IS_SCRIPT_PAUSED != 1 || PARTNER_STATE != 1) return 0;
+#ifdef DW12_VISION_ROUTINE
+    printf("[vision] VBlank %u: partner type %ld; vision of %d -> %d, tile %d %d\n", Host_VBlankCount(),
+           (long)PARTNER_ENTITY.digimonEntity.entity.type, (int)dw12VisionFrom(type), type, tile_x, tile_z);
+    stopGameTime();
+    watch_begin(1);
+    writePStat(0xf7, (uint8_t)tile_x);
+    writePStat(0xf8, (uint8_t)tile_z);
+    writePStat(0xfe, (uint8_t)type);
+    tamerSetState(6);
+    callDigimonRoutine(DW12_VISION_ROUTINE);
+    if (DW12_VISION == 0) {
+        printf("[vision] not started (no stand-in for type %d)\n", type);
+        watch_kind = 0;
+        tamerSetState(0);
+        startGameTime();
+        return 1;
+    }
+    SOME_SCRIPT_SYNC_BIT = 1;
+#else
+    printf("[vision] this build has no vision routine (G11, g11_vision_patch_sources.py)\n");
+    (void)type;
+    (void)tile_x;
+    (void)tile_z;
+#endif
     return 1;
 }
 

@@ -5,6 +5,7 @@ import io
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
@@ -53,9 +54,26 @@ ADDRESS_DEFINE = re.compile(r"^(#define[ \t]+\w+[ \t]+)(0x80(?!000000)[0-9a-fA-F
 # (file, old, new): exact text fixes; each old text must occur exactly once in the staged file.
 EXACT_FIXES = [
     ("src/main/game_menu.c", "int32_t strlen(char *s);\n", ""),   # the host <string.h> declares it
+    # room for partner models larger than the PS1 had (game/model_room.c): the partner's MMD buffer, and the
+    # evolution / hatch staging area (TIM + MMD), which on the PS1 sits at the fixed address 0x80020000 (as the
+    # address rewrite in apply_fixes leaves it)
+    ("src/main/model.c", "extern uint8_t PARTNER_MODEL_BUFFER[];\n",
+     "extern uint8_t PARTNER_MODEL_BUFFER[];\n#define PARTNER_MODEL_BUFFER Native_PartnerModelBuffer   /* native */\n"),
+    ("src/evl/evl.c", "#define EVL_MMD_BUFFER\t((uintptr_t)PS1_RAM(0x80020000))\n",
+     "#define EVL_MMD_BUFFER\t((int32_t)Native_EvoModelBuffer)   /* native */\n"),
+    ("src/dooa/dooa.c", "#define DOOA_MMD_BUFFER\t\t((uintptr_t)PS1_RAM(0x80020000))\n",
+     "#define DOOA_MMD_BUFFER\t\t((int32_t)Native_EvoModelBuffer)   /* native */\n"),
     # an overlay load restores the overlay's variables, as the PS1's file read over its area does
     ("src/main/utils2.c", "\tuint8_t *nv;\n\n\tif (!isAsync) {\n",
      "\tuint8_t *nv;\n\n\tPs1_OverlayLoad(REL_BIN_FILES[lib - 1]);\n\tif (!isAsync) {\n"),
+    # the F1 menu's fixed prosperity (game/devmenu_game.c Dev_SetProsperity): while pstat 0x0F has bit 0x80 set (a
+    # saved pstat no script or game code uses: 0x00-0x22 go into the save), every recount of the city's prosperity
+    # (at load, at save, Recruit all) gives its low 7 bits instead, so a value set for testing survives saving,
+    # loading and restarting; Dev_ClearProsperity clears 0x0F and recounts
+    ("src/main/main.c", "\twritePStat(1, pp);\n\tpp = readPStat(3);\n",
+     "\twritePStat(1, pp);\n\tif (readPStat(0x0f) & 0x80) {\n"
+     "\t\twritePStat(1, readPStat(0x0f) & 0x7f);   /* native: the F1 menu's fixed prosperity */\n\t}\n"
+     "\tpp = readPStat(3);\n"),
     # movies can be skipped (--no-movies: test runs keep their timing)
     ("src/main/utils2.c", "\tMOV_playMovie(movieId);\n", "\tif (Host_MoviesOn())\n\t\tMOV_playMovie(movieId);\n"),
     # getEFEDATEntry is declared void, and its callers read the CdlLOC pointer CdIntToPos leaves in the
@@ -74,6 +92,10 @@ EXACT_FIXES = [
     # praise and scold: the US code calls handlePraiseScold() without its state (4 scold, 15 praise); the PS1 still
     # has partnerTickPraiseScold's own argument in a0 there (a scold counted as a praise on the PC: discipline -5)
     ("src/main/partner.c", "\t\t\thandlePraiseScold();\n", "\t\t\thandlePraiseScold(partnerState);\n"),
+    # getFreshEvolutionTarget leaves its result unset for any type but the four babies (the PS1 returns a register);
+    # the game only asks for those, the test menu's preview asks for any Fresh (mod babies included)
+    ("src/main/evolution.c", "int16_t getFreshEvolutionTarget(int32_t currentDigimon) {\n  int32_t result;\n",
+     "int16_t getFreshEvolutionTarget(int32_t currentDigimon) {\n  int32_t result = -1;\n"),
     # a deserved scold (ITEM_SCOLD_FLAG 1: the partner refused an item, or pooped outside a toilet) never sets
     # happinessDelta: the PS1 adds register s1 (the partner's slot in WORLD_OBJECTS there)
     ("src/main/partner_impl.c", "\t\t\tdisciplineDelta = 8;\n\t\t\tITEM_SCOLD_FLAG = 2;\n",
@@ -137,6 +159,13 @@ EXACT_FIXES = [
     ("src/main/overworld.c", "\t\t\t\tAddPrim(&org[instances->orderValue], prim);\n",
      "\t\t\t\tAddPrim(&org[instances->orderValue], prim);\n"
      "\t\t\t\tif ((instances->flag & 0x80) == 0) {\n\t\t\t\t\tNative_MapPrim(prim, 2);\n\t\t\t\t}\n"),
+    # test log of tech timing (work/native/game, DW1_HIT_LOG): each animation start at slot 0x2E+ (techs, VBlank) and
+    # each attack object a battle effect creates (the hit), to compare an animation's strike with its damage
+    ("src/main/anim.c", "\tanim->loopEndFrame = 1;\n\tanim->animId = animId;\n",
+     "\tNative_TraceHit(1, (int)entity->type, animId, boneCount);\n\tanim->loopEndFrame = 1;\n\tanim->animId = animId;\n"),
+    ("src/main/graphics.c", "\tif (i == 0x10) {\n\t\treturn 0;\n\t}\n\tATTACK_OBJECTS[i].victimId = victimId;\n",
+     "\tif (i == 0x10) {\n\t\treturn 0;\n\t}\n\tNative_TraceHit(2, casterId, victimId, effectId);\n"
+     "\tATTACK_OBJECTS[i].victimId = victimId;\n"),
     # test log of the battle's tech effects once loaded (work/native/game, DW1_BTL_LOG)
     ("src/main/btl.c", "\thandleBattleIdle(&PARTNER_ENTITY.digimonEntity,\n\t\t\t &PARTNER_ENTITY.digimonEntity.stats, 0);\n"
      "\tGAME_STATE = 2;\n",
@@ -429,6 +458,12 @@ WALK_HEAD = "void tamerTickWalkingState(void)\n{\n\tint16_t rotation;\n\tint16_t
 WALK_DPAD = "\t\tsetPartnerIdling();\n\t\treturn;\n\t}\n\n\tif (((POLLED_INPUT & 0x1000) != 0) ||\n"
 WALK_END = "\t}\n\n\tcheckItemPickup();\n\tcheckMapInteraction();\n"
 MOD_FIXES = [
+    # an evolution's shards go to a larger native scratch (game/model_room.c), so the new species' full models
+    # shatter whole instead of losing every part past EVL_D_80066274's 5436 B (G10's bound check moves with it)
+    ("src/evl/evl.c", "dw12 G10: room left in the shard scratch", "\tEVL_setScratchTop((int32_t)EVL_D_80066274);\n",
+     "\tEVL_setScratchTop((int32_t)Native_ShardScratch);   /* native */\n"),
+    ("src/evl/evl.c", "dw12 G10: room left in the shard scratch", "> (int32_t)EVL_D_80066274 + 5436) {\n",
+     "> (int32_t)Native_ShardScratch + NATIVE_SHARD_ROOM) {   /* native */\n"),
     # walking pauses for 0.5 s after a screen change (dw12WalkPaused): only the walking code loses the D-pad
     ("src/main/tamer.c", "void dw12TickChangeMap(void)", WALK_HEAD,
      "int32_t dw12WalkPaused(void);\nvoid dw12NoteDpad(void);\n\n" +
@@ -450,6 +485,27 @@ MOD_FIXES = [
     ("src/main/tamer.c", "void dw12TickChangeMap(void)", WIPE_START, SWEEP_START),
     # scripted map changes (doors, step-on exits such as Green Gym to File City) sweep too
     ("src/main/map.c", "int32_t DW12_PROF[8]", SCRIPT_CHANGE, SCRIPT_SWEEP),
+    # G11's shadows in the plaza's lake are map overlays to the HD drawing too (a smooth copy of their page, as the
+    # river shadows of Coelamon's screen they come from)
+    ("src/main/overworld.c", "dw12 G11: Coelamon's shadows",
+     "\t\tAddPrim(&ACTIVE_ORDERING_TABLE->org[DW12_SHADOW_STATE[1]], prim); /* dw12 G11: Coelamon's shadows */\n",
+     "\t\tAddPrim(&ACTIVE_ORDERING_TABLE->org[DW12_SHADOW_STATE[1]], prim); /* dw12 G11: Coelamon's shadows */\n"
+     "\t\tNative_MapPrim(prim, 2);   /* native */\n"),
+    # G11's eyes in the Battle Tower's crowd: map overlays to the HD drawing too (the picture's eyes were before)
+    ("src/main/overworld.c", "dw12 G11: the tower's eyes",
+     "\t\tAddPrim(&ACTIVE_ORDERING_TABLE->org[0xffe], prim); /* dw12 G11: the tower's eyes */\n",
+     "\t\tAddPrim(&ACTIVE_ORDERING_TABLE->org[0xffe], prim); /* dw12 G11: the tower's eyes */\n"
+     "\t\tNative_MapPrim(prim, 2);   /* native */\n"),
+    # G11's falling data in the Data Arena: map overlays to the HD drawing too (D77's streak sprites, as the eyes)
+    ("src/main/overworld.c", "dw12 G11: the arena's falling data",
+     "\t\t\tAddPrim(&ACTIVE_ORDERING_TABLE->org[0xffe], prim); /* dw12 G11: the arena's falling data */\n",
+     "\t\t\tAddPrim(&ACTIVE_ORDERING_TABLE->org[0xffe], prim); /* dw12 G11: the arena's falling data */\n"
+     "\t\t\tNative_MapPrim(prim, 2);   /* native */\n"),
+    # G11's ground details in File City (puddles, circuit pulses): map overlays to the HD drawing too, as the shadows
+    ("src/main/overworld.c", "dw12 G11: File City's ground details",
+     "\tAddPrim(&ACTIVE_ORDERING_TABLE->org[0xffe], prim); /* dw12 G11: File City's ground details */\n",
+     "\tAddPrim(&ACTIVE_ORDERING_TABLE->org[0xffe], prim); /* dw12 G11: File City's ground details */\n"
+     "\tNative_MapPrim(prim, 2);   /* native */\n"),
 ]
 
 
@@ -601,6 +657,82 @@ def gen_tables(out):
     return dst
 
 
+def gen_warps(out):
+    """out/gen/warps_gen.c: the test menu's Warp list. Places first (one per area name, File City through Jijimon's
+    house so the town's stage is the game's own choice, then screens the mod adds), then every screen. Rows and names
+    from this build's sources (mod screens included), each screen's arrival exit from the retail disc (the first exit
+    with an arrival point; 0 for files the disc does not have). Written only when it changes; not committed."""
+    sys.path.insert(0, str(REPO / "work/tools"))
+    import dw1_map as M
+    from dw1_disc import iso_files
+    src = re.sub(r"/\*.*?\*/", "", (out / "src/src/main/map.c").read_text(encoding="utf-8"), flags=re.S)
+    ptr = src[src.index("char *MAP_NAME_PTR"):]
+    ptr = ptr[:ptr.index("};")]
+    ids, skip = [], False
+    for line in ptr.splitlines()[1:]:
+        t = line.strip()
+        if t.startswith("#if !VERSION_IS(US)"):
+            skip = True
+        elif t.startswith("#else") or t.startswith("#endif"):
+            skip = False
+        elif t.startswith("STR_MAP_NAME_") and not skip:
+            ids.append(t.rstrip(","))
+    yaml = (out / "src/text/main/map.yaml").read_text(encoding="utf-8")
+    text = dict(re.findall(r"\n    (STR_MAP_NAME_\w+):\n(?:      .*\n)*?      en_us: \"?(.*?)\"?\n", yaml))
+    names = [text.get(i, i).strip() for i in ids]
+    body = src[src.index("MapEntry MAP_ENTRIES"):]
+    rows = [(n, m.group(1), int(re.findall(r"0x[0-9a-fA-F]+", m.group(2))[5], 16))
+            for n, m in enumerate(re.finditer(r'\{\s*"(\w*)",((?:\s*0x[0-9a-fA-F]+,?){6})', body))]
+    disc = REPO / "Digimon World (USA).bin"
+    files = iso_files(str(disc), by_path=True) if disc.exists() else {}
+    by_name = {path.rsplit("/", 1)[-1]: path for path in files}   # the game finds files by name only
+    exits = {}
+    for n, f, _ in rows:
+        stem = by_name.get(f"{f}.MAP")
+        if not f:
+            continue
+        exits[n] = 0
+        if stem:
+            mp = M.read_file(str(disc), files, stem)
+            k = struct.unpack_from("<I", mp, 0)[0] // 4
+            offs = struct.unpack_from(f"<{k}I", mp, 0)
+            v = struct.unpack_from("<60h", mp, offs[k - 2])   # MapWarps: spawn x[10], y[10], z[10], ...
+            exits[n] = next((i for i in range(10) if v[i] or v[20 + i]), 0)
+    lname = {n: ln for n, _, ln in rows}
+    name = lambda n: names[lname[n]] if lname[n] < len(names) else f"#{lname[n]}"  # noqa: E731
+    retail = {n for n, f, _ in rows if f and f"{f}.MAP" in by_name}
+    # the committed map.c (g3_build may have the working tree patched while this runs)
+    map_c = subprocess.run(["git", "-C", str(DW1), "show", "HEAD:src/main/map.c"], capture_output=True, text=True,
+                           encoding="utf-8").stdout
+    clean = re.findall(r'\{\s*"(\w*)",', map_c.split("MapEntry MAP_ENTRIES")[1])
+    added = {n for n, f, _ in rows if f and n not in retail and (n >= len(clean) or clean[n] != f)}   # rows the mod adds
+    rows = [r for r in rows if r[0] in retail or r[0] in added or not r[1]]   # retail rows without a file: no warp
+    places, seen = [], set()
+    for n, f, ln in rows:
+        if not f or ln in seen or n not in retail:
+            continue
+        seen.add(ln)
+        if name(n) == "File City":
+            places.append((218, exits.get(218, 0), "File City (Jijimon's house)"))
+        elif name(n) != "Jijimon's house":
+            places.append((n, exits[n], name(n)))
+    places += [(n, exits[n], f"New: {name(n)} ({f})") for n, f, _ in rows if n in added]
+    every = [(n, exits[n], f"{n:3d} {f:<9s} {name(n)}") for n, f, _ in rows if f]
+    allw = places + every
+    esc = lambda t: t.replace("\\", "\\\\").replace('"', '\\"')  # noqa: E731
+    lines = ["/* Generated by native_build.py (gen_warps): the test menu's Warp list. Not committed. */",
+             f"const int DW12_WARP_COUNT = {len(allw)};", f"const int DW12_WARP_PLACES = {len(places)};",
+             "const short DW12_WARP_SCREEN[] = { " + ", ".join(str(w[0]) for w in allw) + " };",
+             "const signed char DW12_WARP_EXIT[] = { " + ", ".join(str(w[1]) for w in allw) + " };",
+             "const char *const DW12_WARP_LABEL[] = {"] + [f'    "{esc(w[2])}",' for w in allw] + ["};"]
+    out_text = "\n".join(lines) + "\n"
+    dst = out / "gen/warps_gen.c"
+    if not dst.exists() or dst.read_text() != out_text:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_text(out_text)
+    return dst
+
+
 # Retail libraries translated to C (mips2c.py) against this build's ELF: (prefix, asm, data, externs).
 # snd: DW1's libsnd + libspu. press: libpress, for DecDCTvlc2 (STR v3 frames) and DecDCTvlcBuild; its
 # break_cnt word sits in the code file.
@@ -705,9 +837,17 @@ def main():
             jobs_list.append((f, out / "obj/native" / d.name / (f.name + ".o"), NATIVE_FLAGS + native_inc, out))
     tables = gen_tables(out)
     jobs_list.append((tables, out / "obj/native/gen/psyq_tables.c.o", NATIVE_FLAGS, out))
+    warps = gen_warps(out)
+    jobs_list.append((warps, out / "obj/native/gen/warps_gen.c.o", NATIVE_FLAGS, out))
     # the PS1 build of the same sources gives every variable's address (g3 builds use their own BUILD_DIR)
-    elf = Path(opt("--ps1-elf", str(DW1 / ("build/us_g3/psx/mwcc" if name.startswith("g3") else "build/us/psx/mwcc")
-                                    / "SLUS_010.32.elf")))
+    # the disc's own copy (g3_build.py keeps it beside the disc) before the shared build folder, which holds whichever
+    # disc was built last
+    saved = REPO / "work/out" / name / "SLUS_010.32.elf"
+    shared = DW1 / ("build/us_g3/psx/mwcc" if name.startswith("g3") else "build/us/psx/mwcc") / "SLUS_010.32.elf"
+    elf = Path(opt("--ps1-elf", str(saved if saved.exists() else shared)))
+    if "--ps1-elf" not in sys.argv and not saved.exists() and name != "vanilla":
+        print(f"warning: no {saved}; using {shared}, the ELF of the last disc built (rebuild the {name} disc first if "
+              f"that was another one)", flush=True)
     for prefix, asm_files, data_files, externs in RETAIL:
         gen = gen_retail(out, elf, prefix, asm_files, data_files, externs)
         jobs_list.append((gen, out / f"obj/native/gen/{gen.name}.o", NATIVE_FLAGS + ["-I", str(SDK), "-w"], out))

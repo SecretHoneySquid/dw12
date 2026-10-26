@@ -1,0 +1,91 @@
+; Data arena (DATAARENA): DW2's green data-grid battle stage (model D77) rebuilt about twice the size (2026-10-21: the
+; user's pick, option A of work/out/final_area/redesign/arena) as a DW1 screen, made by
+;   dw2_room.py arena work/out/final_area/DATAARENA --file DATAARENA --boss 206 --boss-stats max --exit 0=242:1
+;     --floor 16,22,4 --tiles 6,5 --dist 7000 --proj 1066 --boss-z 0 --streaks none --rim --abyss 2600,0.10 --dim 0.75
+; (a 16 x 22-tile floor, 3200 x 4400 units, in a 768 x 640 picture; a longer lens keeps the far boss as big as before;
+; the falling data is drawn by game code: work/tools/g11_arena_patch_sources.py; --dim 0.75: the user, 2026-10-21,
+; "a little bit darker").
+; The final boss Diaboromon is type 206 (DIAX: the mod's Diaboromon built at 1.5x, its own DIGIMON_DATA radius /
+; height; the partner Diaboromon is 204 and stays 1x); his record at the caps (2026-10-21: HP / MP 9999, Off / Def /
+; Spd / Brn 999, 9999 Bits; techniques 46-49). NPC slot 0 (talk section 5): his record's home is the middle of the
+; floor (0, 0). The first time the Tamer comes in by a script's warp (the gate), the after-warp section puts him at the
+; far end (0, 1430), the camera goes up to him, he walks to the middle with the camera along, it holds and comes back
+; to the Tamer (the user, 2026-10-21: "make diaboromon walk up to the middle of the room during the scene"); trigger
+; 779 then marks the scene seen, and later he stands in the middle from the start (the camera only looks at him and
+; comes back). Talking to him moves the camera onto him (his head stays in view; the battle keeps this view), his
+; line, then the battle (no running away). Exit 0 (the near middle of the floor) leads back; arrival 0 is at
+; (0, -1750).
+; Trigger 789 (the final-area block 780-789): Diaboromon (the final boss) beaten; he is gone after that.
+; Trigger 779: his walk to the middle seen (was free: no use in work/maps, work/tools, work/native, the decomp).
+; $SCRIPT and $SCREEN are filled in by g9_maps.py.
+
+section 0x100                       ; map head
+    SET_SCRIPT $SCRIPT $SCREEN
+    SET_PSTAT 0xF5 0x01             ; as Mt. Infinity's heads
+    SET_BGM 0x1B                    ; Mt. Infinity's music
+    IF !trigger(789) else @head_end
+    LOAD_DIGIMON 0xCE               ; the final boss Diaboromon (type 206, DIAX: 1.5x)
+    SET_DIGIMON 0xCE 0x00 0x00      ; NPC slot 0, no auto-talk
+@head_end:
+    END_SECTION
+
+section 0xFE                        ; after a script's warp in (the gate)
+    IF !trigger(789) else @fe_end
+    IF !trigger(779) else @fe_look      ; seen before: he already stands in the middle
+    BYTES 6c 05 00 00 96 05 01 00       ; ENTITY_MOVE_TO talk 0x05 (0, 1430) in 1 tick: to the far end (out of view)
+    WAIT_FOR_ENTITY 0x05
+    BYTES 67 00 0a 00                   ; DELAY 10 (the screen has faded in)
+    BYTES 50 00 05 28                   ; MOVE_CAMERA_TO_ENTITY talk 0x05 (Diaboromon), 40 ticks
+    WAIT_FOR_ENTITY 0xC8
+    BYTES 67 00 0a 00                   ; DELAY 10
+    BYTES 52 05 00 00 00 00 00 00       ; ENTITY_WALK_TO_WITH_CAMERA talk 0x05 (0, 0): to the middle, the camera along
+    WAIT_FOR_ENTITY 0x05
+    BYTES 4c 00 05 fd                   ; ENTITY_LOOK_AT_ENTITY talk 0x05 -> the Tamer: he turns to face him
+    WAIT_FOR_ENTITY 0x05
+    BYTES 67 00 14 00                   ; DELAY 20
+    BYTES 50 00 fd 1e                   ; MOVE_CAMERA_TO_ENTITY the Tamer, 30 ticks
+    WAIT_FOR_ENTITY 0xC8
+    SET_TRIGGER 779
+    END_SECTION
+@fe_look:
+    BYTES 67 00 0a 00                   ; DELAY 10
+    BYTES 50 00 05 28                   ; MOVE_CAMERA_TO_ENTITY talk 0x05 (Diaboromon), 40 ticks
+    WAIT_FOR_ENTITY 0xC8
+    BYTES 67 00 14 00                   ; DELAY 20
+    BYTES 50 00 fd 1e                   ; MOVE_CAMERA_TO_ENTITY the Tamer, 30 ticks
+    WAIT_FOR_ENTITY 0xC8
+@fe_end:
+    END_SECTION
+
+section 5                           ; talking to Diaboromon
+    IF !trigger(789) else @done
+    BYTES 50 00 05 28               ; MOVE_CAMERA_TO_ENTITY talk 0x05 (Diaboromon), 40 ticks: his feet to the view's centre
+    WAIT_FOR_ENTITY 0xC8
+    SET_DIALOG_OWNER 0x05
+    TEXT "Data... more data...|I will eat this whole island!"
+    SET_TRIGGER 1                   ; no running away
+    BYTES 27 00                     ; FADEOUT_HUD
+    BYTES 67 00 01 00               ; DELAY 1
+    BYTES 66 00                     ; START_BATTLE (this NPC; a loss ends the script: the lost-life scene)
+    UNSET_TRIGGER 1
+    SET_TRIGGER 789
+    SET_DIALOG_OWNER 0xFF
+    TEXT "Diaboromon's data breaks|apart and sinks into the grid."
+    JUMP_AND_LINK @bank_drops       ; his drop into the Item Bank (as after the tower's and the chamber's fights)
+    UNLOAD_ENTITY 0x05              ; gone from the field now (as the retail final boss's script 184 does)
+    BYTES 50 00 fd 28               ; MOVE_CAMERA_TO_ENTITY the Tamer, 40 ticks
+    WAIT_FOR_ENTITY 0xC8
+    END_SECTION
+@done:
+    END_SECTION
+
+@bank_drops:                        ; the items the fight dropped (on the ground until a screen change clears them) go
+                                    ; into the Item Bank: G11 Digimon routine 13 (g11_bank_patch_sources.py), pstat 0xFE
+                                    ; = how many; the line only when some went in (an item with 99 banked stays put)
+    SET_PSTAT 0xFE 0
+    CALL_DIGIMON_ROUTINE 0x0D
+    IF pstat[0xFE] == 0 then @bank_end
+    SET_DIALOG_OWNER 0xFF
+    TEXT "The dropped items have been|added to the bank."
+@bank_end:
+    JUMP_RETURN

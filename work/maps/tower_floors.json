@@ -1,0 +1,290 @@
+{
+ "note": "The Battle Tower's floors (the user, 2026-10-20): 1-2 two Champions, 3-4 three Champions, 5-6 one Ultimate, 7-8 two Ultimates, 9 three Ultimates, 10 Machinedramon, Piximon and Megadramon. Each opponent is a retail enemy record (screen, slot: its stats, techniques and battle AI) as the game uses it in its own fight, 'set' overriding fields. A screen holds at most 8 NPC records, so the floors share four versions of the arena (g9 variants, picked at load by trigger 775-778, set just before the warp into a fight and cleared by section 0xFE). work/tools/tower_floors.py writes the registry's screen 241 NPCs / variants and the floor parts of work/maps/TOWER.dws from this file. Only enemy models with battle animations (slots 0x21-0x24) can fight: the story-only NPC_ANGEMON and NPC_MYOTISMON (30 / 33 animation slots) crashed loadBattleData, so floor 4 has Meramon (Drill Tunnel boss, stats raised) and floor 9 Digitamamon (MGEN99, stats lowered from 9999). From 9 wins (trigger 798; the user, 2026-10-20: it was 10 wins) the room is the purple look (work/out/tower_arena/BTOWERP, the user's pick of draft A, 2026-10-20): the floor menu sets the group's late trigger (784-787) instead, picking the purple copy of that version; 'late' is the host-only purple room.",
+ "host": {
+  "from": [
+   151,
+   0
+  ],
+  "pos": [
+   0,
+   2000
+  ],
+  "name": "WaruMonzaemon"
+ },
+ "late": {
+  "trigger": 798,
+  "file": "BTOWERP"
+ },
+ "groups": [
+  {
+   "file": "BTOWERA",
+   "trigger": 775,
+   "floors": [
+    1,
+    2
+   ],
+   "late_trigger": 784,
+   "late_file": "BTOWERAP"
+  },
+  {
+   "file": "BTOWERB",
+   "trigger": 776,
+   "floors": [
+    3,
+    4
+   ],
+   "late_trigger": 785,
+   "late_file": "BTOWERBP"
+  },
+  {
+   "file": "BTOWERC",
+   "trigger": 777,
+   "floors": [
+    5,
+    6,
+    7,
+    8
+   ],
+   "late_trigger": 786,
+   "late_file": "BTOWERCP"
+  },
+  {
+   "file": "BTOWERD",
+   "trigger": 778,
+   "floors": [
+    9,
+    10
+   ],
+   "late_trigger": 787,
+   "late_file": "BTOWERDP"
+  }
+ ],
+ "floors": {
+  "1": {
+   "intro": "Floor 1: Greymon and|Garurumon! Ready?",
+   "foes": [
+    {
+     "name": "Greymon",
+     "from": [
+      168,
+      4
+     ]
+    },
+    {
+     "name": "Garurumon",
+     "from": [
+      95,
+      0
+     ]
+    }
+   ]
+  },
+  "2": {
+   "intro": "Floor 2: Airdramon and|Kokatorimon! Ready?",
+   "foes": [
+    {
+     "name": "Airdramon",
+     "from": [
+      168,
+      5
+     ]
+    },
+    {
+     "name": "Kokatorimon",
+     "from": [
+      117,
+      0
+     ]
+    }
+   ]
+  },
+  "3": {
+   "intro": "Floor 3: Ogremon, Ninjamon|and Tyrannomon! Ready?",
+   "foes": [
+    {
+     "name": "Ogremon",
+     "from": [
+      143,
+      0
+     ]
+    },
+    {
+     "name": "Ninjamon",
+     "from": [
+      9,
+      1
+     ]
+    },
+    {
+     "name": "Tyrannomon",
+     "from": [
+      79,
+      0
+     ]
+    }
+   ]
+  },
+  "4": {
+   "intro": "Floor 4: Devimon, Meramon|and Birdramon! Ready?",
+   "foes": [
+    {
+     "name": "Devimon",
+     "from": [
+      247,
+      5
+     ]
+    },
+    {
+     "name": "Meramon",
+     "from": [
+      31,
+      0
+     ],
+     "set": {
+      "hp": 4000,
+      "current_hp": 4000,
+      "mp": 3500,
+      "current_mp": 3500,
+      "offense": 520,
+      "defense": 280,
+      "speed": 260,
+      "brain": 250,
+      "bits": 2400
+     }
+    },
+    {
+     "name": "Birdramon",
+     "from": [
+      129,
+      0
+     ]
+    }
+   ]
+  },
+  "5": {
+   "intro": "Floor 5: SkullGreymon!|Ready?",
+   "foes": [
+    {
+     "name": "SkullGreymon",
+     "from": [
+      221,
+      0
+     ]
+    }
+   ]
+  },
+  "6": {
+   "intro": "Floor 6: Etemon!|Ready?",
+   "foes": [
+    {
+     "name": "Etemon",
+     "from": [
+      3,
+      0
+     ]
+    }
+   ]
+  },
+  "7": {
+   "intro": "Floor 7: Giromon and|MetalMamemon! Ready?",
+   "foes": [
+    {
+     "name": "Giromon",
+     "from": [
+      159,
+      0
+     ]
+    },
+    {
+     "name": "MetalMamemon",
+     "from": [
+      153,
+      4
+     ]
+    }
+   ]
+  },
+  "8": {
+   "intro": "Floor 8: Mamemon and|MetalGreymon! Ready?",
+   "foes": [
+    {
+     "name": "Mamemon",
+     "from": [
+      19,
+      0
+     ]
+    },
+    {
+     "name": "MetalGreymon",
+     "from": [
+      222,
+      0
+     ]
+    }
+   ]
+  },
+  "9": {
+   "intro": "Floor 9: WaruSeadramon,|Tekkamon and Digitamamon!|Ready?",
+   "foes": [
+    {
+     "name": "WaruSeadramon",
+     "from": [
+      143,
+      3
+     ]
+    },
+    {
+     "name": "Tekkamon",
+     "from": [
+      227,
+      0
+     ]
+    },
+    {
+     "name": "Digitamamon",
+     "from": [
+      225,
+      3
+     ],
+     "set": {
+      "hp": 6000,
+      "current_hp": 6000,
+      "mp": 5000,
+      "current_mp": 5000,
+      "offense": 700,
+      "defense": 480,
+      "speed": 400,
+      "brain": 500,
+      "bits": 3500
+     }
+    }
+   ]
+  },
+  "10": {
+   "intro": "The top floor: Machinedramon,|Piximon and Megadramon!|Ready?",
+   "foes": [
+    {
+     "name": "Machinedramon",
+     "from": [
+      47,
+      3
+     ]
+    },
+    {
+     "name": "Piximon",
+     "from": [
+      12,
+      0
+     ]
+    },
+    {
+     "name": "Megadramon",
+     "from": [
+      254,
+      6
+     ]
+    }
+   ]
+  }
+ }
+}

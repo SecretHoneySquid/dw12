@@ -1,5 +1,8 @@
 # Build a G3 test disc end to end: assemble files, lay out the appended sectors, patch sources (G1 + G3), build in WSL (re-patching overlay sizes until stable), build + verify the disc.
-#   python g3_build.py <disc name> [--evo-item-test]      (run from the dw12 root on Windows; needs WSL Ubuntu-24.04)
+#   python g3_build.py <disc name> [--evo-item-test] [--maps work/maps/<registry>.json]   (run from the dw12 root on
+#   Windows; needs WSL Ubuntu-24.04). --maps adds G9's new screens (g9_maps.py, g9_patch_sources.py); --text DIR adds
+#   the English rewrite: DIR/fixed (dialogue, dw1_text.py) and DIR/ytext (built-in text, dw1_ytext.py), e.g.
+#   --text work/out/text. --egg-chance N: the secret Tsumemon egg's odds in percent (G10; default 20, tests use 100).
 import json
 import shutil
 import subprocess
@@ -7,6 +10,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+import dw1_disc as D  # noqa: E402
 import dw1_mmd as M  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -16,9 +20,14 @@ SPECIES = ROOT / "work/species/species.json"
 SPECIES_BUILD = ROOT / "work/out/species"
 G1_MODS = ROOT / "work/out/mods/g1"
 MODS = ROOT / "work/out/mods/g3"
+G8_MODS = ROOT / "work/out/mods/g8"
 BUILD_DIR = "build/us_g3/psx/mwcc"
 FIRST_FREE = 0x27978            # first sector after the retail files (where G1 put ALLTIMX.TIM)
-OVERLAYS = {"EVL_REL.BIN": 0x9030, "TRN_REL.BIN": 0x6CFC, "TRN2_REL.BIN": 0x5590}   # G1 sizes; re-measured each build
+OVERLAYS = {"EVL_REL.BIN": 0x9030, "TRN_REL.BIN": 0x6CFC, "TRN2_REL.BIN": 0x5590,   # G1 sizes; re-measured each build
+            "DOO2_REL.BIN": 0xB6EC, "DOOA_REL.BIN": 0x78AC,                       # G8 (retail sizes)
+            "FISH_REL.BIN": 0xD96C, "KAR_REL.BIN": 0x101EC,                       # the built-in text rewrite
+            "BTL_REL.BIN": 0x2349C, "STD_REL.BIN": 0x2D3E8}                       # (--text) can change these
+TAMA = ("TAMA.TMD", "TAMA.TIM")  # G8: the egg files with a fifth egg (dw1_tama.py), same sizes as retail
 WSL = ["wsl", "-d", "Ubuntu-24.04", "--"]
 
 
@@ -52,7 +61,36 @@ def species_mmd(path):
     return data
 
 
+LOCK = ROOT / "work/out/.g3_build.lock"   # one build at a time: the work/dw1 tree, its build dir and work/out/mods are shared
+
+
 def main():
+    """Waits for any other g3_build to finish (a lock folder), runs the build, and always leaves work/dw1's sources clean
+    (a failed build used to leave them patched, and the next build died; parallel builds patched each other's tree)."""
+    import os
+    import time
+    waited = False
+    while True:
+        try:
+            LOCK.mkdir(parents=False)
+            break
+        except FileExistsError:
+            if not waited:
+                owner = (LOCK / "owner.txt").read_text(encoding="utf-8") if (LOCK / "owner.txt").exists() else "?"
+                print(f"g3_build: another build is running ({owner.strip()}); waiting for {LOCK}", flush=True)
+                waited = True
+            time.sleep(5)
+    try:
+        (LOCK / "owner.txt").write_text(f"{' '.join(sys.argv[1:2])} pid {os.getpid()} since {time.ctime()}", encoding="utf-8")
+        build()
+    finally:
+        subprocess.run(["git", "-C", str(DW1), "checkout", "--", "src", "include", "text"], capture_output=True)
+        for f in DW1.joinpath("src").rglob(".tmp*.c"):
+            f.unlink()
+        shutil.rmtree(LOCK, ignore_errors=True)
+
+
+def build():
     a = sys.argv[1:]
     if not a:
         sys.exit("usage: g3_build.py <disc name> [--evo-item-test]")
@@ -82,6 +120,16 @@ def main():
                    str(techs_json), str(t["id"]), str(out_efe)]).strip())
         efe_blocks += out_efe.read_bytes()
     box += efe_blocks
+    # G9: new screens, retail screens with exits to them and the grown DG.SCN go after the tech blocks (a container of
+    # their own would be one more root entry and shift the disc, as above)
+    g9_dir, g9_first, g9_box = ROOT / "work/out" / name / "g9", len(box) // 2048, b""
+    g9 = "--maps" in a or "--text" in a
+    if g9:
+        reg = str(ROOT / a[a.index("--maps") + 1]) if "--maps" in a else "-"
+        text = ["--text", str(ROOT / a[a.index("--text") + 1] / "fixed")] if "--text" in a else []
+        print(run([sys.executable, "-I", str(TOOLS / "g9_maps.py"), reg, str(g9_dir)] + text).strip())
+        g9_box = (g9_dir / "DW12MAP.BIN").read_bytes()
+        box += g9_box
     (MODS / "DW12.BIN").write_bytes(box)
     # G7: every Digimon's texture slot (9 ALLTIM sectors) directly followed by its model, so loading an NPC reads the
     # two back to back instead of seeking across the disc twice (loadDigimonTexture + readFile in loadMMD)
@@ -123,7 +171,14 @@ def main():
     if cfg.get("proposal"):   # chart icons for the new types (renders each species small; see chart_icons.py)
         print(run([sys.executable, "-I", str(TOOLS / "chart_icons.py"), str(DW1), str(DW1 / "disks/us"), str(SPECIES),
                    str(SPECIES_BUILD), str(G1_MODS), str(ROOT / cfg["proposal"]), str(chart_json),
-                   str(ROOT / "work/out/previews/chart_icons_page2.png")]).strip())
+                   str(ROOT / "work/out/previews/chart.png")]).strip())
+
+    # G8: fifth Digi-Egg (egg model + icon recoloured into TAMA.TMD / TAMA.TIM); it hatches the mod's Dodomon once
+    # work/species lists it (type 181 + its index, as above), Botamon until then
+    print(run([sys.executable, "-I", str(TOOLS / "dw1_tama.py"), "--out", str(G8_MODS)]).strip())
+    baby5 = 181 + stems.index("DODO") if "DODO" in stems else 1
+    if baby5 == 1:
+        print("G8: no DODO in species.json yet: the fifth egg hatches Botamon (type 1) as a stand-in")
 
     out_dir = DW1 / BUILD_DIR
     sizes, vs_size = dict(OVERLAYS), 0x20804
@@ -152,6 +207,45 @@ def main():
                        "--efe-sector", hex(efe_sector)]).strip())
         # G7: walking screen changes wipe instead of fading
         print(run([sys.executable, "-I", str(TOOLS / "g7_patch_sources.py"), str(DW1), "--npc-textures", str(tex_json)]).strip())
+        # G8: five eggs in the rebirth egg box
+        print(run([sys.executable, "-I", str(TOOLS / "g8_egg_patch_sources.py"), str(DW1), "--baby5", str(baby5)]).strip())
+        if "DODO" in stems and "DRMN" in stems:   # G8: Dodomon grows into Dorimon, hatch stats, Kunemon's bed
+            print(run([sys.executable, "-I", str(TOOLS / "g8_line_patch_sources.py"), str(DW1), str(SPECIES)]).strip())
+        if "TSUM" in stems and "KERA" in stems:   # G10: the secret sixth egg (palette swap at the hatch), Tsumemon's
+            print(run([sys.executable, "-I", str(TOOLS / "g10_egg_patch_sources.py"), str(DW1)]).strip())   # line,
+            chance = ["--chance", a[a.index("--egg-chance") + 1]] if "--egg-chance" in a else []   # requirement flags
+            print(run([sys.executable, "-I", str(TOOLS / "g10_line_patch_sources.py"), str(DW1), str(SPECIES)]
+                      + chance).strip())
+        if all(s in stems for s in ("TSUM", "KERA", "INFE", "DIAB")):   # G11: crater visions (Digimon routine
+            # 11; File City South's crater script calls it, so it is always in: without it the script would wait)
+            print(run([sys.executable, "-I", str(TOOLS / "g11_vision_patch_sources.py"), str(DW1), str(SPECIES)]).strip())
+        # G11: a won fight's drops into the Item Bank (Digimon routine 13; the tower, the Rift Chamber and the Data
+        # Arena call it after their fights, so it is always in: without it they would only lose the drops, silently)
+        print(run([sys.executable, "-I", str(TOOLS / "g11_bank_patch_sources.py"), str(DW1)]).strip())
+        if g9:   # G9: new screens' rows, names, file table entries, map heads (and the rewritten scripts)
+            print(run([sys.executable, "-I", str(TOOLS / "g9_patch_sources.py"), str(DW1), str(g9_dir / "g9_manifest.json"),
+                       "--base", str(lba["DW12.BIN"][0] + g9_first)]).strip())
+            # G11: the Battle Tower's host in the rift's colours (needs G9's DW12_MAP_VARIANT_SCREEN)
+            print(run([sys.executable, "-I", str(TOOLS / "g11_rift_patch_sources.py"), str(DW1)]).strip())
+            if "TSUM" in stems and "KERA" in stems:   # G11: File City's corruption as the tower's floors are beaten
+                print(run([sys.executable, "-I", str(TOOLS / "g11_city_patch_sources.py"), str(DW1), str(SPECIES)]).strip())
+                # G11: Coelamon's shadows in the plaza's lake (from 7 tower wins)
+                print(run([sys.executable, "-I", str(TOOLS / "g11_shadows_patch_sources.py"), str(DW1)]).strip())
+                # G11: a faint mist (Misty Trees' haze at a quarter + ground puffs) while the city looks dark
+                print(run([sys.executable, "-I", str(TOOLS / "g11_mist_patch_sources.py"), str(DW1)]).strip())
+            # G11: the Battle Tower room's crowd eyes, drawn and moved by the game (after the shadows and the mist:
+            # it hooks the end of renderMapOverlays behind theirs)
+            if "--maps" in a:
+                print(run([sys.executable, "-I", str(TOOLS / "g11_eyes_patch_sources.py"), str(DW1), reg]).strip())
+                # G11: the Data Arena's falling data, drawn and moved by the game (after the eyes: it hooks in
+                # behind theirs; screen 243's map folder made with dw2_room.py arena --streaks none)
+                print(run([sys.executable, "-I", str(TOOLS / "g11_arena_patch_sources.py"), str(DW1), reg]).strip())
+                # G11: File City's ground details from 2 tower wins: black data puddles and circuit traces pulsing
+                # toward the south exit (after the arena: it hooks the end of renderMapOverlays behind theirs)
+                print(run([sys.executable, "-I", str(TOOLS / "g11_details_patch_sources.py"), str(DW1), reg]).strip())
+        if "--text" in a and (ROOT / a[a.index("--text") + 1] / "ytext").is_dir():   # built-in text rewrite
+            print(run([sys.executable, "-I", str(TOOLS / "dw1_ytext.py"), "patch", str(DW1),
+                       str(ROOT / a[a.index("--text") + 1] / "ytext")]).strip())
         # 4. build
         run(WSL + ["bash", wsl_path(TOOLS / "wsl_make_dw1.sh"), f"BUILD_DIR={BUILD_DIR}"], log=MODS / "exe_build.log")
         got = {ovl: (out_dir / ovl).stat().st_size for ovl in sizes}
@@ -162,17 +256,23 @@ def main():
         sizes, vs_size = got, got_vs
     else:
         sys.exit("overlay sizes did not settle")
+    for ovl, size in sizes.items():   # an overlay replaced in place must keep its sector count (nothing after it moves)
+        if sectors(size) > sectors((DW1 / "disks/us" / ovl).stat().st_size):
+            sys.exit(f"{ovl} grew to {size} B ({sectors(size)} sectors), more sectors than on the retail disc")
     for p in DW1.joinpath("src").rglob(".tmp*.c"):
         p.unlink()
     diff = run(["git", "-C", str(DW1), "diff", "--", "src", "include", "text"])
     (ROOT / "work/patches" / f"{name}.diff").write_text(diff, encoding="utf-8")
     run(["git", "-C", str(DW1), "checkout", "--", "src", "include", "text"])  # the tools read the clean tables
     exe = (out_dir / "SLUS_010.32").stat().st_size
+    (ROOT / "work/out" / name).mkdir(parents=True, exist_ok=True)   # the native build needs this disc's own ELF
+    shutil.copy2(out_dir / "SLUS_010.32.elf", ROOT / "work/out" / name / "SLUS_010.32.elf")
     print(f"exe {exe} B ({sectors(exe)} sectors); overlays {', '.join(f'{k} 0x{v:x}' for k, v in sizes.items())}; VS 0x{vs_size:x}")
 
     # 5. disc
     b = wsl_path(out_dir)
     reps = [f"{p.name}={b}/{p.name}" for p in sorted(out_dir.glob("*_REL.BIN")) if p.name != "VS_REL.BIN"]
+    reps += [f"ETCDAT/{fname}={wsl_path(G8_MODS / fname)}" for fname in TAMA]
     reps += [f"+{fname}={wsl_path(path)}" for fname, path in added]
     reps += [f"MOVE:VS_REL.BIN={b}/VS_REL.BIN", f"MOVE:SLUS_010.32={b}/SLUS_010.32"]
     log = run(WSL + ["bash", wsl_path(TOOLS / "wsl_build_disc.sh"), name] + reps)
@@ -202,6 +302,31 @@ def main():
             sys.exit(f"tech effect blocks do not read back at sector {efe_sector}")
     if techs:
         print(f"{len(techs)} tech effect blocks read back at sector 0x{efe_sector:x}")
+    table = {n: (sec, size) for sec, size, n in D.exe_file_table(image, DW1)}   # G8: the egg files where the game reads them
+    with open(image, "rb") as f:
+        for fname in TAMA:
+            data, (sec, size) = (G8_MODS / fname).read_bytes(), table[fname]
+            got = b"".join(D.read_sector(f, sec + k) for k in range(sectors(size)))[:size]
+            if size != len(data) or got != data:
+                sys.exit(f"{fname} does not read back at sector 0x{sec:x}")
+    print(f"{' and '.join(TAMA)} (five eggs) read back at their table sectors")
+    if g9:   # G9: every file of the screens' part of DW12.BIN where the exe's table points
+        man = json.loads((g9_dir / "g9_manifest.json").read_text(encoding="utf-8"))
+        g9_base = lba["DW12.BIN"][0] + g9_first
+        with open(image, "rb") as f:
+            for fname, (off, size) in man["files"].items():
+                sec, tsize = table[fname]
+                got = b"".join(D.read_sector(f, sec + k) for k in range(sectors(size)))[:size]
+                if (sec, tsize) != (g9_base + off, size) or got != g9_box[off * 2048:off * 2048 + size]:
+                    sys.exit(f"G9: {fname} does not read back at its table sector 0x{sec:x}")
+            for alias, retail_name in man.get("aliases", {}).items():   # variants: retail files at their own sectors
+                sec, tsize = table[alias]
+                want = next((DW1 / "disks/us").rglob(retail_name)).read_bytes()
+                got = b"".join(D.read_sector(f, sec + k) for k in range(sectors(tsize)))[:tsize]
+                if tsize != len(want) or got != want:
+                    sys.exit(f"G9: {alias} does not read back the retail {retail_name} at sector 0x{sec:x}")
+        print(f"G9: {len(man['files'])} files ({', '.join(man['files'])}) read back at their table sectors"
+              + (f"; {len(man.get('aliases', {}))} retail aliases too" if man.get("aliases") else ""))
 
     # 6. symbols for the test helpers
     nm = run(WSL + ["bash", "-c", f"cd {wsl_path(DW1)} && mipsel-linux-gnu-nm {BUILD_DIR}/SLUS_010.32.elf"
@@ -218,7 +343,7 @@ def main():
     names = {d["type"]: d["name"] for d in data["digimon"]}
     if cfg.get("proposal"):
         for n in json.loads((ROOT / cfg["proposal"]).read_text(encoding="utf-8"))["new"]:
-            levels[n["type"]] = {"Rookie": 3, "Champion": 4, "Ultimate": 5}[n["level"]]
+            levels[n["type"]] = {"Fresh": 1, "In-Training": 2, "Rookie": 3, "Champion": 4, "Ultimate": 5}[n["level"]]
             names[n["type"]] = n["name"]
     tools = TOOLS.as_posix()
     lines = [f"-- {name}: generated by g3_build.py; load with run_redux.ps1 -Lua {tools}/redux_give_item.lua "
@@ -230,7 +355,8 @@ def main():
               "DW12_NAMES = {" + ", ".join(f'[{t}] = "{nm}"' for t, nm in sorted(names.items())) + "}"]
     if test:   # the give-item window lists the remapped evolution items (G3 --evo-item-test: 0x47 + i -> type 180 + i)
         tnames = {180: "Veedramon"}
-        tnames.update({181 + i: sp.get("name", sp["stem"]) for i, sp in enumerate(cfg["species"])})
+        tnames.update({181 + i: sp.get("name", sp["stem"]) for i, sp in enumerate(cfg["species"])
+                       if not sp.get("hidden")})   # hidden species get no item (g3_patch_sources.py)
         for n in (json.loads((ROOT / cfg["proposal"]).read_text(encoding="utf-8"))["new"] if cfg.get("proposal") else []):
             tnames[n["type"]] = n["name"]
         rows = [f'    {{0x{0x47 + t - 180:02X}, "{tnames[t]}"}}' for t in sorted(tnames)]

@@ -1,0 +1,35 @@
+; Jijimon's bigger house (screen 205, ROOM10: the house once Angemon has joined the city or the city has grown):
+; Angemon is the recordkeeper as in the game until floor 9 of the Battle Tower is beaten (trigger 798), then Devimon
+; stands in his place (the user, 2026-10-20). g9 sends the screen's map head here instead of MAPHEAD.SCN section 0xCD
+; and rebuilds ROOM10.MAP with a fourth NPC record: a copy of Angemon's (record 1: place, talk 6) as the city's
+; Devimon (type 130, EDEV, the model of his own room, screen 217; registry "npc_copies"), since SET_DIGIMON needs the
+; record's type. Only one of the two is placed, so talk 6 (the recordkeeper's hints: script 211 section 8) finds
+; whichever stands there. The house's events are the retail script's (165), copied as they are. $SCRIPT and $SCREEN
+; are filled in by g9_maps.py.
+
+section 0x100                       ; map head, as MAPHEAD.SCN section 0xCD
+    SET_SCRIPT $SCRIPT $SCREEN
+    SET_PSTAT 0xF5 0
+    SET_BGM 0x1C
+    LOAD_DIGIMON 0x75               ; Jijimon
+    SET_DIGIMON 0x75 0 0
+    IF trigger(220) else @no_keeper ; Angemon joined the city
+    IF trigger(798) then @devimon   ; tower floor 9 beaten
+    LOAD_DIGIMON 0x8E               ; Angemon (type 142), record 1
+    SET_DIGIMON 0x8E 1 0
+    JUMP_TO @no_keeper
+@devimon:
+    LOAD_DIGIMON 0x82               ; Devimon (type 130), record 3, where Angemon stood
+    SET_DIGIMON 0x82 3 0
+@no_keeper:
+    LOAD_DIGIMON 0x1E               ; Tokomon
+    SET_DIGIMON 0x1E 2 0
+    END_SECTION
+
+#lift-script 165 r
+; Tokomon (talk 7): Keramon from 4 wins
+#sub ~(section 0x7\n)~\1    IF !trigger(793) or trigger(789) then @toko2_old\n    SET_DIALOG_OWNER 0x07\n    TEXT "The city is changing,|just like I said."\n    TEXT "Jijimon is scared.|You should be too."\n    END_SECTION 0x00\n@toko2_old:\n~
+; WaruMonzaemon's hint (the user, 2026-10-22), as in his first house (jijimon_house.dws, the same trigger 719): from 55
+; prosperity until the greeting in the market (720), once, Jijimon mentions the stranger before his usual talk (the
+; label before 'IF trigger(203)': the hints menu, script 210 section 51)
+#sub ~(@r_L_\w+:\n)(    IF trigger\(203\) else @r_L_\w+\n    JUMP_TO_FILE 210 51)~\1    IF pstat[0x01] >= 55 and !trigger(720) and !trigger(719) else @r_bear_no\n    SET_DIALOG_OWNER 0x05\n    TEXT "Oh, and a stranger in a|big bear suit came by,|asking all about you."\n    TEXT "He laughed the whole time.|Hmm... I didn't care for|that laugh one bit."\n    SET_TRIGGER 719\n@r_bear_no:\n\2~

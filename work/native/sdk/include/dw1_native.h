@@ -33,6 +33,7 @@ int Host_MoviesOn(void);
 /* game/test_hooks_game.c: test logs called from the staged game sources (native_build.py). */
 void Native_LogBattleLoad(int state, short *moves, short *effects);
 void Native_TraceEFE(const void *ip, int value);
+void Native_TraceHit(int kind, int a, int b, int c);
 void Native_TraceScript(const unsigned char *script, const unsigned char *ip);
 void Native_TraceScriptCond(int cond_op, int cond);
 /* game/ps1_registers.c: values the PS1 code takes from a register the C source never sets (EXACT_FIXES). */
@@ -57,6 +58,15 @@ void Native_BannerApply(void);
  * (EXACT_FIXES in native_build.py); the HD drawing takes such primitives from a smooth copy of their texture page. */
 void Native_MapPrim(void *prim, int kind);
 void Native_WipeApply(void);
+/* game/model_room.c: room for partner models larger than the PS1 had (the mod's new species can keep their full
+ * models): the partner's MMD buffer and the evolution / hatch staging area (TIM + MMD) the staged sources use
+ * instead of PARTNER_MODEL_BUFFER (0x18800 B) and the fixed address 0x80020000 (native_build.py EXACT_FIXES), and
+ * the evolution scene's shard scratch instead of EVL_D_80066274 (5436 B; MOD_FIXES, with the G10 bound check). */
+#define NATIVE_MODEL_ROOM 0x80000
+#define NATIVE_SHARD_ROOM 0x10000
+extern unsigned char Native_PartnerModelBuffer[NATIVE_MODEL_ROOM];
+extern unsigned char Native_EvoModelBuffer[0x4800 + NATIVE_MODEL_ROOM + 0x800];
+extern unsigned char Native_ShardScratch[NATIVE_SHARD_ROOM];
 
 /* The exe after the PS1's 2 MB: native code and data (native_build.py). */
 #define NATIVE_IMAGE_START 0x80200000u

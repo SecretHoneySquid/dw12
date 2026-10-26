@@ -1,0 +1,12 @@
+; the Item Keeper's room (screen 211, ROOM02: Agumon's bank) while File City is corrupted: its resident's lines change with the city (g11_city_patch_sources.py
+; dw12CityType loads him as Tsumemon from 1 Battle Tower win, trigger 790, until Diaboromon is beaten, 789). g9 sends
+; the screen's map head here instead of MAPHEAD.SCN section 211; the room's events are the retail script's (171),
+; copied as they are, with the talk below. $SCRIPT and $SCREEN are filled in by g9_maps.py.
+
+section 0x100                       ; map head, as MAPHEAD.SCN section 211
+#lift 0 $SCREEN x
+#sub ~SET_SCRIPT 171 ~SET_SCRIPT $SCRIPT ~
+
+#lift-script 171 r
+; Poyomon (talk 6, the digivolution lessons): Tsumemon from 1 win
+#sub ~(section 0x6\n)~\1    IF !trigger(790) or trigger(789) then @res_old\n    SET_DIALOG_OWNER 0x06\n    TEXT "I used to know all about|digivolution."\n    TEXT "Now I only want to grow|up just like him."\n    END_SECTION 0x00\n@res_old:\n~
