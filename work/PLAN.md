@@ -85,9 +85,12 @@ HD art for new screens in the native pack; more than 11 screens (screen ids are 
      into screen 64's room. **Built on g11_test (23:20, NOTES §30.106):** layout A (Gabumon at the desk's open
      end), the room by work/tools/fcs_looks/library_room.py, Gabumon turning to watch the Tamer (follow mode 2,
      range 1600), shelf spots two rows deep, HD tiles; checked in hidden runs.
-   - **Before any g11_play rebuild:** it will take the whole library and the tower's tree fix with it (wanted now).
-     Still unchecked: the new screen's script id 227 moves every later override script id up by one; whether that
-     matters for an existing g11_play save. Check on a copy of the g11_play save before replacing its exe/disc.
+   - **g11_play rebuilt (2026-11-14, 23:40):** everything above (library, room, trees, Data Arena walk-in, Elecmon,
+     restage, sit sleep, Rift Chamber landing). Flags checked: its patch differs from g11_test's only in the egg
+     chance (20 vs 100); disc problems 0; exe built. The user's save (copy) loads in it [V]: day 21, 789 / 799 / 217
+     set, the market, the meadow's 4L look, the library room and Jijimon's house load. Backup of the old build and
+     the saves: work/out/g11_play_backup_20261114/ (pruned once the user has played it). Pushed: g4-evolution
+     3533114 (main not merged).
    - Every Digimon the player has raised (the chart's raised flags) shows its requirements in soft wording ("very
      high Offense", "light", "few care mistakes"), generated from the real evolution data.
    - The others give a vague hint ("Grows from a Champion with great Speed").
