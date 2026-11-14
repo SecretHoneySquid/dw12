@@ -1,0 +1,173 @@
+; File City's market (screens 180-203, TWNB01-24: one per stage of the shops; one shared map head block, script 163)
+; while the city is corrupted: from 6 Battle Tower wins (trigger 795, floor 6 beaten; the floors open in order) and
+; only while the city has its night look (4 wins, trigger 793; the user, 2026-10-20) until
+; Diaboromon is beaten (789), Soulmon wanders the market whenever the city looks like night (not at dusk,
+; 16:00-19:59). He cannot be fought: talking to him he says he used to be a police officer who protected the city
+; (the user, 2026-10-20). g9 builds this script once per market screen (registry "overrides" with "screens": $SCREEN
+; is that screen) and sends the screen's map head here instead of MAPHEAD.SCN section $SCREEN; the market's events
+; are the retail script's (163), copied as they are, with Soulmon's talk (13) added.
+; Soulmon's record: the registry's "npc_overlays" row swaps NPC record 7 (Ogremon, type 154, a random visitor:
+; "I'm patrolling for shady looking guys") for a copy of Overdell's Soulmon (screen 35 record 5, type 107) on
+; Ogremon's path at walking pace, talk 13, under the same conditions as the head's branch below (795 and one of
+; 793, not 789, hours 20-15). While Soulmon walks there, the head skips Ogremon (his SET_DIGIMON would find type 107 in slot 7).
+; Myotismon (the user, 2026-10-20): from 8 Battle Tower wins (trigger 797) until 789, at all hours, record 3
+; (Kunemon, type 152: the quest Digimon of 232 / 79, who visits by day the first time and at night after) becomes
+; Myotismon, type 66 (VAND: the battle model with 51 animation slots, not the story-only NPC_MYOTISMON, type 177),
+; where Kunemon stands (2132, 848), turning to watch the Tamer (follow mode 2, range 500), talk 14 (section 0x0E:
+; "I have a bad feeling about this..."). The head places him first, outside the three visitors (pstat 0x26), so he
+; always shows, and skips Kunemon's two blocks while he has the record (Kunemon is not in the market then). Species:
+; at most three visitors (one of them can be Soulmon) plus Myotismon: 4 of the 5 NPC model slots.
+; WaruMonzaemon and the Battle Tower, by prosperity (pstat 0x01: Rookies 1, Champions 2, Ultimates 3; the recruit
+; scripts add to it; the user, 2026-10-25): the hedge path at the market's bottom (exit 7 -> File City South) stays
+; closed from the start until 60 prosperity (or in saves with a floor of the tower won, 790, or the tower opened, 717):
+; From 55 (with WaruMonzaemon at the fountain, 718; the user, 2026-10-26: 'He shouldn't be there before
+; WaruMonzaemon') Drill Tunnel's digging Drimogemon (TUNN03, screen 26 record 0, type 158: "Today we're
+; digging...") digs as he
+; does there (slot 0x1D, PLAY_SOUND 08 01 between his lines), into the bottom hedge between the clinic and the
+; arena, where the path will be cut (the user, 2026-10-25 / 26: 'more in the middle between the arena and
+; hospital', spot C, then against the hedge: 'he is still drilling the air'), and the market shows its original
+; hedge, no path, below 60 (the registry link's variants: the 24 retail TWNBxx files while 627); the game sorts
+; him a little further back there so the hedge's leaves cover his drill (g11_city_patch_sources.py, DRILL_*: 'The
+; nose of Drimogemon seems to be above the tree'). From 55 until the path
+; opens WaruMonzaemon stands in front of the fountain on every visit, idling and turning to watch the Tamer (follow
+; mode 2); talking to him the first time plays his scene (his laugh, the user's lines, the version for a Tamer who beat
+; him in the Toy Mansion if trigger 270 is set) and sets 720; later talks give a short line. From 60 he is gone from
+; the market: he waits outside his unfinished tower in File City South (FCS01.dws; look 0), and at 70 greets the Tamer
+; there and goes in (717: the door opens; look 1, the cracks).
+; Triggers decided by the head BEFORE its SET_SCRIPT loads the map (recomputed on every entry, read only here): 627 =
+; the path is still being dug (below 60, not 790, not 717; not when coming up the path from File City South, 629,
+; set by FCS01.dws's section 51: that arrival needs the path version), 718 = WaruMonzaemon stands by the fountain
+; (627 and 55).
+; Records: the registry's "npc_overlays" rows put WaruMonzaemon (Toy Town's, screen 151 record 0, type 70, talk 15)
+; into record 7 (Ogremon, a random visitor: skipped while 718) at (50, -800), and Drimogemon (talk 16) into record 6
+; (Megadramon, a visitor once he has joined: skipped while 718). The head places Drimogemon (not counted) and
+; WaruMonzaemon (counted as one of the three visitors): at most four species (Myotismon and Soulmon need 790).
+; $SCRIPT and $SCREEN are filled in by g9_maps.py.
+
+section 0x100                       ; map head, as MAPHEAD.SCN section $SCREEN
+#lift 0 $SCREEN mk
+#sub ~SET_SCRIPT 163 ~SET_SCRIPT $SCRIPT ~
+; 627: the hedge path is still being dug; 718: WaruMonzaemon stands by the fountain. Decided before SET_SCRIPT loads
+; the map, where the overlay rows for them swap records 6 and 7
+#sub ~(    SET_SCRIPT )~    UNSET_TRIGGER 627\n    IF pstat[0x01] < 60 and !trigger(790) and !trigger(717) and !trigger(629) else @dig_no\n    SET_TRIGGER 627\n@dig_no:\n    UNSET_TRIGGER 629\n    UNSET_TRIGGER 718\n    IF pstat[0x01] >= 55 and trigger(627) else @w55_no\n    SET_TRIGGER 718\n@w55_no:\n\1~
+; Myotismon (record 3) first, not counted toward the three visitors
+#sub ~(    SET_PSTAT 0x27 0x00\n)~\1    IF !trigger(797) or trigger(789) then @myo_no\n    LOAD_DIGIMON 0x42\n    SET_DIGIMON 0x42 0x03 0x00\n@myo_no:\n~
+; then Drimogemon (record 6) from 55 while the path is dug (718), not counted; WaruMonzaemon (record 7) by the fountain, counted
+#sub ~(@myo_no:\n)~\1    IF trigger(718) else @dig_no2\n    LOAD_DIGIMON 0x9E\n    SET_DIGIMON 0x9E 0x06 0x00\n@dig_no2:\n    IF trigger(718) else @w55_none\n    ADD_TO_PSTAT 0x26 0x01\n    LOAD_DIGIMON 0x46\n    SET_DIGIMON 0x46 0x07 0x00\n@w55_none:\n~
+; no Megadramon (record 6) while Drimogemon has his record (also reached from the random branch's JUMP_TO)
+#sub ~(    IF trigger\(254\) else (@\w+)\n)~    IF trigger(718) then \2\n\1~
+; no Ogremon (record 7) while WaruMonzaemon has his record
+#sub ~(    IF trigger\(234\) else (@\w+)\n)~    IF trigger(718) then \2\n\1~
+; no Kunemon (record 3) while Myotismon has his record (his first visit by day, his night visits)
+#sub ~(    IF !trigger\(79\) and trigger\(232\) else (@\w+)\n)~    IF trigger(797) and !trigger(789) then \2\n\1~
+#sub ~(    IF trigger\(232\) and trigger\(79\) else (@\w+)\n)~    IF trigger(797) and !trigger(789) then \2\n\1~
+; Soulmon, before the day / night split (the first STORE_DATE, followed by the night visitor of record 5)
+#sub ~(@\w+:\n)(    BYTES 25 69[^\n]*\n    IF pstat\[0x6B\] >= 7 and pstat\[0x6B\] < 19 else @\w+\n    JUMP_TO @\w+\n@\w+:\n    IF !trigger\(80\))~\1    BYTES 25 69\n    IF !trigger(795) or trigger(789) then @soul_no\n    IF !trigger(793) then @soul_no\n    IF pstat[0x6B] >= 16 and pstat[0x6B] < 20 then @soul_no\n    ADD_TO_PSTAT 0x26 0x01\n    LOAD_DIGIMON 0x6B\n    SET_DIGIMON 0x6B 0x07 0x00\n    IF pstat[0x26] == 3 else @soul_no\n    END_SECTION 0x00\n@soul_no:\n\2~
+; no Ogremon (record 7) while Soulmon has his record: the hour is the STORE_DATE of the day or night branch (IF
+; conditions join strictly left to right: 793 and 795 and not 789 and the hour)
+#sub ~(    IF trigger\(234\) else (@\w+)\n)~    IF trigger(793) and trigger(795) and !trigger(789) and pstat[0x6B] < 16 then \2\n    IF trigger(793) and trigger(795) and !trigger(789) and pstat[0x6B] >= 20 then \2\n\1~
+
+#lift-script 163 r
+; Tsunomon (talk 9): Tsumemon from 4 wins, with the lines he had from 4 (his menu of hints is skipped then). The
+; line's restage (2026-11-12): In-Training residents become Tsumemon at 4 wins; he was Tsumemon from 1 win ("We fixed
+; the bridge so he can cross it when he comes." / "He's waking up soon. I can feel him humming.") and Keramon from 4
+#sub ~(section 0x9\n)~\1    IF !trigger(793) or trigger(789) then @tsuno_old\n    SET_DIALOG_OWNER 0x09\n    TEXT "I used to fix bridges."\n    TEXT "Now something crosses|them at night. Have you|heard it?"\n    END_SECTION 0x00\n@tsuno_old:\n~
+; Elecmon (talk 10) as Keramon from 7 wins (the restage, 2026-11-12: Rookie residents become Keramon at 7; was 4);
+; 80 (talked to once) as in retail
+#sub ~(section 0xA\n)~\1    IF !trigger(796) or trigger(789) then @elec_old\n    SET_TRIGGER 80\n    SET_DIALOG_OWNER 0x0A\n    TEXT "Where did the|lights go?"\n    TEXT "It's better this way.|He doesn't like the light."\n    END_SECTION 0x00\n@elec_old:\n~
+; his lights (the user's 'where did the lights go?', 2026-10-21) are out while he is Keramon (7 wins): section 0xFE's
+; blocks on 'IF trigger(218)' (the light cones of the four ground lamps at night, the RESTAURANT neon, the
+; clinic's window, the lights of Shellmon's sign) are skipped. Variant B (the coordinator's default,
+; 2026-10-22): the four lamp fittings themselves (instances 0x35-0x38: the any-hour block, whose first op is
+; SET_OBJ_VISIBILITY 0x35) stay, unlit (work/out/city_corruption/lines/elecmon_A_vs_B.png). Variant A (the
+; fittings gone too): drop the lookahead '(?!    BYTES 57 00 35 )' from the pattern below.
+#sub ~(    IF trigger\(218\)( and trigger\(235\))? else (@\w+)\n)(?!    BYTES 57 00 35 )~    IF trigger(796) and !trigger(789) then \3\n\1~
+; section 0xFE, once the retail set-up is done: while the path is dug, its exit cells blocked and Drimogemon digging
+#sub ~(    SET_PSTAT 0x7A 0xFF\n)~\1    JUMP_AND_LINK @dig_fe\n~
+; Betamon (talk 7, record 2) leaving the fountain: retail 0xFE slides him to the stall corner in 10 steps
+; (ENTITY_MOVE_TO), which the PS1 did under the black of the screen change; the native port runs such a
+; load-time slide to its end at once while the screen-change sweep shows the new screen (native_build.py
+; MOVE_SLIDE_HELPER; the user, 2026-10-27: "a betamon flies across the screen"), so this script keeps it as it is.
+
+section 0x0F                        ; WaruMonzaemon (talk 15), by the fountain from 55 until the path opens
+    BYTES 4c 00 0f fd               ; ENTITY_LOOK_AT_ENTITY: he turns to the Tamer
+    BYTES 4c 00 fd 0f               ; and the Tamer to him
+    WAIT_FOR_ENTITY 0x0F            ; (a turn's end restarts his idle animation: the laugh comes after)
+    WAIT_FOR_ENTITY 0xFD
+    IF trigger(720) then @w55_again
+    BYTES 67 00 14 00               ; DELAY 20: he just looks at the Tamer (no laugh: the user, 2026-11-10, "a bit
+                                    ; more unsettling"; his laugh was slot 0x30)
+    IF trigger(270) then @w55_met       ; beaten in the Toy Mansion (script 145: the Gear): he knows the Tamer
+    SET_DIALOG_OWNER 0x0F
+    TEXT "So you're the Tamer who|brought this city back.|I've been watching you."
+    TEXT "My name is WaruMonzaemon.|I'm building something|south of here."
+    TEXT "A tower, for fighting.|Digimon will come from all|over. Most of them will lose."
+    TEXT "Have you ever listened|to the ground down there?|It's never quite still."
+    JUMP_AND_LINK @w55_protest
+    SET_DIALOG_OWNER 0x0F
+    TEXT "I already have.|Nobody stopped me.|Nobody even asked."
+    TEXT "Come back when the city|has grown a little more.|I'll save you a place."
+    JUMP_TO @w55_said
+@w55_met:
+    SET_DIALOG_OWNER 0x0F
+    TEXT "Ah. The Tamer from|Toy Town. I was hoping|it would be you."
+    BYTES 56 00 fd 01               ; PLAY_ANIMATION Tamer slot 0x01: startled (retail's "What?!", script 162)
+    BYTES 67 00 0f 00               ; DELAY 15
+    SET_DIALOG_OWNER 0xFD
+    TEXT "WaruMonzaemon?! What are|you doing in File City?"
+    BYTES 56 00 fd 00               ; PLAY_ANIMATION Tamer slot 0x00: his idle again
+    SET_DIALOG_OWNER 0x0F
+    TEXT "Toys break so easily.|I wanted to build|something that lasts."
+    TEXT "A tower, south of here.|A place for fighting.|For a great many fights."
+    TEXT "Have you ever listened|to the ground down there?|It's never quite still."
+    JUMP_AND_LINK @w55_protest
+    SET_DIALOG_OWNER 0x0F
+    TEXT "I already have.|Nobody stopped me.|Nobody even asked."
+    TEXT "Come back when the city|has grown a little more.|I'll save you a place."
+@w55_said:
+    SET_TRIGGER 720                 ; his scene is seen (Jijimon's hint stops; F1 can clear it)
+    BYTES 56 00 0f 00               ; PLAY_ANIMATION slot 0x00: back to his idle loop
+    END_SECTION 0x00
+@w55_again:
+    SET_DIALOG_OWNER 0x0F
+    TEXT "Come back when the city|has grown a little more.|I'll save you a place."
+    END_SECTION 0x00
+@w55_protest:                       ; the Tamer objects (the user, 2026-10-26: his emotes while he talks): slot 0x07,
+                                    ; arms thrown up, retail's "Stop! Do you want to ruin the island?!" (script 31)
+    BYTES 56 00 fd 07               ; PLAY_ANIMATION Tamer slot 0x07 (17 ticks, then he stands)
+    BYTES 67 00 0a 00               ; DELAY 10: the box opens as his arms go up
+    SET_DIALOG_OWNER 0xFD
+    TEXT "Wait! You can't just dig|up the meadow like that!"
+    BYTES 56 00 fd 00               ; PLAY_ANIMATION Tamer slot 0x00: his idle again
+    JUMP_RETURN
+
+section 0x10                        ; Drimogemon (talk 16), digging into the bottom hedge: his Drill Tunnel talk
+; lifted from the disc (script 27 section 5, TUNN03; with --text its rewritten text), so no retail line is in this
+; file: as his entity (talk 16 here, 5 there), facing the hedge again at the end (rotation 0), and one line of ours
+; about his tunnel before the last box. Its SET_TRIGGER 44 stays: an engine flag, not a story one (scriptPauseGame,
+; script_interp.c: while set, the talk's first pause does not turn him and the Tamer to face each other, and clears
+; it), so he keeps digging as in Drill Tunnel. The digging sounds (PLAY_SOUND 08 01) come with the lift.
+#lift 27 5 dg
+#sub ~    BYTES 4c 00 fd 05[^\n]*~    BYTES 4c 00 fd 10               ; ENTITY_LOOK_AT_ENTITY: the Tamer looks at him~
+#sub ~SET_DIALOG_OWNER 0x05~SET_DIALOG_OWNER 0x10~
+#sub ~    BYTES 4c 00 05 fd[^\n]*~    BYTES 4c 00 10 fd               ; now he looks at the Tamer~
+#sub ~(    TEXT "[^"\n]*"\n)    BYTES 4d 05 [0-9a-f]{2} [0-9a-f]{2}[^\n]*~    TEXT "This tunnel will go all|the way down to the meadow."\n\1    BYTES 4d 10 00 00               ; ENTITY_SET_ROTATION 0: back to his digging~
+#sub ~    BYTES 56 00 05 1d[^\n]*~    BYTES 56 00 10 1d               ; PLAY_ANIMATION slot 0x1D: digging again~
+
+@dig_fe:                            ; from section 0xFE
+    IF trigger(718) else @dig_fe_end
+    BYTES 56 00 10 1d               ; PLAY_ANIMATION Drimogemon, slot 0x1D: digging (as in TUNN03)
+@dig_fe_end:
+    JUMP_RETURN
+
+
+section 0x0E                       ; Myotismon (talk 14): one box
+    SET_DIALOG_OWNER 0x0E
+    TEXT "I have a bad feeling|about this..."
+    END_SECTION 0x00
+
+section 0x0D                        ; Soulmon (talk 13): two boxes
+    SET_DIALOG_OWNER 0x0D
+    TEXT "I used to be a|police officer..."
+    TEXT "I protected the city..."
+    END_SECTION 0x00

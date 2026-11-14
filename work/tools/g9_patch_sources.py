@@ -69,11 +69,17 @@ def map_variants(s, variants):
     """Screen variants: loadMap picks a screen's map and background file by triggers (the first row whose trigger is
     set; none = the screen's own file) and keeps the pick, so readMapTFS (the background re-read after battles,
     evolutions, menus) reads the same look until the next map load."""
-    rows = "".join(f'\t{{ {v["screen"]}, {v["trigger"]}, "{v["file"]}" }},\n' for v in variants)
+    # 2026-11-14 (the library: only with Gabumon): a row may name a second trigger, "also", that must be set too.
+    # Only when some row has one does the table get the field; without, the code is exactly as before.
+    also = any(v.get("also") for v in variants)
+    rows = "".join(f'\t{{ {v["screen"]}, {v["trigger"]}, ' + (f'{v.get("also", 0)}, ' if also else "")
+                   + f'"{v["file"]}" }},\n' for v in variants)
     code = ("/* dw12 G9: screen variants (g9 registry \"variants\"): when a screen loads, the first row whose trigger is "
             "set gives\n * its map and background file. The pick is kept for the background re-reads (readMapTFS after "
             "battles,\n * evolutions, menus) until the next map load, so the picture always matches the loaded map. */\n"
-            "typedef struct {\n\tint16_t screen;\n\tuint16_t trigger;\n\tchar *file;\n} Dw12MapVariant;\n\n"
+            + ("/* A row's 'also' (not 0): a second trigger that must be set too. */\n" if also else "")
+            + "typedef struct {\n\tint16_t screen;\n\tuint16_t trigger;\n" + ("\tuint16_t also;\n" if also else "")
+            + "\tchar *file;\n} Dw12MapVariant;\n\n"
             f"Dw12MapVariant DW12_MAP_VARIANTS[{len(variants)}] = {{\n{rows}}};\n"
             "int16_t DW12_MAP_VARIANT_SCREEN = -1; /* initialized: new .bss is dropped (G7) */\n"
             "char *DW12_MAP_VARIANT_FILE = \"\";\n\n"
@@ -81,7 +87,9 @@ def map_variants(s, variants):
             "void dw12PickMapFile(int32_t mapId)\n{\n\tint32_t i;\n\n\tDW12_MAP_VARIANT_SCREEN = mapId;\n"
             "\tDW12_MAP_VARIANT_FILE = MAP_ENTRIES[mapId].filename;\n"
             f"\tfor (i = 0; i < {len(variants)}; i++) {{\n"
-            "\t\tif (DW12_MAP_VARIANTS[i].screen == mapId && isTriggerSet(DW12_MAP_VARIANTS[i].trigger)) {\n"
+            "\t\tif (DW12_MAP_VARIANTS[i].screen == mapId && isTriggerSet(DW12_MAP_VARIANTS[i].trigger)"
+            + (" &&\n\t\t    (DW12_MAP_VARIANTS[i].also == 0 || isTriggerSet(DW12_MAP_VARIANTS[i].also))" if also else "")
+            + ") {\n"
             "\t\t\tDW12_MAP_VARIANT_FILE = DW12_MAP_VARIANTS[i].file;\n\t\t\tbreak;\n\t\t}\n\t}\n}\n\n"
             "char *dw12MapFile(int32_t mapId)\n{\n\tif (mapId == DW12_MAP_VARIANT_SCREEN) {\n"
             "\t\treturn DW12_MAP_VARIANT_FILE;\n\t}\n\treturn MAP_ENTRIES[mapId].filename;\n}\n\n")
@@ -131,6 +139,10 @@ def script_interp(s):
                   f"their own script (section "
                   f"0x{HEAD_SECTION:X}) */\nuint16_t DW12_SCREEN_SCRIPT[{hi - lo + 1}] = {{ {table} }};\n\n"
                   "// clang-format off\nvoid runMapHeadScript(section)\n\tuint8_t section;\n// clang-format on\n{\n"
+                  "\t/* dw12 G9: the arrival exit for map heads (pstat 0xD1: no retail or mod script uses it; not\n"
+                  "\t * saved, >= 0x23): Jijimon's houses tell the door (exit 0) from the lost-life / rescue scenes\n"
+                  "\t * (DOOA / MURD setDeathMap: exit 1) */\n"
+                  "\twritePStat(0xd1, CURRENT_EXIT);\n"
                   f"\tif (section >= {lo} && section <= {hi} && DW12_SCREEN_SCRIPT[section - {lo}] != 0) {{\n"
                   f"\t\tcallScriptSection(DW12_SCREEN_SCRIPT[section - {lo}], 0x{HEAD_SECTION:X}, 1);\n"
                   "\t} else {\n\t\tcallScriptSection(0, section, 1);\n\t}\n\ttickScript();\n}")

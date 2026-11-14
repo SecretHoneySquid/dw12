@@ -20,7 +20,11 @@ def main():
         root = Path(__file__).resolve().parents[2]
         return ([x for slot, f in sp.get("held_poses", {}).items() for x in ("--held-pose", f"{slot}={root / f}")]
                 # "anim_frames": {"0x06": "work/species/x.frames.json"}: baked animations in empty slots
-                + [x for slot, f in sp.get("anim_frames", {}).items() for x in ("--anim-frames", f"{slot}={root / f}")])
+                + [x for slot, f in sp.get("anim_frames", {}).items() for x in ("--anim-frames", f"{slot}={root / f}")]
+                # "slot_frames": {"0x02": "work/species/x.frames.json"}: baked animations in place of template slots'
+                + [x for slot, f in sp.get("slot_frames", {}).items() for x in ("--slot-frames", f"{slot}={root / f}")]
+                # "slot_same": {"0x36": "0x34"}: a slot that plays an earlier slot's built animation
+                + [x for slot, src in sp.get("slot_same", {}).items() for x in ("--slot-same", f"{slot}={src}")])
 
     def run(sp):
         root = Path(__file__).resolve().parents[2]
@@ -35,7 +39,10 @@ def main():
                 + (["--eye-rim", str(sp["eye_rim"])] if sp.get("eye_rim") else []) \
                 + (["--eye-push", str(sp["eye_push"])] if sp.get("eye_push") is not None else []) \
                 + (["--foot-ik"] if sp.get("foot_ik") else []) + held(sp) \
-                + (["--tech-clips", sp["tech_clips"]] if sp.get("tech_clips") else [])
+                + (["--tech-clips", sp["tech_clips"]] if sp.get("tech_clips") else []) \
+                + (["--techs", ",".join(sp["techs"])] if sp.get("techs") else []) \
+                + (["--anchor-bones", ",".join(map(str, sp["anchor_bones"]))] if sp.get("anchor_bones") else []) \
+                + (["--max-bones", str(sp["max_bones"])] if sp.get("max_bones") else [])
             r = subprocess.run(cmd, capture_output=True, text=True)
             return sp["stem"], r.returncode, (r.stdout.strip() or r.stderr.strip().splitlines()[-1])
         if "tama_egg" in sp:   # one of the hatch scene's Digi-Eggs (TAMA.TMD) in six parts (dw1_species_egg.py; -P -E:
@@ -60,7 +67,16 @@ def main():
             r = subprocess.run(cmd, capture_output=True, text=True)
             return sp["stem"], r.returncode, (r.stdout.strip() or r.stderr.strip().splitlines()[-1])
         cmd = [sys.executable, "-I", str(tool), a[1], sp["dw2"], a[2], a[3], str(sp["template"]), sp["stem"],
-               cfg["moveset"], str(Path(a[4]) / sp["stem"])] + ([cfg["proposal"]] if cfg.get("proposal") else [])             + (["--size", str(sp["size"])] if sp.get("size") else []) + held(sp)
+               cfg["moveset"], str(Path(a[4]) / sp["stem"])] + ([cfg["proposal"]] if cfg.get("proposal") else []) \
+            + (["--size", str(sp["size"])] if sp.get("size") else []) + held(sp) \
+            + (["--name", sp["name"]] if sp.get("name") else []) \
+            + (["--recolour", sp["recolour"]] if sp.get("recolour") else []) \
+            + (["--max-mmd", str(sp["max_mmd"])] if sp.get("max_mmd") else []) \
+            + (["--techs", ",".join(sp["techs"])] if sp.get("techs") else []) \
+            + (["--anchor-bones", ",".join(map(str, sp["anchor_bones"]))] if sp.get("anchor_bones") else []) \
+            + (["--max-bones", str(sp["max_bones"])] if sp.get("max_bones") else [])
+            # a DW2 name / colours / list replaced; "anchor_bones": [1]: more tech anchors; "max_bones": a partner
+            # skeleton past the PS1's 34 bones (dw1_new_species.py)
         r = subprocess.run(cmd, capture_output=True, text=True)
         return sp["stem"], r.returncode, (r.stdout.strip() or r.stderr.strip().splitlines()[-1])
 
@@ -68,6 +84,14 @@ def main():
         results = list(ex.map(run, [sp for sp in cfg["species"] if only is None or sp["stem"] in only]))
     for stem, rc, msg in results:
         print(f"{'OK  ' if rc == 0 else 'FAIL'} {stem}: {msg}")
+    # the V-pet flat sprites (vpet_sprites.py) back into the live build's rebuilt textures (a scratch build would
+    # record its own spots in work/out/vpet)
+    repo = Path(__file__).resolve().parents[2]
+    vpet = repo / "work/out/vpet"
+    again = [stem for stem, rc, _ in results if rc == 0 and (vpet / f"{stem}.json").exists()]
+    if again and Path(a[4]).resolve() == (repo / "work/out/species").resolve():
+        subprocess.run([sys.executable, "-P", "-E", str(Path(__file__).parent / "vpet_sprites.py"), "apply", a[4],
+                        str(vpet)] + again)
     sys.exit(1 if any(rc for _, rc, _ in results) else 0)
 
 

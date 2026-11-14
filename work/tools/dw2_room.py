@@ -4,7 +4,9 @@
 #   python dw2_room.py export <map 1-40> <out dir> [--x DIR] [--file NAME] [--lights SCREEN] [--music N]
 #          [--exit K=SCREEN:EXIT ...] [--cells VALUE:CX,CY[,W,H] ...] [--dusk F] [--night F]
 #   python dw2_room.py arena <out dir> [--x DIR] [--file NAME] [--lights SCREEN] [--music N] [--exit 0=SCREEN:EXIT]
-#          [--boss TYPE] [--boss-z Z] [--boss-stats HP,MP,OFF,DEF,SPD,BRN[,BITS] | max] [--npc TYPE:X:Z[:SECTION] ...] [--dist N] [--proj N] [--tiles W,H]
+#          [--boss TYPE] [--boss-z Z] [--boss-stats HP,MP,OFF,DEF,SPD,BRN[,BITS] | max] [--boss-moves M,M,M,M]
+#          [--boss-prios P,P,P,P] [--npc TYPE:X:Z[:SECTION] ...]
+#          [--dist N] [--proj N] [--pitch DEG] [--tiles W,H]
 #          [--floor W,D,CUT] [--streaks d77|ring|none] [--rim] [--abyss DEPTH,GAIN] [--dim F[,LIGHT]] [--preview out.png]
 # export: the panorama in ONE 256-colour palette (weighted k-means over its 15-bit colours; DW1 has one CLUT per
 # picture), written 3 times (day / dusk / night; the screen is indoor, so DW1 only loads the first; --dusk / --night
@@ -21,7 +23,9 @@
 # --floor W,D,CUT lays D77's floor tile (same quad, UVs, palette) W x D times, an octagon whose four corners step in
 # CUT tiles (D77's own floor is 12, 14, 3); --tiles W,H the picture in 128-px tiles (default 5 x 4; the game holds 35
 # cells, 31 drawn tiles in its 512 KB .TFS buffer, 11 x 8 at most for its scrolling); --proj the projection (default
-# 720; with --dist a longer lens keeps far characters big); --boss-z the boss's z (default the far row - 700).
+# 720; with --dist a longer lens keeps far characters big); --pitch the camera's downward angle in degrees (default
+# ARENA_VIEW's 42; steeper shows more of the floor around the characters); --boss-z the boss's z (default the far
+# row - 700).
 # --streaks: d77 the model's own streak panels (default), ring D77's panels (1000 x 400 units, the same UVs: each
 # 400-unit level shows its quarter of the streak texture) on a ring 700 units out from the floor from 1200 above to
 # 1600 below it (the near side only below: nothing hangs over the floor's near edge) plus a dimmer ring 2300 out,
@@ -32,8 +36,12 @@
 # (default (1 + F) / 2, so the edge stays lit), the rim's line as it is (the user, 2026-10-21: "a little bit darker":
 # 0.75). --boss-stats: the boss's HP, MP,
 # Offense, Defense, Speed, Brains and Bits (default BOSS_NPC's, after MGEN99's Machinedramon but weaker: 2500, 2500,
-# 250, 200, 180, 200, 5000; max: the caps 9999, 9999, 999, 999, 999, 999 and 9999 Bits); techniques and the rest of
-# the record stay. arena.json (written with every arena):
+# 250, 200, 180, 200, 5000; max: the caps 9999, 9999, 999, 999, 999, 999 and 9999 Bits; HP and MP may go up to
+# 32767, the record's int16: the battle code works with HP ratios, the HP number shows 5 digits with G11's
+# g11_balance_patch_sources.py); --boss-moves: the record's four technique slots (animation ids, 46 = the type's
+# first technique, 0x2E + i plays its i-th; 255 = empty; slot 3 doubles as the finisher when it holds one) and
+# --boss-prios their weights for BTL_selectEnemyMove (an empty slot needs 0: its weight would otherwise make the boss
+# idle in a charge-up); the rest of the record stays. arena.json (written with every arena):
 # the floor, the camera, the boss and the streak rings, for the game code's table.
 # Needs numpy and PIL (--preview, --rim).
 # Layouts and camera after games/dw2 src/stag2000: Stg20_GetMapInfo (stag2000.c), Stg20_BuildMapGrid and Stg20_MapBgDraw
@@ -633,6 +641,7 @@ def arena(out, a, xdir=XDIR):
     floor = tuple(int(x) for x in opt(a, "--floor", "").split(",")) if "--floor" in a else None
     tiles = [int(x) for x in opt(a, "--tiles", "").split(",")] if "--tiles" in a else [ARENA_VIEW["width"], ARENA_VIEW["height"]]
     view = dict(ARENA_VIEW, dist=opt(a, "--dist", ARENA_VIEW["dist"], int), proj=opt(a, "--proj", ARENA_VIEW["proj"], int),
+                pitch=opt(a, "--pitch", ARENA_VIEW["pitch"], float),
                 width=tiles[0], height=tiles[1])
     if tiles[0] * tiles[1] > 35 or tiles[0] > 11 or tiles[1] > 8 or tiles[0] * tiles[1] > 31:
         sys.exit(f"--tiles {tiles}: the game holds 35 cells (31 drawn: its 512 KB .TFS buffer), 11 wide and 8 tall "
@@ -676,6 +685,16 @@ def arena(out, a, xdir=XDIR):
     stats = BOSS_MAX if stats == "max" else tuple(int(x) for x in stats.split(",")) if stats else None
     if stats and len(stats) not in (6, 7):
         sys.exit("--boss-stats HP,MP,OFF,DEF,SPD,BRN[,BITS] | max")
+    if stats and not (all(1 <= v <= 32767 for v in stats[:2]) and all(0 <= v <= 999 for v in stats[2:6])
+                      and all(0 <= v <= 32767 for v in stats[6:])):
+        sys.exit("--boss-stats: HP and MP 1-32767 (the record's int16), Off, Def, Spd, Brn 0-999, Bits 0-32767")
+    moves = [int(x, 0) for x in opt(a, "--boss-moves", "").split(",")] if "--boss-moves" in a else None
+    prios = [int(x, 0) for x in opt(a, "--boss-prios", "").split(",")] if "--boss-prios" in a else None
+    bad_moves = moves and (len(moves) != 4 or any(not (46 <= m < 46 + 16 or m == 255) for m in moves))
+    if bad_moves or (prios and (len(prios) != 4 or any(not 0 <= p <= 1000 for p in prios))):
+        sys.exit("--boss-moves M,M,M,M (46-61 or 255) --boss-prios P,P,P,P (0-1000)")
+    if moves and any(m == 255 and (prios or [BOSS_NPC[f'prio{i}'] for i in range(4)])[i] for i, m in enumerate(moves)):
+        sys.exit("--boss-moves: an empty slot (255) needs --boss-prios 0 there")
     for i, v in enumerate(a):                     # --npc TYPE:X:Z[:SECTION]: more standing NPCs, the boss's record
         if v == "--npc":
             q = [int(x) for x in a[i + 1].split(":")]
@@ -685,11 +704,14 @@ def arena(out, a, xdir=XDIR):
         if n == 0 and "--boss" in a and stats:
             npc.update(dict(zip(("hp", "mp", "offense", "defense", "speed", "brain", "bits"), stats)))
             npc.update(current_hp=npc["hp"], current_mp=npc["mp"])
+        if n == 0 and "--boss" in a:
+            npc.update({f"move{i}": m for i, m in enumerate(moves or [])} | {f"prio{i}": p for i, p in enumerate(prios or [])})
         npc = {k: npc[k] for k in M1.NPC_HEAD} | {"ai_sections": BOSS_NPC["ai_sections"], "waypoints": [[10, 0, 0]]}
         screen["entities"]["npcs"].append(npc)
         notes.append(f"NPC {n}: type {typ} at ({x}, {z}) facing the camera, talk section {section}, HP {npc['hp']} MP "
                      f"{npc['mp']} Off {npc['offense']} Def {npc['defense']} Spd {npc['speed']} Brn {npc['brain']} "
-                     f"Bits {npc['bits']}")
+                     f"Bits {npc['bits']}, moves {[npc[f'move{i}'] for i in range(4)]} weights "
+                     f"{[npc[f'prio{i}'] for i in range(4)]}")
     screen["entities"]["npc_count"] = len(screen["entities"]["npcs"])
     w, h = setup["width"] * M1.TILE, setup["height"] * M1.TILE
     M1.write_dir(out, screen, {}, (w, h, idx), bytes(coll))

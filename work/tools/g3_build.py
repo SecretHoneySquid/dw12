@@ -3,6 +3,8 @@
 #   Windows; needs WSL Ubuntu-24.04). --maps adds G9's new screens (g9_maps.py, g9_patch_sources.py); --text DIR adds
 #   the English rewrite: DIR/fixed (dialogue, dw1_text.py) and DIR/ytext (built-in text, dw1_ytext.py), e.g.
 #   --text work/out/text. --egg-chance N: the secret Tsumemon egg's odds in percent (G10; default 20, tests use 100).
+#   --mega-cup-daily: for testing the Mega Cup (G12): on every day's schedule, and today's cups open to sign up for
+#   at any hour (retail: until 10 am).
 import json
 import shutil
 import subprocess
@@ -26,7 +28,8 @@ FIRST_FREE = 0x27978            # first sector after the retail files (where G1 
 OVERLAYS = {"EVL_REL.BIN": 0x9030, "TRN_REL.BIN": 0x6CFC, "TRN2_REL.BIN": 0x5590,   # G1 sizes; re-measured each build
             "DOO2_REL.BIN": 0xB6EC, "DOOA_REL.BIN": 0x78AC,                       # G8 (retail sizes)
             "FISH_REL.BIN": 0xD96C, "KAR_REL.BIN": 0x101EC,                       # the built-in text rewrite
-            "BTL_REL.BIN": 0x2349C, "STD_REL.BIN": 0x2D3E8}                       # (--text) can change these
+            "BTL_REL.BIN": 0x2349C, "STD_REL.BIN": 0x2D3E8,                       # (--text) can change these
+            "DGET_REL.BIN": 0x14F8}                                               # G12: the Mega Cup's checks
 TAMA = ("TAMA.TMD", "TAMA.TIM")  # G8: the egg files with a fifth egg (dw1_tama.py), same sizes as retail
 WSL = ["wsl", "-d", "Ubuntu-24.04", "--"]
 
@@ -103,6 +106,12 @@ def build():
     # directory sector and shift the whole disc. The game finds MMDs through FILE_OFFSET_TABLE only.
     MODS.mkdir(parents=True, exist_ok=True)
     alltim = G1_MODS.joinpath("ALLTIM.TIM").read_bytes() + b"".join((SPECIES_BUILD / s / f"{s}.TIM").read_bytes() for s in stems)
+    veed_tim = ROOT / "work/out/vpet_veed/VEED/VEED.TIM"   # Veedramon's texture with its V-pet flat sprite
+    if veed_tim.exists():                                  # (vpet_sprites.py veed: slot 180 of G1's ALLTIM, written into)
+        veed = veed_tim.read_bytes()
+        if len(veed) != 9 * 2048:
+            sys.exit(f"{veed_tim}: {len(veed)} B, a texture slot is {9 * 2048}")
+        alltim = alltim[:180 * len(veed)] + veed + alltim[181 * len(veed):]
     (MODS / "ALLTIM.TIM").write_bytes(alltim)
     members = [("VEED", G1_MODS / "VEED.MMD")] + [(s, SPECIES_BUILD / s / f"{s}.MMD") for s in stems]
     box, offsets = bytearray(), {}
@@ -110,9 +119,11 @@ def build():
         data = species_mmd(path)
         offsets[stem] = (len(box) // 2048, len(data), data)
         box += data + bytes(-len(data) % 2048)
-    # G6: new tech effect blocks (0x5000 bytes = 10 sectors each, ids 122+ in order) follow the MMDs
+    # G6: new tech effect blocks (0x5000 bytes = 10 sectors each, ids 122+ in order, then the retail ids taken over in
+    # order: g6_patch_sources.py's efe.c mapping) follow the MMDs
     techs_json = ROOT / "work/species/new_techs.json"
-    techs = sorted(json.loads(techs_json.read_text(encoding="utf-8"))["techs"], key=lambda t: t["id"])         if techs_json.exists() else []
+    techs = sorted(json.loads(techs_json.read_text(encoding="utf-8"))["techs"], key=lambda t: (t["id"] < 122, t["id"])) \
+        if techs_json.exists() else []
     efe_first, efe_blocks = len(box) // 2048, b""
     for t in techs:
         out_efe = MODS / f"T{t['id']}.EFE"
@@ -222,6 +233,22 @@ def build():
         # G11: a won fight's drops into the Item Bank (Digimon routine 13; the tower, the Rift Chamber and the Data
         # Arena call it after their fights, so it is always in: without it they would only lose the drops, silently)
         print(run([sys.executable, "-I", str(TOOLS / "g11_bank_patch_sources.py"), str(DW1)]).strip())
+        # G11: retail US text layout bugs in code: the battle-end MP Consumption Bonus message (it never closed: a
+        # soft-lock) and the sleep menu's cut "Save and go to sleep"
+        print(run([sys.executable, "-I", str(TOOLS / "g11_textfix_patch_sources.py"), str(DW1)]).strip())
+        if all(s in stems for s in ("SABR", "WARG", "DIAB", "MGRU", "SERA", "MAGN")) and cfg.get("proposal"):
+            # G12: the Mega Cup (arena cup 23) and the new Digimon in the retail cups
+            print(run([sys.executable, "-I", str(TOOLS / "g12_megacup_patch_sources.py"), str(DW1), str(SPECIES),
+                       str(ROOT / cfg["proposal"])] + (["--daily"] if "--mega-cup-daily" in a else [])).strip())
+            # G13: the new Digimon's V-pet sprites (vpet_sprites.py): the battle's flat sprite and the bracket's icons
+            print(run([sys.executable, "-I", str(TOOLS / "g13_vpet_patch_sources.py"), str(DW1), str(SPECIES),
+                       str(ROOT / "work/out/vpet")]).strip())
+        if all(s in stems for s in ("SABR", "WARG", "DIAB", "DIAX")):   # G11: battle balance (partner Megas at the
+            # caps deal x1.10 / take x0.90, the final boss DIAX deals x1.20; BTL_calculateDamage calls main)
+            print(run([sys.executable, "-I", str(TOOLS / "g11_balance_patch_sources.py"), str(DW1), str(SPECIES)]).strip())
+        # G14: the arena / Battle Mode fight camera framed for big fighters; techs a hit interrupts only early on
+        print(run([sys.executable, "-I", str(TOOLS / "g14_battle_patch_sources.py"), str(DW1),
+                   str(ROOT / "work/species/new_techs.json"), str(SPECIES), str(SPECIES_BUILD)]).strip())
         if g9:   # G9: new screens' rows, names, file table entries, map heads (and the rewritten scripts)
             print(run([sys.executable, "-I", str(TOOLS / "g9_patch_sources.py"), str(DW1), str(g9_dir / "g9_manifest.json"),
                        "--base", str(lba["DW12.BIN"][0] + g9_first)]).strip())
@@ -240,8 +267,8 @@ def build():
                 # G11: the Data Arena's falling data, drawn and moved by the game (after the eyes: it hooks in
                 # behind theirs; screen 243's map folder made with dw2_room.py arena --streaks none)
                 print(run([sys.executable, "-I", str(TOOLS / "g11_arena_patch_sources.py"), str(DW1), reg]).strip())
-                # G11: File City's ground details from 2 tower wins: black data puddles and circuit traces pulsing
-                # toward the south exit (after the arena: it hooks the end of renderMapOverlays behind theirs)
+                # G11: File City's ground details from 3 tower wins: the black data puddle in File City South's crack
+                # (the circuit pulses: out) (after the arena: it hooks the end of renderMapOverlays behind theirs)
                 print(run([sys.executable, "-I", str(TOOLS / "g11_details_patch_sources.py"), str(DW1), reg]).strip())
         if "--text" in a and (ROOT / a[a.index("--text") + 1] / "ytext").is_dir():   # built-in text rewrite
             print(run([sys.executable, "-I", str(TOOLS / "dw1_ytext.py"), "patch", str(DW1),

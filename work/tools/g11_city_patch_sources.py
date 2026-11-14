@@ -1,7 +1,7 @@
-# G11: File City's corruption in the game code: as the Battle Tower's floors are beaten its Fresh residents become Tsumemon, its In-Training residents Keramon, and its outdoor screens look like night by day and play Overdell's music, until Diaboromon is beaten.
+# G11: File City's corruption in the game code: as the Battle Tower's floors are beaten its Fresh residents become Kuramon, its In-Training residents Tsumemon, its Rookie residents Keramon (the line's restage, 2026-11-12; before: Fresh Tsumemon, In-Training Keramon), and its outdoor screens look like night by day and play Overdell's music, until Diaboromon is beaten.
 #   python g11_city_patch_sources.py <dw1 decomp root> <species.json> [--fresh-triggers 790]
 #       [--training-triggers 793] [--dark-triggers 793] [--gloom-triggers 796] [--end-trigger 789] [--city-bgm 0x1C]
-#       [--dark-bgm 0x05] [--slow-turn 121:0x20] [--tsumemon-types 16] [--keramon-types 140] [--npc-scale 121:0.8]
+#       [--dark-bgm 0x05] [--rookie-triggers 796] [--slow-turn 121:0x20] [--tsumemon-types 16] [--keramon-types 140] [--npc-scale 121:0.8]
 #       [--fountain-strength strong]
 # Applies after G9 (needs DW12_MAP_VARIANT_SCREEN, the screen loadMap is loading: set before the map's NPC records are
 # read, while CURRENT_SCREEN is still the old screen; the map head's ops run after loadMap, so they see the same id).
@@ -79,6 +79,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import dw1_src_edit as G  # noqa: E402
+import dw1_script_asm as A  # noqa: E402
 
 a = sys.argv[1:]
 G.root = Path(a[0])
@@ -87,6 +88,12 @@ stems = [sp["stem"] for sp in species]
 if "TSUM" not in stems or "KERA" not in stems:
     sys.exit("species.json lists no TSUM / KERA: nothing to do")
 TSUM, KERA = 181 + stems.index("TSUM"), 181 + stems.index("KERA")   # as g3_patch_sources.py numbers them
+# The line's restage (the user, 2026-11-12: "yes, then 7 wins turns rookies into keramon"): with Kuramon in
+# species.json the stages follow the line's levels: Fresh residents Kuramon (1 win), In-Training Tsumemon (4 wins),
+# Rookie residents Keramon (7 wins). Without it, the old mapping (Fresh Tsumemon, In-Training and Elecmon Keramon).
+KURA = 181 + stems.index("KURA") if "KURA" in stems else None
+RESTAGED = KURA is not None
+FRESH_TO, TRAINING_TO = (KURA, TSUM) if RESTAGED else (TSUM, KERA)
 
 
 def opt(k, d):
@@ -99,6 +106,7 @@ def opt_list(k, d):
 
 FRESH_TRIGGERS = opt_list("--fresh-triggers", [790])         # 1 tower win
 TRAINING_TRIGGERS = opt_list("--training-triggers", [793])   # 4 tower wins
+ROOKIE_TRIGGERS = opt_list("--rookie-triggers", [796])       # 7 tower wins (the restage: Rookie residents)
 DARK_TRIGGERS = opt_list("--dark-triggers", [793])           # 4 wins: night by day
 GLOOM_TRIGGERS = opt_list("--gloom-triggers", [796])         # 7 wins: Overdell's music, the mist
 END = opt("--end-trigger", 789)
@@ -246,8 +254,10 @@ def rgb15(c, semi=True):
 
 SLOW_TYPE, SLOW_SPEED = ([int(x, 0) for x in a[a.index("--slow-turn") + 1].split(":")] if "--slow-turn" in a
                          else [121, 0x20])   # Cherrymon
-TSUMEMON_TYPES = opt_list("--tsumemon-types", [16])   # the market's Tsunomon: Tsumemon from 1 win, Keramon from 4
-KERAMON_TYPES = opt_list("--keramon-types", [140])    # the market's Elecmon (NPC type 140): Keramon from 4 wins
+# before the restage: the market's Tsunomon was Tsumemon from 1 win (Keramon from 4), the market's Elecmon (NPC type
+# 140) Keramon from 4 wins. Restaged, both follow their levels (Tsunomon an In-Training, Elecmon a Rookie).
+TSUMEMON_TYPES = opt_list("--tsumemon-types", [] if RESTAGED else [16])
+KERAMON_TYPES = opt_list("--keramon-types", [] if RESTAGED else [140])
 SCALE_TYPE, SCALE = ((int(a[a.index("--npc-scale") + 1].split(":")[0], 0), float(a[a.index("--npc-scale") + 1].split(":")[1]))
                      if "--npc-scale" in a else (121, 0.8))   # Cherrymon at 0.8
 SCALE_FX = round(SCALE * 0x1000)
@@ -256,6 +266,25 @@ SCALE_FX = round(SCALE * 0x1000)
 # nowhere there and is listed for completeness.
 FRESH = [1, 15, 29, 43]       # Botamon, Punimon, Poyomon, Yuramon
 TRAINING = [2, 16, 30, 44]    # Koromon, Tsunomon, Tokomon, Tanemon
+# The Rookie residents (restaged: Keramon from 7 wins): the partner Rookies and their story-NPC copies (DIGIMON_DATA level
+# 3); File City's records and map heads use Betamon 128, Gabumon 139, Elecmon 140, Patamon 151, Kunemon 152, Biyomon
+# 163, Palmon 164, Penguinmon 176 and Agumon 3 (the opening). The wild Rookies (types 67-113, 125) live nowhere there.
+# Keramon (Patamon's slot layout) lacks slots 0x1C-0x1E that some of them have; the only File City script that plays
+# one on a Rookie is the Item Shop clerk's pose (script 176: PLAY_ANIMATION 0x1C, no wait): a missing slot leaves the
+# idle playing (startAnimation returns), so nothing waits on it.
+# Gabumon (17, and the story copy 139 in the Treasure Hunt room, screen 209) never: he becomes the Library's librarian
+# (the user, 2026-11-12: "Gabumon must never turn into Keramon").
+ROOKIE = ([3, 4, 18, 31, 32, 45, 46, 57, 128, 140, 151, 152, 163, 164, 176] if RESTAGED else [])
+# While they are Keramon they only say "..." (the user, 2026-11-12: "Keramon could just say '...'"): a plain TEXT box
+# whose speaker is an NPC of type Keramon on File City's screens with the Rookie triggers set shows "..." instead
+# (script_interp.c, SHOW_TEXTBOX: the box is built from the script's text as before, which moves the script on, then
+# rebuilt from DW12_CITY_HUSH). Menus (SELECT's lines) and the services behind them are untouched: a shop clerk says
+# "..." and his shop opens as before. Only Rookie residents are Keramon on these screens (the In-Training ones are
+# Tsumemon since the restage), and the partner never owns a resident's box.
+HUSH = A.encode_text("...", "hush") + A.END_TEXT
+# Except the market's Elecmon (talk 10 on the market screens): his own Keramon lines ("Where did the lights go?",
+# market.dws section 0xA) stay (the user, 2026-11-14: "Where did the lights go is fine").
+HUSH_KEEP_OWNER = 0x0A
 
 # File City's screens, chosen by their loading names (MAP_ENTRIES' loadingName -> MAP_NAME_PTR, text/main/map.yaml):
 #   FILE_CITY: 168-179 (TWNA02-13: the plaza, one screen per stage of the city's growth), 204 (TWNA01, the plaza),
@@ -288,8 +317,8 @@ DRILL_TYPE, DRILL_SCREENS, DRILL_TRIGGER, DRILL_BIAS = 158, (180, 203), 718, 12
 
 CODE = f"""/* dw12 G11: File City's corruption (work/tools/g11_city_patch_sources.py). As the Battle Tower's floors are
    beaten (floor N: trigger 790 + N - 1) and until Diaboromon is beaten (trigger {END}), on File City's screens: Fresh residents
-   are Tsumemon (type {TSUM}; any of triggers {c_list(FRESH_TRIGGERS)}), In-Training residents Keramon (type {KERA};
-   any of {c_list(TRAINING_TRIGGERS)}); with any of {c_list(DARK_TRIGGERS)} the outdoor screens look like night by day
+   are type {FRESH_TO} (any of triggers {c_list(FRESH_TRIGGERS)}), In-Training residents type {TRAINING_TO} (any of
+   {c_list(TRAINING_TRIGGERS)}){f", Rookie residents Keramon (type {KERA}; any of {c_list(ROOKIE_TRIGGERS)})" if ROOKIE else ""}; with any of {c_list(DARK_TRIGGERS)} the outdoor screens look like night by day
    (dusk stays dusk); with any of {c_list(GLOOM_TRIGGERS)} the music is Overdell's (font {DARK_BGM:#04x} for {CITY_BGM:#04x}). The clock and every
    schedule stay as they are. */
 uint8_t DW12_CITY_SCREENS[{len(SCREENS)}] = {{
@@ -300,6 +329,8 @@ uint8_t DW12_CITY_TRAINING[{len(TRAINING + KERAMON_TYPES)}] = {{ {c_list(TRAININ
 uint8_t DW12_CITY_EARLY[{max(len(TSUMEMON_TYPES), 9)}] = {{ {c_list(TSUMEMON_TYPES)} }}; /* Tsumemon from the Fresh triggers */
 uint16_t DW12_CITY_FRESH_TRIGGERS[{len(FRESH_TRIGGERS)}] = {{ {c_list(FRESH_TRIGGERS)} }};
 uint16_t DW12_CITY_TRAINING_TRIGGERS[{len(TRAINING_TRIGGERS)}] = {{ {c_list(TRAINING_TRIGGERS)} }};
+uint8_t DW12_CITY_ROOKIE[{max(len(ROOKIE), 1)}] = {{ {c_list(ROOKIE) or 0} }}; /* the restage: Keramon from the Rookie triggers */
+uint16_t DW12_CITY_ROOKIE_TRIGGERS[{len(ROOKIE_TRIGGERS)}] = {{ {c_list(ROOKIE_TRIGGERS)} }};
 uint16_t DW12_CITY_DARK_TRIGGERS[{len(DARK_TRIGGERS)}] = {{ {c_list(DARK_TRIGGERS)} }};
 uint16_t DW12_CITY_GLOOM_TRIGGERS[{len(GLOOM_TRIGGERS)}] = {{ {c_list(GLOOM_TRIGGERS)} }};
 int32_t dw12CityAffected(void);
@@ -341,11 +372,16 @@ int32_t dw12CityType(int32_t type)
 \t}}
 \tfor (i = 0; i < {len(FRESH)}; i++) {{
 \t\tif (type == DW12_CITY_FRESH[i] && dw12CityAny(DW12_CITY_FRESH_TRIGGERS, {len(FRESH_TRIGGERS)})) {{
-\t\t\treturn {TSUM};
+\t\t\treturn {FRESH_TO};
 \t\t}}
 \t}}
 \tfor (i = 0; i < {len(TRAINING + KERAMON_TYPES)}; i++) {{
 \t\tif (type == DW12_CITY_TRAINING[i] && dw12CityAny(DW12_CITY_TRAINING_TRIGGERS, {len(TRAINING_TRIGGERS)})) {{
+\t\t\treturn {TRAINING_TO};
+\t\t}}
+\t}}
+\tfor (i = 0; i < {len(ROOKIE)}; i++) {{
+\t\tif (type == DW12_CITY_ROOKIE[i] && dw12CityAny(DW12_CITY_ROOKIE_TRIGGERS, {len(ROOKIE_TRIGGERS)})) {{
 \t\t\treturn {KERA};
 \t\t}}
 \t}}
@@ -355,6 +391,32 @@ int32_t dw12CityType(int32_t type)
 \t\t}}
 \t}}
 \treturn type;
+}}
+
+/* "..." in the game's text code, ended as a TEXT op's text (dw1_script_asm.py): what a Rookie resident turned Keramon
+   says instead of each of its text boxes */
+uint8_t DW12_CITY_HUSH[{len(HUSH)}] = {{ {", ".join(f"0x{x:02x}" for x in HUSH)} }};
+uint8_t scriptIdToEntityId(int32_t scriptId);
+
+/* 1 when a text box of this owner (a script's dialogue owner: a talk id below 0xC8) is a Rookie resident's that the
+   corruption turned into Keramon (type {KERA}): File City's screens, any of the Rookie triggers, an NPC of that type */
+int32_t dw12CityHush(int32_t owner)
+{{
+\tuint8_t slot;
+
+\tif (owner < 0 || owner >= 0xc8 || {len(ROOKIE)} == 0 || !dw12CityAffected() ||
+\t    !dw12CityAny(DW12_CITY_ROOKIE_TRIGGERS, {len(ROOKIE_TRIGGERS)})) {{
+\t\treturn 0;
+\t}}
+\t/* the market's Elecmon keeps his own Keramon lines ("Where did the lights go?") */
+\tif (owner == {HUSH_KEEP_OWNER:#04x} && CURRENT_SCREEN >= {MARKET[0]} && CURRENT_SCREEN <= {MARKET[1]}) {{
+\t\treturn 0;
+\t}}
+\tslot = scriptIdToEntityId(owner);
+\tif (slot < 2 || slot == 0xff || ENTITY_TABLE[slot] == NULL) {{
+\t\treturn 0;
+\t}}
+\treturn ENTITY_TABLE[slot]->type == {KERA};
 }}
 
 /* type {SCALE_TYPE}'s retail radius and height (kept at the first set-up; 0: not yet), the scale in File City (0x1000 = 1)
@@ -463,7 +525,8 @@ PROTOS = ("int32_t dw12CityType(int32_t type); /* dw12 G11: File City's corrupti
           "int32_t dw12CityDark(void);\nint32_t dw12CityGloom(void);\nint32_t dw12CityBgm(int32_t font);\n"
           "int32_t dw12CityTurnSpeed(int32_t type, int32_t speed);\nint32_t dw12CityScale(int32_t type);\n"
           "void dw12CityLight(MATRIX *m, int32_t type, int32_t scale);\n"
-          "void dw12DrillBias(int32_t instanceId, int32_t on);\n")
+          "void dw12DrillBias(int32_t instanceId, int32_t on);\n"
+          "int32_t dw12CityHush(int32_t owner);\nextern uint8_t DW12_CITY_HUSH[];\n")
 
 
 def map_c(s):
@@ -690,6 +753,14 @@ def script_interp_c(s):
     s = G.rep(s, "\t\tscriptSetDigimon(byteArg1, byteArg2, byteArg3);\n",
               "\t\tscriptSetDigimon(dw12CityType(byteArg1), byteArg2, byteArg3);" + note)
     s = G.rep(s, "\t\tscriptUnloadModel(byteArg1);\n", "\t\tscriptUnloadModel(dw12CityType(byteArg1));" + note)
+    # a Rookie resident turned Keramon says "..." (dw12CityHush, map.c): the box is built from the script's text first
+    # (that moves the script past it), then again from DW12_CITY_HUSH over it
+    s = G.rep(s, "\t\t\tshowTextbox(0, CURRENT_DIALOGUE_OWNER);\n\t\t}\n\t\tlongjmp(SCRIPT_JMP_BUF, 2);\n",
+              "\t\t\tshowTextbox(0, CURRENT_DIALOGUE_OWNER);\n"
+              "\t\t\tif (dw12CityHush(CURRENT_DIALOGUE_OWNER)) { /* dw12 G11: a Keramon resident only says \"...\" */\n"
+              "\t\t\t\tuint8_t *dw12Next = SCRIPT_POINTER;\n\n"
+              "\t\t\t\tSCRIPT_POINTER = DW12_CITY_HUSH;\n\t\t\t\tshowTextbox(0, CURRENT_DIALOGUE_OWNER);\n"
+              "\t\t\t\tSCRIPT_POINTER = dw12Next;\n\t\t\t}\n\t\t}\n\t\tlongjmp(SCRIPT_JMP_BUF, 2);\n")
     # playBGM: every SET_BGM and the replays of ACTIVE_BGM_FONT (after a won battle, after the jukebox)
     return G.rep(s, "\tfont = bgmId;\n\tif (font == 0xff) {\n\t\tresetBGM();\n\t\treturn;\n\t}\n\n"
                     "\thandleMusicOverride(&font, &variant);\n",
@@ -749,8 +820,8 @@ G.edit("src/main/model.c", model_c)
 G.edit("src/main/overworld.c", overworld_c)
 G.edit("src/main/script_interp.c", script_interp_c)
 G.edit("src/main/partner.c", partner_c)
-print(f"G11 city: {len(SCREENS)} File City screens; Fresh -> {TSUM} (triggers {FRESH_TRIGGERS}), In-Training -> {KERA} "
-      f"({TRAINING_TRIGGERS}); dark look ({DARK_TRIGGERS}); music {CITY_BGM:#04x} -> {DARK_BGM:#04x} and mist "
+print(f"G11 city: {len(SCREENS)} File City screens; Fresh -> {FRESH_TO} (triggers {FRESH_TRIGGERS}), In-Training -> "
+      f"{TRAINING_TO} ({TRAINING_TRIGGERS})" + (f", Rookie -> {KERA} ({ROOKIE_TRIGGERS})" if ROOKIE else "") + f"; dark look ({DARK_TRIGGERS}); music {CITY_BGM:#04x} -> {DARK_BGM:#04x} and mist "
       f"({GLOOM_TRIGGERS}); "
       f"type {SLOW_TYPE} turns {SLOW_SPEED:#04x} a tick; types {TSUMEMON_TYPES} Tsumemon early, {KERAMON_TYPES} Keramon too; "
       f"type {SCALE_TYPE} at {SCALE} ({SCALE_FX:#06x}); fountain {FOUNTAIN_STRENGTH}; off from trigger {END}")

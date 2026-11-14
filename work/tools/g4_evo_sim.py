@@ -20,8 +20,10 @@ def new_req(q, ids):
     b = q.get("bonus", {})
     bat = b.get("battles")
     hap = b.get("happiness", -1)   # G10: "<N" = below N
-    return {"stats": {k: (v // 10 if k in ("hp", "mp") else v) for k, v in q["stats"].items()},
-            "care": int(q["care"].lstrip("<>=")), "max_care": q["care"].startswith("<="), "weight": q["weight"],
+    daily = bool(q.get("daily"))   # 2026-11-12 (flag 0x40): care mistakes and weight not checked (count as met)
+    care = q.get("care", "-1")
+    return {"stats": {k: (v // 10 if k in ("hp", "mp") else v) for k, v in q["stats"].items()}, "daily": daily,
+            "care": int(care.lstrip("<>=")), "max_care": care.startswith("<="), "weight": q.get("weight", -1),
             "from": ids.get(b.get("from"), -1), "discipline": b.get("discipline", -1),
             "happiness": int(hap[1:]) if isinstance(hap, str) else hap, "happiness_below": isinstance(hap, str),
             "battles": int(bat.lstrip("<>=")) if bat else -1, "max_battles": bool(bat and bat.startswith("<=")),
@@ -31,6 +33,8 @@ def new_req(q, ids):
 def points(req, cur, p):
     pts = (p["care"] <= req["care"]) if req["max_care"] else (p["care"] >= req["care"])
     pts += abs(p["weight"] - req["weight"]) <= 5
+    if req.get("daily"):   # flag 0x40 (Infermon -> Diaboromon): care and weight count as met
+        pts = 2
     pts += all(p[k] >= v for k, v in req["stats"].items())
     happy = (p["happiness"] < req["happiness"]) if req.get("happiness_below") else (p["happiness"] >= req["happiness"])
     bonus = (req["from"] != -1 and cur == req["from"]) or (req["discipline"] != -1 and p["discipline"] >= req["discipline"]) \
@@ -102,8 +106,8 @@ def main():
 
     rng = random.Random(12)
     report = {}
-    for src in sorted(paths_after):
-        if lvl.get(src) not in (3, 4) or not paths_after[src]:
+    for src in sorted(paths_after):   # level 5: an Ultimate with a target (Infermon, checked once a day since 2026-11-12)
+        if lvl.get(src) not in (3, 4, 5) or not paths_after[src]:
             continue
         rows = {}
         for tag, paths, reqs in (("before", paths_before, reqs_before), ("after", paths_after, reqs_after)):

@@ -43,7 +43,8 @@ def h16(v):
 def req_row(level, q):
     """EvoRequirements initializer: digimon, hp, mp, off, def, spd, brn, care, weight, discipline, happiness, battles,
     techs (s16, -1 = none), flags (0x10 = care is a maximum, 0x01 = battles is a maximum; G10: 0x02 = happiness must be
-    below the value, "happiness": "<0"; 0x20 = every part needed, "all": true), pad."""
+    below the value, "happiness": "<0"; 0x20 = every part needed, "all": true; 0x40 = care mistakes and weight not
+    checked, "daily": true, 2026-11-12), pad."""
     v = {"digimon": -1, "care": -1, "weight": -1, "discipline": -1, "happiness": -1, "battles": -1, "techs": -1}
     v |= {k: -1 for k in STATS}
     flags = 0
@@ -68,6 +69,9 @@ def req_row(level, q):
             v["happiness"] = int(b["happiness"][1:])
             flags |= 0x02
         flags |= 0x20 if q.get("all") else 0
+        if q.get("daily"):   # 2026-11-12, Infermon -> Diaboromon: care mistakes and weight are not checked (flag 0x40,
+            flags |= 0x40    # g10_line_patch_sources.py: both count as met); the once-a-day timing is level 5's
+            q = {"care": "-1", "weight": -1} | q
         if "battles" in b:
             v["battles"] = int(b["battles"].lstrip("<>="))
             flags |= 1 if b["battles"].startswith("<=") else 0

@@ -30,7 +30,12 @@
    "dw2": "0x93",
    "stem": "RAID",
    "template": 22,
-   "_t": "Garurumon"
+   "_t": "Garurumon",
+   "slot_frames": {
+    "0x28": "work/species/raid_hit_front.frames.json",
+    "0x29": "work/species/raid_hit_back.frames.json"
+   },
+   "_slot_frames": "2026-11-09, the user: \"sure, same recoil for raidramon\": Garurumon's hit reactions retargeted swung his hind legs over his back (0x29) and tucked them up (0x28), as on MetalGarurumon. dw1_mgru_hits.py: a recoil from his battle stance (the template's knock-back kept). NOTES §30.93"
   },
   {
    "dw2": "0xb6",
@@ -108,8 +113,44 @@
    "dw2": "0xd5",
    "stem": "WARG",
    "template": 12,
-   "_t": "MetalGreymon (walk and run since 2026-10-14; Andromon donor for emotes, care)",
-   "size": 1.1
+   "_t": "MetalGreymon (walk and run since 2026-10-14; Andromon donor for emotes, care); his own idles, walks and run since 2026-10-28, his own care / mood / script gestures and Buster Dive since 2026-10-29, Tremar (a ground punch) and Terra Force (on Power Crane's slot) since 2026-10-31 (slot_frames: work/tools/dw1_warg_anims.py)",
+   "size": 1.1,
+   "slot_frames": {
+    "0x00": "work/species/warg_idle.frames.json",
+    "0x01": "work/species/warg_idle.frames.json",
+    "0x02": "work/species/warg_walk.frames.json",
+    "0x03": "work/species/warg_slow_walk.frames.json",
+    "0x04": "work/species/warg_run.frames.json",
+    "0x05": "work/species/warg_happy.frames.json",
+    "0x07": "work/species/warg_unhappy.frames.json",
+    "0x08": "work/species/warg_eat.frames.json",
+    "0x09": "work/species/warg_sleep_sit.frames.json",
+    "0x0a": "work/species/warg_toilet.frames.json",
+    "0x0b": "work/species/warg_praise.frames.json",
+    "0x0c": "work/species/warg_scold.frames.json",
+    "0x0d": "work/species/warg_refuse.frames.json",
+    "0x0e": "work/species/warg_sick.frames.json",
+    "0x0f": "work/species/warg_hungry.frames.json",
+    "0x10": "work/species/warg_toilet_need.frames.json",
+    "0x11": "work/species/warg_sleepy.frames.json",
+    "0x12": "work/species/warg_tired.frames.json",
+    "0x13": "work/species/warg_unhappy_mood.frames.json",
+    "0x15": "work/species/warg_get_up.frames.json",
+    "0x16": "work/species/warg_nod.frames.json",
+    "0x17": "work/species/warg_dizzy.frames.json",
+    "0x18": "work/species/warg_ready.frames.json",
+    "0x19": "work/species/warg_scold_sulk.frames.json",
+    "0x1b": "work/species/warg_push.frames.json",
+    "0x1c": "work/species/warg_jab.frames.json",
+    "0x21": "work/species/warg_battle_idle.frames.json",
+    "0x23": "work/species/warg_battle_walk_low.frames.json",
+    "0x24": "work/species/warg_battle_walk.frames.json",
+    "0x32": "work/species/warg_buster_dive.frames.json",
+    "0x33": "work/species/warg_tremor.frames.json",
+    "0x34": "work/species/warg_terra_force.frames.json"
+   },
+   "slot_same": {"0x36": "0x34"},
+   "_slot_same": "2026-11-04: his finisher is Terra Force (new_techs.json id 110, beside the regular one, 112, on 0x34; the user: 'Maybe terra force should be his finisher then'): the finisher slot 0x36 plays 0x34's animation (one blob, its sounds and root motion; dw1_new_species.py --slot-same). Earlier the same day his finisher was MetalGreymon's Giga Destroyer (EFEDAT 0x4F) with a bone fix (species.json bone_fixes [{bone 2, on 5, at [0, -440, -20], like 0x00}]: the effect turned its launchers by bone 2, MetalGreymon's chest but his pelvis, 138 degrees off) and its own launch animation (dw1_warg_anims.py giga_destroyer, kept); both dropped with it (efe_source_bones.py: none of his other techs reads a bone by number)."
   },
   {
    "stem": "DODO",
@@ -130,10 +171,10 @@
   {
    "stem": "TSUM",
    "name": "Tsumemon",
-   "template": 1,
+   "template": 16,
    "glb": "work/vendor/tsumemon_glb/tsumemon.glb",
    "tris": 500,
-   "_t": "Botamon (animations, hatch, tech); model and texture: the user's tsumemon.glb (Sketchfab, LorisC93, CC-BY-4.0), kept in work/vendor (not in git); built by dw1_species_rigid.py (outline shell dropped, decimated); hatches only from the G10 secret egg",
+   "_t": "Tsunomon (an In-Training since the restage of 2026-11-12: animations, data rows, care data, tech; was Botamon while it was the line's Fresh); model and texture: the user's tsumemon.glb (Sketchfab, LorisC93, CC-BY-4.0), kept in work/vendor (not in git); built by dw1_species_rigid.py (outline shell dropped, decimated); grows from Kuramon (the G10 secret egg's hatchling)",
    "multi_palette": true
   },
   {
@@ -169,15 +210,26 @@
    "stem": "DIAB",
    "name": "Diaboromon",
    "template": 26,
+   "slot_frames": {
+    "0x02": "work/species/diab_walk.frames.json",
+    "0x03": "work/species/diab_slow_walk.frames.json",
+    "0x04": "work/species/diab_run.frames.json",
+    "0x23": "work/species/diab_battle_walk_low.frames.json",
+    "0x24": "work/species/diab_battle_walk.frames.json"
+   },
+   "_slot_frames": "his own walks (2026-11-01, the user: 'Diaboromon showld be crawly scary'): a four-limbed lizard-order crawl on his long arms, claws lifted high and reaching, a stalking surge, the spine snaking, the head locked ahead with a twitch; the low-HP walk dragging; the movie's sprawling crawl (the user, with a still from Our War Game: sunk flat and tipped level, head up, claws planted far ahead and out, feet trailing far behind, elbows and knees splayed, the hips swinging against the shoulders) is his walk 0x02 (tried as the run first; then: 'Maybe we have the crawling animation for diaboromon when he walks then use the running animation for running?'), his slow walk 0x03 too, slower with the head hung (the game follows with the slow walk whenever he is sleepy, tired, hurt or sick; the user: 'he doesnt use the crawling when walking'), the lizard crawl now only the low-HP battle walk 0x23, and the run and battle walk a quick diagonal scuttle; python -P -E work/tools/dw1_mega_walks.py work/out/species/DIAB work/species (was SkullGreymon's walk retargeted); shipped by species_slot_splice.py SLOT=FILE into the live model",
    "glb": "work/vendor/diablomon_glb/diablomon.glb",
    "clips": "0=bn01,10=bv01,100=bd02,90=bd03,50=bs01,60=ba01,70=ba02,80=bs01,11=fe02,12=fe01,101=bg01",
-   "tech_clips": "0x2b=70,0x30=70/spin=1,0x2e=60,0x2d=101,0x2f=60/spin=1,0x28=12,0x2a=10,0x29=11,0x10=11/spin=1,0x11=101/spin=1,0x12=12/spin=1,0x1b=50,0x19=50/spin=1,0x50=80",
+   "tech_clips": "0x2b=70,0x30=70/spin=1,0x2e=60,0x2d=101,0x2f=60/spin=1,0x28=12,0x2a=10,0x29=11,0x10=11,0x11=101/spin=1,0x12=12/spin=1,0x1b=50,0x19=50/spin=1,0x50=80",
    "tris": 880,
    "_t": "SkullGreymon (hunched, long clawed arms; its tech effects use bones up to 4, so Diaboromon fits in 22 bones and spends the bytes on triangles: with Devimon, 28 bones, the hands decimated to slivers); model, texture and battle clips: the user's diablomon.glb (Sketchfab, LorisC93, CC-BY-4.0), kept in work/vendor (not in git); built by dw1_new_species.py through glb_skin.py",
    "bones": 22,
    "max_mmd": 262144,
    "size": 1.05,
-   "anim_frames": {"0x06": "work/species/diab_roof_sway.frames.json", "0x14": "work/species/diab_victory_breathe.frames.json"},
+   "anim_frames": {
+    "0x06": "work/species/diab_roof_sway.frames.json",
+    "0x14": "work/species/diab_victory_breathe.frames.json"
+   },
    "_anim": "slot 0x06 (empty in SkullGreymon's table; nothing in the game plays 6 on a Digimon): the roof watcher's puppet sway, a seamless 80-tick loop (File City's plaza from 9 tower wins; plaza.dws starts it with PLAY_ANIMATION 00 <talk id> 06); frames from python -P -E work/tools/dw1_roof_anims.py work/out/species/DIAB work/species/diab_roof_sway.frames.json (the user's pick, 2026-10-21; it replaced the squat of 2026-10-20, work/species/diab_squat_pose.json, which --held-pose can still build). Slot 0x14 (empty in SkullGreymon's table): breathing in his victory pose, a seamless 32-tick loop whose first frame is exactly the last frame of his victory animation (0x0B), so the roof scene switches to it on E1's last tick (plaza.dws: PLAY_ANIMATION 0B, DELAY 44, PLAY_ANIMATION 14) instead of E1 freezing (the user, 2026-10-21); frames from python -P -E work/tools/dw1_roof_anims.py work/out/species/DIAB work/species/diab_victory_breathe.frames.json --breathe, rewrite them whenever slot 0x0B changes"
   },
   {
@@ -193,15 +245,162 @@
    "name": "Diaboromon",
    "cname": "DIABOROMON_BOSS",
    "template": 26,
+   "slot_frames": {
+    "0x02": "work/species/diax_walk.frames.json",
+    "0x03": "work/species/diax_slow_walk.frames.json",
+    "0x04": "work/species/diax_run.frames.json",
+    "0x23": "work/species/diax_battle_walk_low.frames.json",
+    "0x24": "work/species/diax_battle_walk.frames.json"
+   },
+   "_slot_frames": "DIAB's crawl made on his own 1.5x build: python -P -E work/tools/dw1_mega_walks.py work/out/species/DIAX work/species",
    "glb": "work/vendor/diablomon_glb/diablomon.glb",
    "clips": "0=bn01,10=bv01,100=bd02,90=bd03,50=bs01,60=ba01,70=ba02,80=bs01,11=fe02,12=fe01,101=bg01",
-   "tech_clips": "0x2b=70,0x30=70/spin=1,0x2e=60,0x2d=101,0x2f=60/spin=1,0x28=12,0x2a=10,0x29=11,0x10=11/spin=1,0x11=101/spin=1,0x12=12/spin=1,0x1b=50,0x19=50/spin=1,0x50=80",
+   "tech_clips": "0x2b=70,0x30=70/spin=1,0x2e=60,0x2d=101,0x2f=60/spin=1,0x28=12,0x2a=10,0x29=11,0x10=11,0x11=101/spin=1,0x12=12/spin=1,0x1b=50,0x19=50/spin=1,0x50=80,0x25=60",
+   "techs": [
+    "0x11",
+    "0x2f",
+    "0x25",
+    "0x2b",
+    "0x30",
+    "0x2e",
+    "0x2d",
+    "0x28",
+    "0x2a",
+    "0x29",
+    "0x10",
+    "0x12",
+    "0x1b",
+    "0x19",
+    "0x50"
+   ],
+   "_techs": "the final boss's own list (2026-10-27, the user: 'Diaboromon should use ice statue, buster dive and poison claw'): slots 0x2E-0x30 play Ice Statue, Buster Dive and Poison Claw (his Data Arena record uses only those three); the rest is DIAB's list; Poison Claw on the ba01 claw swing (clip 60); DIAB keeps the proposal's list",
    "tris": 880,
    "bones": 22,
    "max_mmd": 262144,
    "size": 1.575,
    "hidden": true,
+   "drop": [
+    70,
+    100
+   ],
+   "_d": "drop: a Chain melon (item 0x46) always (the user, 2026-10-26: 'a token chain melon'); DATAARENA.dws banks it after the win",
    "_t": "The final boss (Data Arena, screen 243; type 206): DIAB's build at 1.5x (size 1.05 x 1.5), so DIGIMON_DATA radius / height come out 1.5x too and the battle (melee distance, hit sparks, shadow, projectile hit tests) fits him (NOTES 30.33; user's pick 2026-10-20). Same glTF, clips, triangles, bones and techs (the name 'Diaboromon' finds DIAB's G4 tech list; 'cname' keeps the C names apart). Hidden: no evolution item or path, not on the chart; the partner Diaboromon (DIAB, 204), the crater vision and the roof scene stay at 1x. Stays after DEGG so 204 / 205 keep their numbers."
+  },
+  {
+   "dw2": "0xc4",
+   "stem": "MGRU",
+   "name": "MetalGarurumon",
+   "template": 22,
+   "size": 1.3,
+   "slot_frames": {
+    "0x28": "work/species/mgru_hit_front.frames.json",
+    "0x29": "work/species/mgru_hit_back.frames.json"
+   },
+   "_slot_frames": "2026-11-05, the user (arena screenshot): \"metalgarurumon model breaks when attacked\": Garurumon's hit reactions retargeted flung a hind leg sideways (0x28) and swung the hind legs over his back (0x29); no other mapping, donor or DW2 clip held together. dw1_mgru_hits.py: a recoil from his battle stance (the template's knock-back kept). NOTES §30.90",
+   "recolour": "240:300:246:0.75:1.4,300:345:332:0.9:1.9,40:65:55:1.2:1.3",
+   "_recolour": "DW2 colours him purple; matched to the classic art the user sent (2026-10-31, 'match this'): a light lavender-blue body, hot pink claws, lemon gold (dw1_new_species.py recolour_clut)",
+   "hidden": true,
+   "level": 5,
+   "specialties": [
+    "Ice",
+    "Battle"
+   ],
+   "techs": [
+    "0x11",
+    "0x10",
+    "0x2f",
+    "0x2e",
+    "0x12",
+    "0x13",
+    "0x2a",
+    "0x40"
+   ],
+   "_techs": "Ice Statue, Giga Freeze, Buster Dive, Megaton Punch, Winter Blast, Ice Needle, War Cry; finisher Howling Blaster (Garurumon's: the moves Garurumon's body can use)",
+   "max_mmd": 524288,
+   "_t": "Garurumon (four legs, as SaberLeomon). Mega Cup opponent only (2026-10-31, the user picked MetalGarurumon, Seraphimon and Magnadramon from DW2 for the Mega Cup): hidden (no evolution item or path, not on the chart), level 5 and its own specialties and moves from species.json (g3_patch_sources.py LEVELS, dw1_new_species.py --techs without a proposal entry); the moves are ones whose effects have an anchor row for the template's body (else the game cancels them)"
+  },
+  {
+   "dw2": "0xd6",
+   "stem": "SERA",
+   "name": "Seraphimon",
+   "template": 20,
+   "hidden": true,
+   "level": 5,
+   "specialties": [
+    "Air",
+    "Battle"
+   ],
+   "techs": [
+    "0x0b",
+    "0x0f",
+    "0x09",
+    "0x0e",
+    "0x2d",
+    "0x0d",
+    "0x2c",
+    "0x52"
+   ],
+   "_techs": "Megalo Spark, Hurricane, Spinning Shot, Confused Storm, Counter, Wind Cutter, Dynamite Kick; finisher Hand of Fate (Angemon's)",
+   "anchor_bones": [
+    "1@root"
+   ],
+   "_anchor_bones": "Hand of Fate aims its shot (and places its ring) by bone 1, Angemon's pelvis (getSourceBoneTransform 1): on his DW2 torso it flew 111 degrees off to his side and never hit (the user, 2026-11-01: 'seraphimons ult is broken. No damage, no effect?'); bone 1 is now an anchor turned like Angemon's pelvis at idle, on the body's root at his hips (the nearest bone to it is a thigh, which would swing the aim with his leg; work/tools/efe_source_bones.py)",
+   "slot_frames": {
+    "0x02": "work/species/sera_walk.frames.json",
+    "0x03": "work/species/sera_slow_walk.frames.json",
+    "0x04": "work/species/sera_run.frames.json",
+    "0x23": "work/species/sera_battle_walk_low.frames.json",
+    "0x24": "work/species/sera_battle_walk.frames.json",
+    "0x21": "work/species/sera_battle_idle.frames.json",
+    "0x22": "work/species/sera_stun.frames.json"
+   },
+   "_slot_frames": "his own walks (2026-11-01, the user: 'seraphimon could basically just be like angemon'): upright and calm on Angemon's timing and speeds, planted feet, arms swinging, wings fluttering, the front cloth riding over the forward thigh (python -P -E work/tools/dw1_mega_walks.py <a SERA build> work/species; was Angemon's walk retargeted: short gliding steps); his battle idle 0x21 and stun 0x22 too (Angemon's loop frames 1-17 of 21, which the builder took for complex slots and held still: he froze between moves; the user, 2026-11-01: 'he sometimes microfreezes')",
+   "max_mmd": 524288,
+   "_t": "Angemon (his own line's body). Mega Cup opponent only (2026-10-31, the user picked MetalGarurumon, Seraphimon and Magnadramon from DW2 for the Mega Cup): hidden (no evolution item or path, not on the chart), level 5 and its own specialties and moves from species.json (g3_patch_sources.py LEVELS, dw1_new_species.py --techs without a proposal entry); the moves are ones whose effects have an anchor row for the template's body (else the game cancels them)"
+  },
+  {
+   "dw2": "0xeb",
+   "stem": "MAGN",
+   "name": "Magnadramon",
+   "template": 54,
+   "hidden": true,
+   "level": 5,
+   "specialties": [
+    "Mech",
+    "Ice"
+   ],
+   "techs": [
+    "0x1d",
+    "0x19",
+    "0x1c",
+    "0x11",
+    "0x1b",
+    "0x10",
+    "0x2e",
+    "0x4e"
+   ],
+   "_techs": "DG Dimension, All Range Beam, Delete Program, Ice Statue, Pulse Laser, Giga Freeze, Megaton Punch; finisher Genoside Attack (Megadramon's)",
+   "anchor_bones": [
+    9,
+    14
+   ],
+   "_anchor_bones": "Genoside Attack aims its missiles by the turns of bones 9 and 14 (getSourceBoneTransform, each turn combined with a fixed one), Megadramon's right hand and left forearm: on her DW2 arm bones they started 96 and 121 degrees off (efe_source_bones.py); now anchors turned like his at idle, on the nearest bones (her right forearm, her left hand), turning with them. With the three anchors from the effects' anchor lists that is 35 bones, past the PS1 partner's 34: 'max_bones' (the native port's partner arrays hold 40, native_build.py)",
+   "max_bones": 40,
+   "slot_frames": {
+    "0x09": "work/species/magn_sleep.frames.json"
+   },
+   "_slot_frames": "her own sleep (the user, 2026-11-01: 'she has no sleep animation, she sleeps in the air': Megadramon's own sleep rises): she sinks until her belly rests on the ground, legs tucked, forearms in front, the head resting on its cheek with the mouth shut, the tail curled round her side, wings drooping (python -P -E work/tools/dw1_mega_walks.py <a MAGN build> work/species). Her mouth in the other Megadramon slots: standard_moveset.json jaw_by_dw2",
+   "max_mmd": 524288,
+   "_t": "Megadramon (a flying dragon). Mega Cup opponent only (2026-10-31, the user picked MetalGarurumon, Seraphimon and Magnadramon from DW2 for the Mega Cup): hidden (no evolution item or path, not on the chart), level 5 and its own specialties and moves from species.json (g3_patch_sources.py LEVELS, dw1_new_species.py --techs without a proposal entry); the moves are ones whose effects have an anchor row for the template's body (else the game cancels them)"
+  },
+  {
+   "stem": "KURA",
+   "name": "Kuramon",
+   "template": 1,
+   "glb": "work/vendor/kuramon_glb/kuramon.glb",
+   "size": 1.15,
+   "multi_palette": true,
+   "_t": "The Diaboromon line's Fresh (the user's restage of 2026-11-10 / 11-12; type 210, after the hidden types so 181-209 keep their numbers): hatches from the G10 secret egg (a Numemon that loses its last life, 20 %), grows into Tsumemon at 6 hours. Botamon (animations, hatch, tech, care data); model and texture: the user's kuramon.glb (Sketchfab, LorisC93, CC-BY-4.0), kept in work/vendor (not in git); built by dw1_species_rigid.py (outline shell dropped, all 1030 triangles; size 1.15 = Botamon's height)"
   }
  ],
  "proposal": "work/species/g4_proposal.json",

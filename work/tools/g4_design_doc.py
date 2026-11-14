@@ -64,7 +64,8 @@ def main():
         if not req:   # a fixed evolution (G10: Tsumemon -> Keramon, getFreshEvolutionTarget)
             return {"care": "-", "weight": None, "bonus": [], "stats": "fixed: from " +
                     ", ".join(m["name"] for m in new.values() if n["name"] in m["to"])}
-        out = {"care": req["care"], "weight": req["weight"], "bonus": [], "all": bool(req.get("all"))}
+        out = {"care": req.get("care", "-"), "weight": req.get("weight"), "bonus": [], "all": bool(req.get("all")),
+               "daily": bool(req.get("daily"))}   # daily (flag 0x40, 2026-11-12): care and weight not checked
         if n["level"] == "Rookie":
             out["stats"] = "highest: " + "/".join(SHORT[k] for k in req["highest"])
             out["bonus"].append("from " + req["from"])
@@ -92,7 +93,9 @@ def main():
 
     def row(r):
         bonus = " or ".join(r["bonus"]) or "-"
-        if r.get("all"):   # G10 flag 0x20
+        if r.get("daily"):   # flag 0x40 + level 5's once-a-day check (Infermon -> Diaboromon)
+            bonus += " (checked once a day: the stats and this, both needed; no care or weight condition)"
+        elif r.get("all"):   # G10 flag 0x20
             bonus += " (all four needed)"
         return f"{r['stats']} | {care_txt(r['care'])} | {weight_txt(r['weight'])} | {bonus}"
 

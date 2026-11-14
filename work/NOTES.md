@@ -917,8 +917,8 @@ These items move from [I] to verified-in-data.
   - **Quirk:** `statTotal`/`statCount` only reset when a target takes the lead, so a losing target's average leaks
     into the next one's.
   - Ties keep the earlier target in the path list, so list order matters.
-  - Evolution checks run on the hour, at timer ≥ 24 (In-Training), 72 (Rookie) and 144 (Champion)
-    (`partner_impl.c`).
+  - Evolution checks run once the timer is due, at timer ≥ 24 (In-Training), 72 (Rookie) and 144 (Champion)
+    (`partner_impl.c`). (Corrected 2026-11-12, §30.100: not "on the hour"; once due, the check runs every frame.)
 - **Bug found and fixed:** `hasDigimonRaised` (`script_common.c`) has no bound, while `setDigimonRaised` only
   stores types < 0x3F. For types ≥ 181 it read story trigger 0x200+type and could drop a new type from evolution
   ties. It now returns 0 for ≥ 0x3F.
@@ -1830,6 +1830,79 @@ rewritten text is game content and stays in `work/out/text` (ignored by git).
 - Retail oddity found by a helper (inferred from `showTextbox`, not checked in game): some boxes contain `{0000}`
   units; a 0x0000 ends the drawn line, so text after it on that line never shows (scripts 26, 41, 54, 82, 135, 206,
   219, 221). The rewrite keeps the units and drops the hidden leftovers.
+
+### 28.3 Second pass (2026-10-27)
+
+- **Why**: playing the first pass, the user found sentences that still made no sense and asked to "keep what they say,
+  just make it make sense". The first pass had fixed the grammar line by line; lines that were grammatical but wrong
+  for their scene (wrong person, answering nothing, contradicting what the script does next) stayed.
+- **`dw1_speakers.py`** (written by the lead): finds which screens run each event script and which Digimon stands at
+  each talk id (map NPC records, the map head's and the script's own SET_DIGIMON) and writes annotated copies
+  `work/out/text/scripts_ctx/NNN.txt` (a speaker header, the name on each SET_DIALOG_OWNER) plus `speakers.json`.
+  Known limits: shared and menu scripts show `?`, and a SET_DIGIMON swap mid-scene can mislabel a speaker (script 22's
+  0x05 / 0x06 are Unimon / Vademon; 147's 0x09 is MetalMamemon).
+- **Context-first rule** (`TEXT_STYLE.md`, "Second pass: context first"): every box is read in its scene: who speaks,
+  to whom, what just happened (battles, warps, walks, menus and where they jump), what comes next. Good lines stay.
+  Each batch logged every change with its reason, and an uncertain list, in `work/out/text/review_v2/NN.md`.
+- **Batches** (8 helpers, counts from their logs; retail boxes newly fixed / first-pass rewrites revised): 00: 49
+  (41 / 8), 01: 47 (38 / 9), 02: 55 (30 / 25), 03: 50 (34 / 16), 04: 55 (34 / 21), 05: 53 (39 / 14), 06: 47
+  (32 / 15), 07: 38 (30 / 8). In effect 392 boxes changed: two of 07's ids already had the same text in 06's file.
+- **Consistency pass** (one more helper, log `review_v2/consistency.md`):
+  - Duplicates: 30 ids of scripts 177 and 212 sat both in their owner's file and a neighbour's (the first pass had cut
+    the batches differently). Kept only in the owner's file (`batches/NN.json`); the merged text (name order, last
+    wins) is identical for every id before and after.
+  - Every uncertain item settled against the scripts and the decomp, among them: the Mansion Key box is a pickup
+    (GIVE_ITEM right before it); the Amazing Rod leaves the bag but trigger 46 (`TRIGGER_HAVE_AMAZING_ROD`,
+    `getBestFishingRod`) keeps it usable; the Insectoid contest box only shows on the contest day itself (DAY is 0-29,
+    the menu shows DAY + 1); the maze's wrong-spot box (random hiding spot, warp back); the rebirth egg prompt back to
+    retail (the user's screenshot: it sits above the five-egg box). One owner problem left for a script edit: script
+    8's first Market Manager line is owned by the Tamer (needs owner 0xFF and the name tag, i.e. new control units).
+  - Cross-script: the game's parallel copies of one scene now agree (Myotismon's dinner 54 / 183, Analogman's
+    apparitions 47 / 63 / 100, Jijimon's house 165 / 178, Unimon 22 / 189, the circles 22 / 190, the bandits' ambush
+    43 / 123); the partial Meat branches of 164 follow 207; one name per thing (Meat farm, Medal, the Insectoid
+    contest); times written as in the Arena script.
+  - One more read of the early game in story order (opening, Jijimon's house, File City and its shops, Native Forest
+    to Geko Swamp).
+  - 47 boxes changed (19 retail, 27 second-pass texts, 1 back to retail); 3 open questions for the user (the original
+    meaning of three lines).
+- **Check**: `dw1_text.py check` over all eight files together: 2211 boxes, no problems. Script 0 is 24778 bytes
+  (limit 25000); the in-place scripts 102, 168, 209 and 213 keep their retail length. 2211 dialogue boxes are now
+  rewritten (1924 after the first pass).
+- **Build [V]**: `g11_test` disc with `--text work/out/text` (the built-in strings helper's 228 rewrites included):
+  problems 0, `text: 2211 boxes rewritten in 193 scripts`, `ytext: 229 built-in strings rewritten` (one unnamed yaml
+  entry shares a named one's text). Read-back from the image (DG.SCN and MAPHEAD.SCN at their DW12.BIN offsets): all
+  193 rewritten scripts are byte for byte what `apply_script` makes, and every intended box text is in them. Exe:
+  native_build with `work/patches/g11_test.diff` (it carries the yaml edits), imports KERNEL32 / msvcrt / SDL3 /
+  USER32 only, the new strings are in it; `work/dw1` clean afterwards. g11_play untouched.
+- **Spot checks [V]** (hidden native runs on g11_test from a copy of its save, test hooks; pictures kept in the
+  session scratchpad):
+  - Shown as intended: the Mansion Key pickup box (trigger 110 set after it), ShogunGekomon's two rod boxes (trigger
+    46 set, the rod leaves the bag; that fishing still works is from the code, `getBestFishingRod`), the maze's
+    wrong-spot box and the warp back to the entrance (pstat 0x74 forced, trigger 236 cleared by `--poke`), the egg
+    prompt above the five-egg box (retail text, after a death of old age), the Merit trader's greeting, the
+    Gekomon scene in Geko Swamp (the Gekomon walk into view about a second after the Tamer's question appears, while
+    it is still on screen; kept).
+  - Script 8's first Market Manager line: the stopgap shows under the Tamer's name as written; the clean fix is a
+    script edit (owner 0xFF and the narrator's name tag, as on the Manager's other boxes), then the text goes back
+    to the Manager's words. Not done.
+  - Built-in text: the shortened slot-confirm and overwrite-confirm lines fit their windows (the overwrite view was
+    forced with `--poke` on TARGET_MENU / MEMORY_CARD_ERROR: the native card never reports a new card, so it is
+    otherwise out of reach); the slot list's not-used label is visible. The sleep menu's second option (retail
+    string, 144 px) is cut at 84 px (renderSleepMenu): needs a shorter string (about 80 px) or a wider menu.
+  - **Broken, needs code [V on g11_test; same code in g11_play]:** the battle-end MP bonus message
+    (BTL_STR_MP_CONSUMPTION_BONUS and its pieces), shown when the partner's Brains passes 700 / 800 / 900 / 999 at a
+    battle's end (forced with Brains 699 and the enemy's recorded Brains poked to 999). BTL_appendMPBonusText (US)
+    joins its pieces into one row (no `#R`), wider than the 156-px box (cut inside its first sentence), and adds 4
+    to BATTLE_END_BOX_LINE_COUNT for that one row; the renderer then reads on past the string (the US end check
+    compares with the character '0', 0x30, checked in the asm, not NUL), draws a row of fallback glyphs and the box
+    never finishes: game state 2 for 5600 VBlanks with Cross pressed every 45 (softlock). For 10 % / 20 % the '0' of
+    the number would stop the text for good [inferred]. The US font has no '%' glyph (fallback glyph) [inferred from
+    CHAR_TO_GLYPH_TABLE]. Retail US has the same code, so likely the same there [inferred]. Fix (not done): `#R`
+    between the two parts, the line count matching the rows, the end check against NUL, a first row that fits
+    156 px, no '%'.
+  - Seen on the way [V]: a space after a comma or full stop is drawn only 4 px after the mark (the US font's comma
+    and stop sit at the right of their 5-px cell), so such pairs read almost joined; retail font metrics, the same
+    with retail text. A code change (a wider comma / stop advance) would fix it everywhere; not done.
 
 ## 29. G10: the Diaboromon line from the user's glTF models (2026-10-16)
 
@@ -3578,3 +3651,2183 @@ then picked the steel ring (File City's arena) and WaruMonzaemon as the host.
 - Partner texture in VRAM: (320, 384), 64 halfwords × 128 lines. CLUT at (16, 488).
 - DW2 file tables in `SLUS_011.93`: LBA table at `0x33F94` (`s32 × 0xE5B`), sector table at
   `0x37900` (`u16 × 0xE5B`).
+
+### 30.63 Data Arena v3, the stuck final fight, Chain melons, no circuit pulses (2026-10-26/27) [agent + me]
+- **Stuck fight (verified):** CHAMBER.dws never reset pstat 0xFA after WaruMonzaemon's set-party battle; START_BATTLE
+  had turned 0xFB into an entity id, so the arena's talk took btl.c's predefined path, Diaboromon was left out and got
+  the flee bubble (the user: "The final boss is afraid to fight me"). Both scripts now reset 0xFA (map heads, after
+  the fights), and the arena's talk sets its own party. A loss or flight was already covered (g9's
+  `battle_party_reset`).
+- **Camera:** `dw2_room.py arena --pitch 52 --dist 8000 --proj 952` (6 x 5 tiles, 493,184 B .TFS); in the talk the
+  view goes 350 in front of him, the partner to (-500, -500), the Tamer back to (0, -850). Untested: talking to him
+  from behind or the side.
+- **Drops:** Chain melon = item 70 (0x46). DIAX's species row `"drop": [70, 100]` (g3_patch_sources.py honours it);
+  WaruMonzaemon (type 70, shared with Toy Town) gets it from CHAMBER.dws, banked by @bank_drops. Both seen in runs.
+- **Balance seen:** a maxed MetalGreymon (9999 / 999) beat the capped Diaboromon on auto with one heal, ~4.5 min.
+- **Circuit pulses removed** (the user, 2026-10-27: "remove the strips"): g11_details_patch_sources.py's TRACES is
+  empty (the centrelines kept as OLD_TRACES), groups with nothing to draw skip their upload (DW12_DET_USED), empty
+  tables get one unused row. Only File City South's crack puddle is left.
+
+### 30.64 Battle balance: partner Megas at the caps, the final boss harder (2026-10-27) [agent]
+- **The user's design ("Yes, as described"):** a partner Mega (HerculesKabuterimon type 60, SaberLeomon 197, WarGreymon
+  198, Diaboromon 204; only as ENTITY_TABLE[1]) deals x1.10 at Offense 999 and takes x0.90 at Defense 999; the final
+  boss DIAX (206) deals x1.20. Not Megadramon (Ultimate), not the enemy Machinedramon, not DIAX as a Mega.
+- **Code (work/tools/g11_balance_patch_sources.py, after g11_bank in g3_build.py):** BTL_calculateDamage (btl/
+  battle_main.c) calls `dw12BalanceDamage` (item.c's end: main, always loaded) after its own result (finisher and
+  random factors) and before its clamps; integer x * percent / 100 (rounds down), at least 1. Stats read: what the
+  formula reads, `stats.base.off` / `stats.base.def` (the battle's values; buff techs raise them up to 999).
+  Options `--mega`, `--gain 110`, `--guard 90`, `--boss 206:120`, `--off`; types from species.json's order. Factors in
+  DW12_BALANCE[4] (gain, guard, boss type, boss %), pokeable for comparisons. BTL_REL.BIN 0x2349C -> 0x234BC (+32 B,
+  still 71 sectors).
+- **Covered:** every technique and finisher hit, a counter's own hits (queued moves), and a guarded melee hit's chip
+  damage (BTL_tickAttackHits takes 10-30 % of BTL_calculateDamage). **Not covered:** poison ticks
+  (BTL_tickStatusEffects: max HP %) and script damage (script_interp.c); a counter itself only redirects.
+- **Native test log:** `DW1_DMG_LOG=1` prints each hit's damage before / after the factors with the stats
+  (native_build.py MOD_FIXES -> test_hooks_game.c Native_LogDamage).
+- **Verified (hidden runs, Data Arena, HP kept topped up by pokes):** every logged hit equals the factors exactly
+  (WarGreymon Off/Def 999: 33/33; 998: 33/33; MetalGreymon: 32/32; boss factor poked to 100: 16/16). Per move means:
+  WarGreymon's Off 999 vs 998 x1.11 / x1.15 (moves 0x06 / 0x07), damage taken at Def 999 vs 998 x0.88-0.91; the boss on
+  MetalGreymon with vs without his factor x1.20-1.24; MetalGreymon's own damage unchanged.
+- **Balance (the arena, auto battle, partner 9999 / 999, Diaboromon at the caps):** WarGreymon (techs 0x06, 0x07, 0x1B
+  + finisher) won both samples without heals in 2.8 and 3.2 min (half / a third of its HP left); MetalGreymon (0x1D,
+  0x19, 0x06 + finisher) lost without a heal, lost with one heal at 2.7 min, won with one heal at 2.1 min (3.3 min)
+  and with two heals (6.2 min). Before this, one sample won with one heal (4.5 min).
+
+### 30.65 The bosses harder: Diaboromon 15000 HP and three techniques, WaruMonzaemon at the caps (2026-10-27) [agent]
+- **The user:** "seems a bit too easy... maybe they need more powerful moves", "how about we win with about 5 items",
+  "Diaboromon should use ice statue, buster dive and poison claw", "Or we give him 15000 HP instead of 9999".
+- **Move data (US MOVE_DATA; read with the JP-only `#if` row skipped: reading both rows shifts every later tech by
+  one, as dw1_evo_data.py notes) [verified in item.c, and each status seen in the runs right after that move's hit]:**
+  Ice Statue 0x11 power 424, MP 62 (x3 in battle), ranged, stun 38 %; Buster Dive 0x2F power 500, MP 86, ranged,
+  confusion 14 %; Poison Claw 0x25 power 62, MP 17, melee, accuracy 60, poison 40 %. WaruMonzaemon's: Megaton Punch
+  0x2E 320 (stun 9 %), Buster Dive 0x2F, Muscle Charge 0x29 (a buff), Thunder Justice 0x08 586 (stun 32 %).
+- **Diaboromon (DATAARENA, type 206 only):** his own tech list (species.json DIAX "techs", dw1_new_species.py
+  `--techs`): slots 0x2E-0x30 = Ice Statue, Buster Dive, Poison Claw (Poison Claw on the ba01 claw swing, clip 60);
+  the partner Diaboromon (DIAB, 204) keeps the proposal's list. His record (dw2_room.py arena, new options
+  `--boss-moves 46,47,48,255 --boss-prios 25,45,30,0`; `--boss-stats` now checks the record's int16 ranges): HP 15000,
+  MP 9999, Off / Def / Spd / Brn 999, 9999 Bits; slot 3 empty with weight 0 (a weighted empty slot makes the boss idle
+  in a charge-up, BTL_selectEnemyMove). [verified: the battle log loads techs 0x11 0x2F 0x25 for him, HP 15000/15000,
+  and his hits are only those three]
+- **Poison Claw for type 206 (g11_balance_patch_sources.py `--anchor`, default 206:10):** BTL_checkTechCompatibility
+  looks the attacker's template type up (getOriginalType: 26, SkullGreymon, for DIAB and DIAX) in the effect's
+  {type, bone, x, y, z} list; Poison Claw's has no 26, so the tech was cancelled (animation, no effect, no hit). Chosen:
+  game code (b), not a list row (a): a row for 26 in EFEDAT.EFE would also give it to SkullGreymon and DIAB (the list is
+  keyed on the template type) and means moving data inside the effect block; the code fallback keys on the entity's
+  real type (206), so 26 and 204 behave exactly as before. When the list has no row, `dw12TechAnchor` (item.c) returns
+  DW12_TECH_ANCHOR {206, bone 10, 0, 0, 0} instead of cancelling; poking its type to -2 gives the retail behaviour.
+  [verified: with the type poked to -2 his Poison Claw swings did nothing (no effect, no damage); with the fallback the
+  effect shows and hits (59-66 before factors) and poisons] **Limit [verified by efe_disasm.py and stills]:** Poison
+  Claw's own script places its visual (a pale swirl ring) at the user's root bone (`BTL_setTransformToSourceBone 0`),
+  not at the anchor: stills with anchor bones 10, 0 and 16 are identical. Putting it on his claw would need a copied,
+  edited effect script; the anchor matters for the hit setup and for any other tech without a row for him.
+- **15000 HP shown in full:** the enemy HP number (BTL_renderEnemyHPBars: drawEntityText, 4 digits, a 4-entry buffer)
+  is now `dw12DrawEnemyHP` (utils2.c): a 5-digit field 7 px further left, so under 10000 nothing moves (no leading
+  zeros). [verified: 3x stills "15000" at the fight's start and "9614" mid-fight, in place over the bar] Other 9999
+  assumptions checked [code read]: the bar (currentHP * 50 / base.hp), the AI's HP ratios (/5, *100 /) and the poison
+  tick are int32 maths; the 9999 caps in item.c / game_menu.c are the partner's; battle_ui.c's are VS mode; the
+  per-hit damage cap 9999 is unchanged. The number shows as in retail (Select toggles it on, or for a while after hits).
+- **Rift Chamber WaruMonzaemon (screen 242 only):** the registry record (file_city_south.json, both looks) at the caps
+  (HP / MP 9999, Off / Def / Spd / Brn 999), weights 15 / 35 / 5 / 45 (Megaton Punch / Buster Dive / Muscle Charge /
+  Thunder Justice; retail 40 / 20 / 10 / 30); Toy Town's record (screen 151) untouched.
+- **Balance hook additions (DW12_BALANCE_X, pokeable):** `--boss-guard 206:90` (he takes x0.90) and `--screen-boss
+  242:70:55` (WaruMonzaemon deals x0.55 on screen 242 only; at the caps with factor 100 he needed 5-7 Large
+  Recoveries). Both now the defaults (g3_build passes no options).
+- **Poison [verified, [poison] log]:** a tick takes 1 / 2 / 3 % of max HP (99 / 199 / 299 on a 9999 partner), about
+  every 290 VBlanks (100 battle ticks), the first about 290 VBlanks after the hit, until cured or the battle ends:
+  about 2400 HP a minute if left alone.
+- **Measured (hidden native runs, g11_test; partner HP / MP 9999, Off / Def / Spd / Brn 999, auto battle; items as a
+  player would use them: a Large Recovery (+5000) when HP less pending damage falls under 4000, a status item 5 s
+  after a poisoning, an MP item when MP falls under 350; samples by DW1_BATTLE_SEED):**
+  - WarGreymon (Infinity Burn, Meltdown, Pulse Laser + finisher) vs Diaboromon, final settings, 8 samples: 8 wins,
+    items 6 6 4 8 5 6 2 5 (mean 5.3; 1-3 Large Recoveries, 1-4 status, 0-1 MP), 3.4-5.3 min. Without the x0.90
+    guard: mean 3.9 (1-7). Weights 20 / 45 / 35 without guard: 1-6 (4 samples).
+  - MetalGreymon (DG Dimension, All Range Beam, Infinity Burn + finisher) vs Diaboromon, final settings, 3 samples:
+    wins after 7.6-9.4 min with 23-25 items (10-12 Large Recoveries, 7-10 status, 4-5 MP).
+  - MetalGreymon vs WaruMonzaemon (chamber), 3 samples per factor (Large Recoveries; all items incl. MP): 100: 5-7
+    (6-9); 70: 4 (5-6); 60: 3-4 (4-6); 55: 3 3 3 (4-5); 50: 2-3 (3-5). Kept 55; wins in 4.3-5.1 min.
+  - The final disc and exe reproduce two of the WarGreymon samples and one chamber sample exactly.
+- **Native test aids (work/native/game/test_hooks_game.c, env):** DW1_HEAL_AT=T[,AMOUNT], DW1_CURE=DELAY,
+  DW1_MP_AT=T[,AMOUNT], DW1_BATTLE_SEED=N, and with DW1_BTL_LOG or those: [status] starts / ends, [hp] every 600
+  VBlanks, [battle] summary; DW1_DMG_LOG also logs poison ticks ([poison], native_build.py MOD_FIXES).
+- **Build [verified]:** g11_test disc 0 problems; exe 792576 B (387 sectors, unchanged); BTL_REL.BIN 0x234BC ->
+  0x234D8 (still 71 sectors); native exe imports KERNEL32 / msvcrt / SDL3 / USER32; work/dw1 clean afterwards.
+  Stills: work/out/final_area/boss_v65/.
+
+### 30.66 Fixed: NPCs sliding across the screen during the screen-change sweep (2026-10-27) [agent]
+
+- **The user's report:** "when in the transition between file city main down to the market, a betamon flies across
+  the screen" (g11_play, mid-playthrough).
+- **Cause [V]:** the market's resident Betamon (record 2, type 128, talk 7; placed by the retail head when the
+  fountain stands, trigger 204, and no shop is built yet, 231 / 245 / 233 / 247; any hour, any tower stage) is
+  moved by retail script 163's section 0xFE from his home spot (225, -143), inside the fountain, to the stall corner:
+  `ENTITY_MOVE_TO 07 (-1232, 2903) speed 10`, ending at (-1370, 3201) (tickEntityMoveTo overshoots by one step, the
+  vanilla build too). On the PS1 that ran under the black of the screen change; the native sweep (§20 / native_build.py
+  dw12StartSweep) shows the new screen at once, so the slide was seen. Not our overlay rows, not the port.
+- **The same pattern [V]:** load-time slides in retail 0xFE sections: Drill Tunnel (TUNN09, script 32, trigger 353 +
+  pstat 0x1E >= 3: Drimogemon, 5 steps), Misty Trees (MIST05, script 115, trigger 147: Cherrymon, 3 steps), Secret
+  Beach Cave (OGRE10, script 136, trigger 224: Shellmon, 2 steps), Treasure Hunt (ROOM14, script 169, 178 / 179:
+  Drimogemon, 5 steps), the plaza's post-game "I'm back!" scene (script 162, 50 and not 43: the partner, 5 steps),
+  OMOC03 (script 140: 1 step, harmless). Map heads (section 0x100) have no moves. Load-time walks (scripts 145, 159,
+  180) are scenes and stay as they are.
+- **Fix (general, native only) [V]:** native_build.py MOD_FIXES + MOVE_SLIDE_HELPER on script_interp.c's
+  tickScriptedMovement: a slide (types 8 / 9 ENTITY_MOVE_TO(_ENTITY), 0xe ENTITY_MOVE_TO_AXIS; not the camera ones,
+  not walks) that ticks while a screen-change sweep runs (dw12SweepRunning: walking exits and script warps that sweep)
+  is ticked to its end in that tick with the game's own tick function, so the end spot is retail's exactly
+  (checked against the vanilla build on all five). Moves started after the sweep (talks, step-ons, scenes; the Rift
+  Chamber's drop after its DELAY 25) are untouched (checked: no [slide] line there). DW1_SLIDE_LOG=1 logs each one.
+  The market.dws one-step #sub of the first fix was taken out again (one mechanism).
+- **Test aids:** test_hooks `--npc`, `--poke`, `--peek`, `--show-trigger`; DW1_SLIDE_LOG.
+- Pictures: work/out/city_corruption/betamon_fix/ (betamon_before_after.png, load_slides_before_after.png).
+
+### 30.67 Fixed: Birdramon's destinations, an unused screen's night palette; the menu's Digimon icon is retail (2026-10-27) [me + agent]
+
+- **Birdramon's menu (the user's screenshot: no place names, only "1000") [V]:** two bugs. The names are the area
+  names, centred in 24 characters with leading full-width spaces; the play exe still had the unset `adv` in drawString2
+  (§ maze text, EXACT_FIXES), so the first space moved each name off the box. With that fixed (g11_test), "Great Canyon
+  Top Area" ran into its price, which code 0x1b puts at 160 px ("Great Canyon Top A1000"). g11_textfix_patch_sources.py
+  gives calculateBirdramonMenuStrings (US) its own names in BIRDRA_TRANSPORT_TARGETS' order: "Great Canyon" (the
+  area's other screens' name), Gear Savanna, Ancient Dino Region, Freezeland, Misty Trees, Beetle Land. Checked in a
+  hidden run on a copy of the play save with all six unlocked: names and prices clear, the cursor redraws rows fine.
+  (MWCC takes declarations only at a block's start: the table sits in its own block.)
+- **Screen 21 (MIHA03) noise at dusk / night [V, agent; fix checked by me]:** MIHA03.TFS has one palette, the only
+  day/night screen with fewer than three; setupMap sets MAP_CLUTS only for the screen's own, so [1] / [2] kept the
+  last screen's pointers into GENERAL_BUFFER (now the new map's data) and updateTimeOfDay loaded texel bytes as the
+  palette. The screen is unused (no exit, WARP_TO or teleport leads there; MIHA05 replaced it), so only the test
+  menu's warp list reaches it; the PS1 would do the same [inferred]. native_build.py EXACT_FIXES: a screen with fewer
+  than three palettes uses its first for the others. Runs: 21 at 12:00 / 17:00 / 01:00 draws in day colours, screen
+  20 at night keeps its night palette.
+- **The game menu's DIGIMON icon (the user: "icon broken") [V]:** the retail picture. MENU_OPTIONS[2] is a fixed
+  sprite (u 0x28, v 0xc0 of page 896,256, CLUT row 509) from ETCDAT/FI_INFO.TIM; decoded from the retail disc it is
+  the same white shape with dark marks the menu draws (both frames), in the vanilla build too. Offered: a clearer icon.
+- **The plaza dock at night in HD (the user: "whamon visually glitched") [V, agent; checked by me]:** Whamon's model
+  is retail (the brown dome, the vanilla build draws it the same). The bug: with trigger 224 the dock's right-end
+  overlay piece (instance 5, 40x64, CLUT row 480) was drawn as the night water under it, a dark block over the dock
+  and the Tamer's legs, only in HD at night. gpu_hd.c overlay_cutout judges whether an overlay repeats the tiles under
+  it (8x8 block means within 2 steps, 60 %); at night the dark dock and water look alike (24 of 39 blocks while the
+  piece scrolled in), and the verdict is kept. Now an overlay on the time-of-day palette (row 480) is judged in its day
+  colours (row 481, setupMap's palette 0) for both sides: the dock 5 of 39 (own art). Checks: HD night fixed (with
+  the HD pack too), HD noon and 1x unchanged, market 183 and Native Forest 0 at night HD = 1x. Open: the "re-judge
+  only on a bigger view" rule can still lock a wrong verdict from a partial view; 4-bit overlays (row 486) still
+  compared in night colours.
+
+### 30.68 Fixed: DemiDevimon's wings held still in walks and runs (2026-10-28) [me]
+- **The user: "demidevimons wings are always just stretched out like this when running".** [V, measured on the built
+  model with dw1_anim's engine port] DemiDevimon's walks (0x02 walk, 0x03 slow walk, 0x04 run, 0x23/0x24 battle walks)
+  retarget Patamon's with the plain limb mapping: its two feet chains take Patamon's legs, but its six loose root-level
+  meshes (two wings, the two smaller wing pieces behind them, two horns) have no match, so they kept the idle's first
+  pose (rotation range 0 in all five slots; the idle, its own DW2 clip, swings the big wings up to ~1800 units).
+  Patamon's own ear-wings hardly move in its run (100-290 units) anyway.
+- **Fix: `flap_by_dw2`** (standard_moveset.json, `{species: [slots]}`; dw1_new_species.py): in those template slots
+  the loose parts (root-level meshes the slot's mapping leaves unmapped, the body = the biggest of them) move as in
+  the species' own idle, kept on the body (each part's rotation and offset relative to the body in the idle, applied
+  to the walk's body), one idle cycle per loop. Only DemiDevimon (0xd9), its five walk slots. Other species unchanged
+  (the key is opt-in; nothing else runs).
+- **Shipped as a splice, not a full rebuild:** a full rebuild of DemiDevimon also re-encodes every other slot with
+  the builder as it is now, and since its 2026-10-16 build `close_loop` (§29.13) came in: its forever loops 0x13
+  (unhappy), 0x17, 0x18 and 0x19 (flagged scold) are one-way tilts, which in the old build keep tipping further every
+  cycle (renders over two cycles: a slow tumble in the game, where 0x13 plays until the mood changes), and with
+  close_loop the linear ramp cancels the tilt (nearly still: audit 0.75 -> 0.07 x Patamon on 0x19, 1.67 -> 0.28 on
+  0x13). Neither is right, so the walks alone went in: `species_slot_splice.py` (new) put the five walk slots of the
+  fixed build into the 2026-10-16 model; the other 50 slots are byte-identical (checked slot by slot). The model is
+  100,460 B, 108 B over the PS1 partner buffer (0x18800); fine on the native port (NATIVE_MODEL_ROOM, §29.13; Infermon
+  is 303 KB). DEMI.json keeps the old report plus "spliced".
+- **Checks:** engine-port renders (work/out/previews/demiwing: the run flaps like the idle, wings stay on the body);
+  species_anim_audit: nothing frozen or missing; g11_test disc + exe rebuilt (the exe must be rebuilt with every disc
+  whose layout moves: DW12_TEX_SECTOR and the MMD offsets are compiled in; the first run with yesterday's exe crashed
+  in loadDigimonTexture), the user's save (copy) loads, DemiDevimon runs with its wings changing pose frame to frame.
+- **Open:** every DW2 species built 2026-10-16 still has drifting forever loops (0x13 / 0x17-0x19), and a rebuild
+  would flatten the one-way ones as above. A proper fix loops only the template's loop section (or goes there and
+  back) instead of ramping the gap; to raise with the user. A full rebuild of DEMI would currently undo the splice's
+  "keep the old gestures".
+
+### 30.69 Fixed: DemiDevimon silent when refusing food and in its unhappy gesture (2026-10-28) [me]
+- **The user: "demidevimon also has no sound for anger or refuse. etc".** [V sound.c / anim.c] An animation's sound op
+  plays bank << 8 | note; bank 3 is the partner's VLALL voices, bank 4 its VBALL cries (`stats.current.vabId` = 4),
+  loaded by loadPartnerSounds from DIGIMON_VLALL_SOUND_ID / DIGIMON_VBALL_SOUND_ID (G3 gives a new type its
+  template's: DemiDevimon 0x01 / 0x1b, Patamon's; both load for type 195). Every retail partner's banks answer the
+  same notes (VLALL 0x30-0x34, VBALL 0x35-0x37; read from the disc's VHB headers), with fixed meanings: 0x30 sleepy,
+  0x31 happy / praised, 0x32 scolded or angry, 0x33 refusing, 0x34 hungry / toilet / whining.
+  - Retail use (types 1-65): refuse 0x0D has a voice in 58 of 64 (0x333 in 49), the unhappy gesture 0x07 in 44 of
+    64, the scold 0x0C in 62 of 64.
+  - DemiDevimon's refuse is Biyomon's (template_slot_donors_by_dw2), which has only a plain sound effect (0x134; Biyomon
+    is one of the six without a voice); its unhappy gesture is Kokatorimon's, the same (0x102). Its scold is Patamon's
+    and has its cry (0x437 twice).
+- **Fix: `sounds_by_dw2`** (standard_moveset.json, dw1_new_species.py: extra sound cues per species and slot):
+  DemiDevimon 0x07 + 0x332 (angry) at frame 8, 0x0D + 0x333 (refusing) at frame 10. Shipped by inserting the two ops
+  into the current model's slots (decode, insert, encode; every other slot byte-identical, the two slots' pose and key
+  data unchanged), not by a rebuild (§30.68: a rebuild re-encodes everything at the bigger model's precision step).
+  100,468 B.
+- **Checked in game** (g11_test, the user's save copy, a key-on log: native/sdk/libsnd.c now prints each
+  SsUtKeyOnV under DW1_SND_LOG): with happiness -60 the unhappy gesture plays vab 3 note 0x32 (each time it comes up,
+  about every 300 VBlanks); the happy gesture before it played 0x31; a scold (`--partner N:4`) played vab 4 note 0x37
+  twice. The refuse cue was not triggered in game (feeding needs the item menu); same bank, a note the bank has.
+- **Other new species without a voice where most retail partners have one:** refuse: Candlemon; unhappy gesture:
+  Crabmon, Kiwimon, Apemon, WarGreymon, Keramon (voice_census, scratch). Not changed; to raise with the user.
+
+### 30.70 Grey Lord's Mansion dinner: the partner's glide is the sweep (fixed by §30.66); the Tamer is out of view in retail too (2026-10-28) [me]
+- **The user (g11_play, screenshot of "Want to enter a match?"):** "this scene is broken": "cant see the character,
+  my digimon (devimon) glides across the screen in the beghining". Room, art and HD (pack) checked first: retail art
+  (the open door on the right is in the 1x art), the mod does not touch screen 224 or script 183 (text only).
+- **[V] The chain:** Myotismon's rescue (script 63, screen 66 CHKA01, talk 5 with the Meat fridge key 0x7A) ends with
+  `WARP_TO e0 00 3c`: screen 224 (YAKA26, head 0xE0 sets script 183 and Myotismon, type 177) and section 0x3C on
+  arrival. Its first commands are slides, `ENTITY_MOVE_TO fd (276, -1057) 6` and `fc (-688, 481) 6` (tickEntityMoveTo:
+  no walk animation; the two share MOVE_TO_DELTA_*), run while the screen changes: on the PS1 under the black, here
+  under the sweep, which shows the new room at once. The user's g11_play exe (built 10-27 14:24) predates §30.66's
+  load-slide fix (script_interp.c has no dw12SweepRunning); g11_test has it.
+- **Checked on g11_test with the user's save** (card copy of 01:29, before the rescue: trigger 128 clear; the full
+  inventory poked to hold the key, `--section 5` on screen 66, Cross through the talk): `[slide] VBlank 2373: screen
+  224, movement type 8, script id 253 / 252: 8 ticks at once, at its end`, Devimon already in place when the room
+  shows. The rebuild of g11_play brings it.
+- **The Tamer:** he ends at (397, -1031) (the target plus tickEntityMoveTo's one-step overshoot, as in the vanilla
+  build per §30.66), the seat nearest the fixed camera, right of the picture: out of view in retail too [inferred:
+  the same code and positions; not run on retail]. He speaks off-screen ("Yum, yum."). Making him visible would mean
+  moving his spot in script 183 (a mod change to a retail scene); asked the user. Moving him by --poke at the dinner
+  did not work (his position data's address from screen 52 is not the one after the map change; offset of location
+  in PositionData is +116).
+
+### 30.71 A game started mid-rebuild: old exe on the new disc, no door worked (2026-10-28) [me]
+- **What happened [V, file times]:** the user quit at 03:27; the background rebuild of g11_play started (disc, then
+  exe), the PC slept, and the disc image was written at 13:26:23, the exe at 13:27:24. The user started the game at
+  13:25:20, with the old exe (10-27 14:24); mkpsxiso rewrote the .bin in place under it, and native_build moved the
+  running exe aside (dw1.exe.old-132716). The old exe's compiled-in file table no longer matched the disc (DEMI.MMD
+  one sector bigger, §30.68, shifts everything after it): after Mt. Infinity no exit worked and the autopilot's screen
+  drew black with stray background pieces (the user's screenshot). No save was written (card1 still 03:27:24).
+- **The new pair checked:** the user's 03:27 save on the new exe + disc: loads, exits work (205 -> 206, plaza 172 ->
+  211), no crash.
+- **Guard:** native_play.py (both launchers) refuses to start a build while g3_build's lock names it
+  (owner.txt "<disc name> pid ...") or while its disc .bin is newer than its exe ("being rebuilt right now: try again
+  in a few minutes"); a --disc override skips it. Tested on throwaway copies (exe newer: starts; disc newer: refuses;
+  lock by g11_play: refuses; lock by g11_test: starts); none of the 12 existing builds is blocked.
+
+### 30.72 Jijimon stays in his house; MetalGreymon's WarGreymon upgrade (2026-10-28) [me]
+- **Jijimon (the user, screenshot of him in File City South: "jijimon shouldnt be here at all"; asked: "Stay in his
+  house", his city speech dropped):** §27.5's move undone. FCS01.dws: the head no longer places him (trigger 50),
+  section 5 (his lifted talk + the city speech, trigger 770) removed; fc_south.json keeps his NPC record 0 (unplaced:
+  WaruMonzaemon stays record 1). jijimon_house.dws: always places him; the two edits that left him out of the save
+  machine's first use (0x55) and "You woke up..." (0x14) after trigger 50 removed (the residents' tower lines stay).
+  Screen 205 (jijimon_house2.dws) always placed him. Checked on g11_test with the user's post-game save (trigger 50,
+  770 set): screen 218 has him (type 117, talk 5; his talk: "The city's prosperity rate is currently 72."), screen
+  239 has no NPC.
+- **MetalGreymon's upgrade (PLAN.md, asked 2026-10-16; the user, 2026-10-28: "Build it now"):** new override for
+  screen 223 (ROOM19, Greymon's bigger house, where the retail head places MetalGreymon, type 179, record 2, from
+  trigger 50), work/maps/greymon_house.dws -> script 268. He is talked to through the Cross tile in front of him
+  (trigger 84: section 0x54, his retail nickname game; his record's talk 7 has no section, verified on the map).
+  Section 0x54 first: STORE_DIGIMON_TYPE 0xFE; WarGreymon (198): "{partner} is already as strong as he can get!",
+  then the nickname game; Greymon / MetalGreymon / SkullGreymon (5, 12, 26) with MetalGreymon in the chart (trigger
+  524 = 512 + 12, setDigimonRaised): "Would you like me to upgrade {partner}?" Yes / No; Yes: FADEOUT_HUD, pstat 0xFE
+  = 198, CALL_DIGIMON_ROUTINE 10 (EVOLUTION_TARGET = pstat 0xFE, partner state 13), DELAY 570, the Tamer: "Wow, it
+  turned into WarGreymon!" (as retail script 156's MetalMamemon); No: "Come back any time."; without 524: "Have you
+  ever raised your partner into a MetalGreymon?" / "Please come back once you have done that."; any other partner:
+  "Come back once you have a Digimon with 'Greymon' in its name.", then the nickname game. Free and repeatable.
+  Script 168 cannot be lifted whole (its sections 0xA / 0xB are data that decode as a JUMP_AND_LINK that cannot
+  move), so the override's other sections are JUMP_TO_FILE 168 <section> and only 0x54 is lifted (#lift).
+- **Checked (g11_test, the user's save of 14:12: SkullGreymon, 524 clear):** without 524 the two "raise one first"
+  boxes; with 524 (--trigger) the question, the menu, Yes -> the evolution scene (SkullGreymon -> WarGreymon, type 198
+  from VBlank ~3100), back in the room with the HUD and walking (Tamer state 0); talking again: the WarGreymon line,
+  then "Let's see." (the nickname). The Tamer's closing line was not caught on a screenshot (the test's Cross
+  presses ran through it). The user's save has 524 clear: their SkullGreymon gets the "raise one first" lines.
+
+### 30.73 Fixed: old music under the credits (a reverb loop and two stuck notes) (2026-10-28) [agent; reviewed by me]
+- **The user:** "the sound after beating machindramon and looking at the credits are broken"; asked how: "Crackles or
+  stutters" and "Wrong sound playing".
+- **The path [V, agent]:** script 192 section 0x33 (screens 236 / 237, BGM 0x1C looping): CALL_ROUTINE 34, the
+  goodbyes, CALL_ROUTINE 35 (the ENDI overlay); script op 53 sets MAIN_STATE = 3; main: cleanupGame, finalizeMusic,
+  playMovie(3) (EDR.STR). Reproduced on a copy of the user's save (--warp 1500:236:0 --section 1800:0x33, --wav,
+  DW1_SND_LOG) and compared against EDR's XA audio decoded independently (Python, xadec.c's ADPCM and resampling).
+- **Cause 1, sdk/spu.c [V, agent]:** CdInit sets SPUCNT to 0xC001 (reverb master enable, bit 7, off) while the
+  music's reverb depth stays up; our SPU stopped only the reverb's writes, so its frozen work area kept playing: the
+  residual repeated every 18496 frames (419.4 ms = DW1's Studio B area, 0x4840 B, at 22.05 kHz; autocorrelation
+  0.95), RMS ~2400 against the movie's ~1100. Also in my poke test's WAV. Fix: reverb output only while bit 7 is set
+  (the buffer address still advances). [I] that real hardware gates the output too (the agent recalls Mednafen doing
+  so; not checked); retail cannot have played a 0.42 s loop louder than its credits.
+- **Cause 2, sdk/libsnd.c [V, agent]:** the library queues key offs (_svm_okof) for its tick (_SsVmFlush);
+  finalizeMusic calls SsSeqStop then SsEnd at once, and our tick runs only at the VBlank, so the music's last two
+  notes (voices 0 and 1, E4) never stopped (_svm_okof1 = 3 during the credits; a ~328 Hz tone for 115 s). Fix: SsEnd
+  sends what is queued (snd__SsVmFlush) first. Both causes hit every movie that follows music (OP1 / OP2 attract, ED2).
+- **Checked [agent]:** a separate build (credits_test: g11_play's patch, the new sdk): _svm_okof1 = 0, EDR's 114.9 s
+  identical to the reference decode sample for sample, 3447 frames in 6889 VBlanks, OP1 after it, no crash; real-time
+  pacing with --hd 3 and the HD pack: the game thread idle 67-90 %, the XA queue steady (3200-5400 frames). Not
+  checked: the sound card's queue in a visible window (hidden runs open no audio device). Reviewed the two diffs (me).
+- **2026-10-28, later (the user: "skull greymon should also be able to do it the first time"):** a SkullGreymon
+  partner gets the offer without MetalGreymon in the chart (`IF pstat[0xFE] == 26 or trigger(524)`); a Greymon still
+  needs 524. Checked on g11_test with the user's save (524 clear): the question and the Yes / No menu.
+
+### 30.74 Battle Tower rewards: stats x10 (HP / MP x100), Bits 5,000 + 2,000 a floor, techniques at 25 % (2026-10-28) [me]
+- **The user:** "the stats received when clearing the battle tower should be 10x. Currently I got 1 stat in each when
+  clearing floor 3. It should be 10 in each, but 100 in hp and mp"; "the bits rewarded from the battletower (not from
+  the fight itself but as a reward) should be 5k and increasing by 2k each floor"; "a larger chance of learning moves
+  in the tower ... Let's make it 25%".
+- **Stats [V decomp]:** battle_ui.c battleStatsGainsAndDrops: per stat, if the strongest enemy's stat >= the
+  partner's, ceil(enemy x STAT_GAIN_ENEMY_FACTORS[enemies - 1] / (partner x 10)), else a chance of 1 by that ratio;
+  then a stat still at 0 gets 1 by a chance from the fight (damage taken, hits, blocks). HP is in single points
+  (INITIAL_COMBAT_STATS[0][0] goes to base.hp). Now (g11_balance_patch_sources.py battle_ui_c, screen 241 only, the
+  tower's ring and its floors' arena versions): gains x10, HP / MP x100; the results box prints them in 3 digits there
+  (convertValueToDigits keeps the first N characters: 100 in 2 showed "10"); the count-up takes 10 at a time while 20
+  or more are left (else 240 ticks of its sound per floor; other battles' gains stay under 20).
+- **Techniques:** battleMoveLearning: MOVE_LEARN_CHANCES[move][the partner's specialty slot it matches] (retail
+  9-40 % for the first specialty, 6-30 % the second, 0-22 % the third, 0 = never that way); in the tower at least
+  25 %, a 0 stays 0, higher ones stay higher.
+- **Bits:** TOWER.dws's first-clear bonus 5,000 on floor 1, +2,000 a floor (floor 10: 23,000; the user guessed 25k
+  for the top: asked); pstat 0xD6 (free: no retail or mod script uses it) holds it in thousands for "Got {04D6},000 Bits!".
+- **Checked on g11_test, the user's save:** floor 3 (pstat 0xD7 = 1, 0xD8 = 3, trigger 776 = its arena version: without
+  it the ring is empty and the "fight" ends at once with nothing; earlier tests here did the same), a 5,000-VBlank
+  fight: the results box "+100 +100 +20 +10 +10 +10", counted into HP 4573 -> 4673, MP 7274 -> 7374, Off 538 -> 558,
+  Def 525 -> 535; "Floor 3 cleared! The next floor is open.", "Got 9,000 Bits!", the drops to the bank, trigger 792
+  set. The learning floor was not caught (no technique learned in that fight; one random draw).
+
+### 30.75 HD tiles for the mod's new screens (2026-10-28) [agent; checked by me]
+- **The user:** "the resolution on the new background we made in the meadows are quite low" (screenshot of File City
+  South at 3x with the pack). None of the mod's added map files had tiles in the HD pack (§30.58 "Not done").
+- **Made [agent]:** the 18 map files the g11_play G9 manifest adds with no pack tiles: FCSOUTH, FCSOUTH1-4, BTOWER and
+  its 9 versions (two tile sets: BTOWER / A-D and P / AP-DP), CHAMBER, CHAMBERO, DATAARENA; 378 tiles, 218 different.
+  Skipped: TRISHOP (retail tiles), TWNA02-13 and ROOM10 (only .MAP replaced), the market paths (merged before),
+  TWNB01O-24O (aliases). `hd_tiles.py extract --g9` handles only replaced files (added screens have empty MAP_ENTRIES
+  names), so a scratch driver (scratchpad hdnew/newmaps_extract.py) called its extract_map unchanged. Same settings as
+  the main pack (checked by re-running a market map: the tool's defaults --tile 128 --pad 16 match its stored output
+  within 1; NATIVE_PORT_PLAN.md's "256-texel pieces" is wrong): RealESRGAN_x4plus on the GPU, grain 0.7 / restore 1.5,
+  pack at 4x. 2 min in all. Small pack: work/out/hd/newmaps_20261028_pack (110 MB); logs beside it.
+- **Checked [agent]:** DW1_HD_DEBUG at 3x with the small pack only, each walk paired with a picture-less control pack:
+  every tile loaded found (meadow looks 0-4: 20/20 each; tower sets 20/20; chamber 23/24 both looks, the 24th, a dark
+  corner, never entered VRAM; arena 30/30), no load failures. Before / after shots: work/out/hd/newmaps_20261028_shots.
+- **To do (me):** merge into the main pack after the lag investigation that is using it:
+  `py -3.11 -P -E work/tools/hd_tiles.py merge work/out/hd/pack work/out/hd/newmaps_20261028_pack` (dry run on an
+  index copy: 218 new tiles). The running game is unaffected (it reads the index at start).
+- **Found, not fixed [agent]:** gpu_hd.c's DW1_HD_DEBUG miss log reads past its 64-entry logged[] after 64 different
+  misses (debug only); mz.sh always sets DW1_SCRIPT_LOG (the game tests only that it exists: every run logs scripts);
+  the chamber's own overlay pieces are not in the piece pack (hd_pieces.py has no --g9).
+- **2026-10-28, later: the meadow redone from clean sources, then merged [me].** The user: "But the market tiles look
+  sharper." Why [V, measured on the 1x pictures]: the market is retail pre-rendered art (leaf shapes); the meadow's
+  ground is synthesised grass noise (kitbash fills), its shadows soft blobs, and every look is that base shrunk to
+  75 % (the higher camera, make.py zoom_screen) and refitted to 256 colours with dithering; an upscale of that keeps
+  the blur and the dither. New: work/tools/fcs_looks/hd_looks.py (prep: the base before the zoom and each look's day
+  target before the palette fit; the GPU upscale; compose: the look's colours, the base's fine detail from its upscale
+  shrunk after the upscale, the stage's new surfaces and the zoom's padding from the look's own upscale, both with the
+  main pack's grain step (without it the model smoothed whole 128-texel squares of grass flat), and the look's 1x local
+  colour put back). Pictures: work/out/hd/newmaps_20261028_shots (fcs1_bushes / fcs1_grass compare at 4x,
+  meadow_first_vs_clean in game at 3x, day and night): the bushes keep their leaves, the grass its texture; in game a
+  modest step up (the base art itself is the limit). Merged into work/out/hd/pack (index backup
+  pack_index_backup_20261028.txt): the clean meadow pack first (100 tiles), then the agent's pack (118: tower, chamber,
+  arena; its meadow tiles skipped, the same hashes). The pack now: 6247 tiles of 251 maps; a 3x walk on 239 and 241
+  with DW1_HD_DEBUG: no missing picture. Next for the meadow (asked the user, "cool"): its ground and bush shadows
+  rebuilt from real retail art pieces (previews first).
+
+### 30.76 Fixed: lag at time-of-day changes and evolutions (HD); the day palette after an evolution (2026-10-28) [agent + me]
+- **The user:** "the game lags when changing from day to evening ... Change in light basically", "Also digivolving".
+- **Cause [V, agent, per-frame timer]:** gpu_hd.c rebuilt every smooth background page whole (8 tile + 2 overlay pages
+  at 3x, recoloured through the HD pack) on every write to a map palette: the day change uploads row 480 on each of 26
+  frames (the colours change ~6 times), the evolution fade (fadeoutCLUT1) rows 480-486 on each of 32: 70-110 ms a
+  frame against 50.
+- **Fix [agent], gpu_hd.c only:** a palette-only write flags the page (pal_check) and it is rebuilt only if its colours
+  differ from its snapshot (Page.pal); pages are made lazily in 16 x 16-texel blocks, only those a queued primitive
+  can sample (page_span, made[], make_rect, page_reset); the per-pixel float code untouched (x87). Measured: dusk
+  14.4 -> 20.4 fps real time (median frame 85-88 -> 11-15 ms), evolution fade 11.5 -> 20.3 fps; pictures identical
+  in 56 compared shots (dusk, night, morning, a 4-screen walk, random play, 1x), a self-check build found 0 samples
+  from unmade blocks in ~665 M.
+- **Review [agent]:** no serious bug (a fuzz of draw_tri's stepping against page_span: 0 of 3.5 M rows outside); three
+  small ones fixed by me: art_rect now says whether it painted and the smooth copy fills in when an evicted picture
+  can't be loaded again (was: the block marked made with old pixels); overlay notes from before new map images
+  dropped also with the art off (else every palette write rebuilt that page); _Static_assert(NBLK <= 16) for made[].
+- **The day palette after an evolution [V decomp]:** fadeoutCLUT1 fades rows 480 and 484-486 and uploads 480-486 from
+  a stack buffer whose rows 481-483 it never fills (retail never draws with them), so VRAM's row 481 is garbage until
+  the next map load; §30.67's day-colour judging (map_texel) read it, so after an evolution some overlays changed
+  look (the agent: the plaza's house corner). Now gpu_hd keeps a copy of row 481 from setupMap's own load (a
+  256 x 1 upload at (0, 481), LoadClut, seen in GpuHd_Refresh) and judges from it. Checked on g11_test, screen 172
+  at 3x with the pack, an evolution into WarGreymon: the house corner identical before and after (lag fix alone:
+  25 % of its pixels changed); before the evolution the builds are identical.
+- g11_test exe rebuilt (0 warnings in gpu_hd.c; imports KERNEL32 / msvcrt / SDL3 / USER32). Not checked: the visible
+  window's frame pacing by eye.
+
+### 30.77 WarGreymon's own movement (drafts, 2026-10-28) [me]
+- The user: "Walking animation of wargraymon is a bit weird looking due to his wide stance", "redo wargraymon with
+  better animations that actually fit him. Perhaps make our own movement?" (chose: our own walks, techs fitted to
+  each move, idle, care gestures). work/tools/dw1_warg_anims.py writes frames files (dw1_roof_anims.Rig: turns and
+  two-bone leg IK on the built model's skeleton): idle 0x00, battle idle 0x21, walk 0x02, slow walk 0x03, run 0x04,
+  battle walks 0x23 / 0x24; legs under him (ankles 72 units out; DW2's stance: 116), the planted foot fixed against the
+  file's root track (MetalGreymon's distance per loop: 500 / 500 / 1000), bob, sway, hips / chest counter-turn, arm
+  swing. dw1_new_species.py --slot-frames SLOT=FILE (species.json "slot_frames") puts a baked animation in place of a
+  template slot (its sound cues re-timed, its own root track), "tech_template_by_dw2" lets chosen techs use the
+  template's own animation. Previews: work/out/previews/warg/ (warg_walk_old_vs_new.gif: "walk is awesome";
+  warg_run_old_vs_new.gif). The run: "a bit robotic ... lean forwards a little bit?": its extra lean had the wrong
+  sign (8 degrees backwards; the low battle walk too): now 24-32 degrees forward, rocking 4 more on each landing, the
+  arms trailing the legs by 0.06 of a cycle, the head held up against most of the lean; the walk unchanged.
+  Not built into the game yet.
+- **Built in (the user: "rebuild with this run"):** species.json WARG "slot_frames" for 0x00 / 0x01 (idle), 0x02 / 0x03
+  / 0x04, 0x21 (battle idle, gauntlets raised), 0x23 / 0x24 (frames files in work/species/warg_*.frames.json; idles
+  given a still root track: the builder wants one when the length differs from the template's). Shipped by
+  species_slot_splice.py (fixed: slot 0's animation must stay the file's first, AnimBlock.parse / the game read the
+  table size from it) from a build at --max-mmd 0x80000 (precision x1) into the 10-16 model: the 8 slots new, the 47
+  others byte-identical; 106,074 B (over the PS1 buffer, native room); height 622 / radius 150 from the new idle (were
+  597 / 205). dw1_src_edit.edit retries a refused write (Windows "Permission denied" on a decomp source, twice today).
+  Checked on g11_test with the user's save (partner WarGreymon): the plaza, following the Tamer walking and running
+  (anims 2 / 4), standing in the narrow stance; tower floor 1: the battle idle, moves, a fire technique, no crash.
+- **2026-10-29: the run's sway (the user: "add some sway to his run to make it more alive"):** Gait "roll" (the
+  body rolls toward the planted foot with the sway, the head rolling most of it back), run sway 6 -> 16 units, roll
+  7 degrees, more hip / chest turn; the battle run sway 12, roll 5. Posing reads DW2's idle from
+  work/out/species_ref/WARG (the 10-16 build; out/species/WARG now carries these files' idle). Not built in yet.
+- **Tech previews:** scratch tech_gifs.py -> work/out/previews/warg/techs/<n>_<name>.gif (the body with its root
+  motion; effects are the battle code's). The user: "the buster dive can be so much better". dw1_warg_anims.py
+  buster_dive (slot 0x32): MetalGreymon's 47-frame timing kept (the wind-up creeping back to frame 21, the lunge
+  ~500 units over 22-25, the cries at 3 / 25, a step at 43: the file's length = the template's, so the builder keeps
+  its root records and sounds): a crouch with the arms drawn back, a charging shake, the launch into a horizontal
+  dive (raised 150-170, tipped 78-82 degrees) with both gauntlets thrust ahead, two turns of a drill spin about his
+  length through the hit (Great Tornado), the flip back upright, a landing crouch, eased from / into the battle
+  stance over 4 frames. Preview: buster_dive_old_vs_new.gif. Not built in yet.
+- **Care gestures:** measured: the arms go high in 0x05 happy (80 degrees above horizontal), 0x08 eat 57, 0x0A toilet
+  84 (an arm straight up mid-squat: the user's "arms straight up (like when pooping)"), 0x0D refuse 52, 0x0C scold 39,
+  0x1B 43, 0x1C 61; all of them (Andromon's, retargeted) start and end in DW2's wide stance, which jumps against the
+  new narrow idle: to be redone as his own gestures.
+- **2026-10-29: his own care, mood and script gestures (drafts) [me]:** dw1_warg_anims.py GESTURES (keyframed body
+  parameters on his walking stance: crouch, lean / yaw / roll of the upper body about the hips, sway, foot placement
+  and lifts by IK, arm directions, shrug, head pitch / yaw / roll; aim_arm turns each arm about its length so its
+  shield faces out, aim_point left that roll to chance) for 20 slots at their current lengths and loop modes:
+  0x05 happy (fist pumps, hops), 0x07 unhappy, 0x08 eat (the bite at frame 11, when the game removes the food),
+  0x0A toilet (a squat, gauntlets on the knees; was an arm straight up), 0x0B praise, 0x0C scold, 0x0D refuse, the
+  condition loops 0x0E-0x13, 0x19 sulk, 0x15 getting up, 0x16 a fired-up nod (scripts 149 / 70), 0x17 dizzy (script
+  180: "What happened?"), 0x18 ready, 0x1B pushing (the boulder scene), 0x1C jabs. Highest arm now 33 degrees above
+  level (the fist pumps; was 84 in the toilet). One-shots ease from / into the standing idle; still root; the slots'
+  sound cues re-timed by the builder. Preview: work/out/previews/warg/gestures_new.gif. Not built in yet.
+- **2026-10-29: the run's legs; his stance squared (the user: "the running animaion is still odd. Legs moves to
+  circular. Also pooping animation still points one arm upwards which breaks the character"):**
+  - The run: the swing foot rose 125 units on a half circle under the hip (smoothstep forward, sine up). His thigh is
+    short (119 units to a 185 shin), so the knee came up past the hip for it every step: a pedal stroke. Now
+    RUN_SWING_Z / _LIFT / _PITCH (Hermite curves that keep moving through their keys): the heel rises for the
+    toe-off (push 15 degrees, the tip of the foot kept on the ground), the heel kicks up behind him first (lift 85
+    at 30% of the swing), the thigh swings through with the shin folded, the shin reaches ahead low, the foot lands
+    moving back at the ground's speed. Thigh swing now -0..61 degrees (was up to 83 with the knee past the hip).
+    Quicker steps for the same speed: 14 ticks / 700 units a cycle (was 20 / 1000; 2.9 steps a second), crouch 6,
+    bob 10. Gait "phase" delays the cycle 2 ticks so the feet land on the template's footstep sounds as the builder
+    re-times them (frames 4 / 14 of 21 -> 2 / 9 of 14). Battle run the same way (lift 75, push 12).
+  - The "arm" up in the squat: DW2's idle (the pose everything starts from) is a fighting stance turned to his
+    right: hips 23 degrees, shoulders 31; his right shoulder plate (bone 13, the arm's joint) sat 12 degrees higher
+    and further back than the left. Leaning into the squat it stood up behind him like a raised arm, the Brave
+    Shield's halves (bones 6 / 7) swinging out level behind him with it (seen from 8 directions from above:
+    work/out/previews/warg/check/toilet3_grid.png vs toilet5_grid.png). base_pose now squares him to the way he moves
+    (the body about the pelvis, the chest against the hips, the head kept looking ahead: hips 0.2, shoulders 0.2
+    degrees) and mirrors the shoulder plates; gestures turn the back shield's halves and the shoulder plates back
+    against 80% of the lean ("tuck"; getting up from his front: 0; leaning in to push, the near plate had stood out
+    behind his head edge-on, a bar). The toilet leans 16-18 degrees (was 22-26). Every file changes with the
+    squared stance (walks, idles, gestures, Buster Dive); scratch frames f5. Previews: warg_run_v3_old_vs_new.gif,
+    warg_walk_squared_old_vs_new.gif, gestures_v2.gif. Not built in yet.
+- **2026-10-29: gliding feet; built in (the user, with a screenshot of the toilet's raised arm in g11_play: "his poop
+  animation is still fucked ... There is no need for him to lift his arms dude"; "When standing idle and having to
+  poop (maybe other times as well?) his feet are gliding when standing still"):** the game still had the template's
+  care animations (the new gestures were drafts). Measured (scratch foot_slide.py: each ankle's travel over the
+  ground while down, root motion included): in g11_play the shared condition loop (0x0E-0x12: sick, hungry, needs the
+  toilet, sleepy, tired) slid each foot 33-40 units back and forth every loop (62-84 per loop), the moods up to 170
+  (0x07), the toilet 90-100. The drafts: feet planted (under 4 units over a gesture), except the toilet's squat (the
+  feet slid 38 out: now each steps out lifted, one after the other, and back), getting up (the feet slid on the
+  ground: now steps; and no ease in from standing, it starts lying down), needs the toilet (the feet 24 in from the
+  idle's, a jump when the game switches: now where the idle has them, knees in), the Buster Dive (the feet slid from
+  the battle stance into the dive's own and back, and with the template's root motion: the wind-up creeps him back
+  30 units, the landing carries him 27 on; 117-137 units. Now the planted feet stay where the battle stance has them
+  against that root motion, landing ahead where the stance has them at the end).
+  - Built: species.json WARG slot_frames for all 29 slots (0x00-0x04, the 20 gestures 0x05-0x1C, 0x21 / 0x23 / 0x24,
+    0x32); a build at --max-mmd 0x80000 (scratch build6), spliced into the 10-28 model (previous: scratch WARG_1028).
+    That build gives him 4 tech slots where the game's model has 9 (techs 5 6 7 46 47 40 24 27 79), so the Buster
+    Dive went in by species_slot_splice.py's new SLOT=FILE form (the frames file encoded over the base's own slot,
+    its root motion and sounds kept). All 29 slots decode back to their files within 1 degree / 2.2 units. 120,936 B.
+    WARG.json: radius 147, condition_fx -646 (was still -621 from DW2's idle's height: the bubble sat 25 low).
+  - Checked on g11_test with the user's save (card of 18:39, in the house, screen 205; PARTNER_PARA at 0x80154FD0 in
+    this build's layout: poopLevel +0x18, poopingTimer +0x20 for --poke): his need came by itself (anim 0x10 from
+    VBlank 1300, feet still across the shots), the squat 0x0A at 2500 (gauntlets low, no arm up), the poop, 0x0C
+    after; outdoors (screens 172 / 192) the run 0x04 loops its 14 frames following the Tamer, the walk 0x02 between.
+    No crash. g11_play rebuilt after (saves backed up first).
+  - The user, 2026-10-31, after playing the rebuilt g11_play: "looks great".
+- **2026-10-31: Tremar as a ground punch; Terra Force in place of Power Crane (the user, after the tech GIFs: "Tremor
+  should be a hit to the ground. Replace powercrane with a really good move. Let's say a new custom move like the
+  others we added previously to the other selection screen. rest good"):**
+  - Tremar (slot 0x33, dw1_warg_anims.py TECH_GESTURES "tremor", keyframed like the gestures): its EFE (tech 40)
+    starts the quake at frame 23 (tick_0e18: ls32[0] == 23). A crouch, a leap (165 up) with the right gauntlet drawn
+    back about level, down onto the left knee driving the gauntlet into the ground at 23, a recoil, the feet stepping
+    back into the battle stance, lifted and done before the last 4 frames' blend (feet glide 4-6 units over the move).
+  - Terra Force (WarGreymon's own DW2 signature attack, skill 56): new_techs.json id **112**, taking over High Electro
+    Shocker's id (in no Digimon's list; ids 122-127 are all used, more would change the save's learned-tech field).
+    Stats: power 400, MP 80, Fire, range 2, accuracy 85. WarGreymon's list (g4_proposal.json): Power Crane 0x18 ->
+    0x70, same slot 0x34 (a save with Power Crane equipped now has Terra Force there).
+    - g6_patch_sources.py: REUSABLE ids (110, 112); a taken-over id's MOVE_DATA row and name replaced in place (US
+      rows: the JP-only #if row skipped); its EFE block after the 122+ ones in DW12.BIN (efe.c mapping); evolution
+      learns it like the 122+ ones; **loading a save learns the species' dw12 techs it lacks** (his list changed
+      after he evolved). Id 112 lies in the finishers' range (0x3a-0x70): BTL_isMoveUsable refused it [verified: test
+      run, the partner only used Tremar], so all 35 finisher tests (battle, arena, versus, evolution, partner setup;
+      five forms, counted per file) leave the taken-over ids out.
+    - dw2_fx_efe.py: part "skip" / "ticks"; parts spawned before the fire frame (pre-fire, the controller's transform
+      set at the anchor first: unset, the ball gathered at one spot whatever the anchor said); a projectile spawned
+      before the fire frame waits at the anchor until then. The six older blocks stay byte-identical (checked).
+    - Parts: the ball (cast1, size 1.6) as a projectile from frame 3, gathering over his head (anchor type 12 bone 0,
+      850 up) and thrown at 26; the burst (hit1, size 2.5) on the target. DW2's green aura (cast2) left out: no room
+      (block 0x4ca0 of 0x5000). Animation (TECH_GESTURES "terra_force", Power Crane's 41 frames): both arms raised to
+      hold it, the throw at 26, the follow-through; feet planted.
+    - Verified on g11_test (tower floor 1, user's save, --moves 0x34): the partner uses it, the ball gathers over his
+      raised gauntlets, flies, hits (1172 shown), no crash. Previews: work/out/previews/warg/terra_force_ingame.gif,
+      tremor_ingame.gif, tremor_old_vs_new.gif. Not in g11_play yet. Not checked: the tech chart page 2 (the build
+      lists 7 techs on it).
+  - The user: "awesome". g11_play rebuilt 2026-10-31 18:08 (saves backed up to work/out/backup_g11_play_20261031_1805);
+    imports KERNEL32 / msvcrt / SDL3 / USER32. Loading the user's save there: learnedMoves (PARTNER_ENTITY + 0x58)
+    word 3 = 0xFC010000, bit 16 = id 112 set by the load hook (the save was written by a build without it), bits
+    26-31 = ids 122-127; no crash. The 9 compiler warnings of the rebuild are all in retail decomp code (missing
+    returns, sequence points, the evolution chart loop), none in the patched lines.
+
+### 30.78 The Mega Cup (2026-10-31, planning)
+The user: "Seems like warGraymon cant attend the arena. MAybe it's due to his mega status? Let's add a mega tournament."
+- **Why no cup [verified, dget.c + script 213]:** DW1 has no Mega level (WarGreymon is level 5, MetalGreymon's).
+  Each cup's record (script 213 section 0xA, `getCupDataJumpTable(10, cup)`: entry 0 the info text, 1 requirements
+  {recruits needed, wins, kind}, 2 the "fair" list, 3 the eligible types, 4 the recruit list) lists the partner types
+  that may enter (`tournamentCheckEligible`); the 23 cups' lists stop at type 66, so none of the new Digimon
+  (180-206) can enter any cup. A cup is 8 Digimon, three rounds: `STD_tournamentMain(arg)`, arg[0] the cup, arg[1-7]
+  the opponents' types; `STD_initializeOpponent` scales stats by the cup's base and the opponent's level (3 x1, 4 x2,
+  5 x2.5).
+- **The user's choices:** contenders: the four Megas in the retail data (Machinedramon 115, MetalEtemon 65,
+  Phoenixmon 59, HerculesKabuterimon 60), ours (WarGreymon, SaberLeomon, Diaboromon) and three new from DW2:
+  MetalGarurumon (DW2 0xc4), Seraphimon (0xd6), Magnadramon (0xeb) ("We need 9-10 megas in total then"). Entry:
+  the four raisable Megas (WarGreymon, SaberLeomon, Phoenixmon, HerculesKabuterimon). Opens after Machinedramon is
+  beaten. Prize: Bits and a rare item. And the new Digimon added to the original cups that fit them.
+- **Draft builds (scratch megas/):** MetalGarurumon on Garurumon (22): 23 bones, 89 KB, height 397; Seraphimon on
+  Angemon (20): 31 bones, 115 KB, height 652; Magnadramon on Megadramon (54): 30 bones, 106 KB, height 512 (all at
+  --max-mmd 0x80000, 4 techs). dw1_new_species.py --name now renames a DW2 Digimon too (DW2's "M?Garurumon": a
+  glyph for "Metal"); build_species_batch passes species.json "name" for DW2 species; dw2_model.py export makes file
+  names from such names safely. DW2 colours MetalGarurumon purple (not the anime's steel blue). Previews:
+  work/out/previews/megas/dw2_megas.png (the DW2 models), megas_draft1.gif (idle, walk, battle idle, move 1,
+  finisher in DW1's engine). Magnadramon's walk holds its tail straight up.
+- **MetalGarurumon's colours (2026-10-31):** the user first chose "blue A" (steel blue), then sent the classic art
+  ("match this"): a light lavender-blue body (measured: hue 240-255, saturation 0.2-0.4, value 0.5-0.8), hot pink
+  claws, lemon gold. dw1_new_species.py --recolour LO:HI:HUE[:SAT[:VAL]],... (recolour_clut: palette colours in a
+  hue range, not grey, turned; STP bit and transparent black kept; species.json "recolour" through the batch).
+  Matched: "240:300:246:0.75:1.4,300:345:332:0.9:1.9,40:65:55:1.2:1.3" (body, claws, gold), size 1.3 (height 516).
+  Preview: work/out/previews/megas/metalgarurumon_match.png (the art, DW2's purple, the match).
+- **The three in species.json (types 207 MGRU, 208 SERA, 209 MAGN, after DIAX so 181-206 keep their numbers):**
+  opponent-only, so not in g4_proposal.json (every proposal entry goes on the evolution chart): "hidden", plus new
+  species.json options "level" / "specialties" (g3_patch_sources.py LEVELS edits the copied template row) and
+  "techs" / "max_mmd" for DW2 species too (build_species_batch.py passes --techs, --max-mmd, --name, --recolour;
+  dw1_new_species.py takes --techs without a proposal entry). Moves are ones whose effects have an anchor row for
+  the template's body (the compatibility lists of EFEDAT.EFE; otherwise the game cancels the move): MetalGarurumon
+  (Garurumon's) Ice Statue, Giga Freeze, Buster Dive, Megaton Punch, Winter Blast, Ice Needle, War Cry, finisher
+  Howling Blaster; Seraphimon (Angemon's) Megalo Spark, Hurricane, Spinning Shot, Confused Storm, Counter, Wind
+  Cutter, Dynamite Kick, finisher Hand of Fate; Magnadramon (Megadramon's) DG Dimension, All Range Beam, Delete
+  Program, Ice Statue, Pulse Laser, Giga Freeze, Megaton Punch, finisher Genoside Attack. Built (work/out/species):
+  101 / 132 / 130 KB, heights 516 / 652 / 512, 8 techs each. Not yet in a disc build.
+- **Built (g11_test, 2026-10-31):** work/tools/g12_megacup_patch_sources.py (g3_build.py runs it when MGRU / SERA / MAGN /
+  SABR / WARG / DIAB are built): cup 23 answered in C before every cup-record read (tournament.c dw12CupEligible /
+  dw12CupFair, DW12_MEGA_CUP_POOL / _INFO; dget.c initTournamentInfo, isTournamentEnabled (trigger 50),
+  tournamentCheckEligible, tournamentCheckFair; utils2.c startTournament: the pool unfiltered, won -> trigger 768);
+  main.c's PSTAT 3 bound 0x17 -> 0x18; TOURNAMENT_NAMES / TOURNAMENT_GRADES [24] ("Mega Cup", label "U": M is Mech;
+  without a 24th GRADES entry opening the schedule crashed, strlen of a stray pointer); schedule rows 9, 19, 29;
+  STD_GRADES[23] = Grade S's picture, STD_OPPONENT_BASE_STATS[23] = 380, the 0x3F-0x41 swap skipped for cup 23;
+  dw12StdTile for the bracket's icon / palette / projectile-icon / name tables (types 0-111 only): an enemy copy ->
+  its partner twin, Machinedramon -> Megadramon, a new Digimon -> its template. New Digimon in the retail cups by
+  rule (Grades D-R all, Version 0, element cup by first specialty, body cups by hand; Grade D / C over-levelled
+  flags as retail). DGET_REL.BIN (5,368 -> 5,516 B, same 3 sectors) joined g3_build's re-measured overlays. Prizes:
+  g9_maps.py "replace" (a retail script swapped, id kept) with work/maps/arena_prizes.dws (#lift-script 214, two
+  #subs by shape): win 30000 Bits + DV Chip A or D at random, second place 10000 Bits.
+  native_build.py links with --disable-reloc-section: the image had grown to 0x1001000, past the 16 MB window the
+  GPU packet links need; .reloc (99 KB) is dead weight at the fixed image base. Now 0xFE8000.
+  - Verified (hidden runs, the user's save, trigger 50 set): the schedule (Greymon, screen 223) lists "U" on day 19's
+    column, white for WarGreymon; Grade D yellow (over-levelled), the Animal Cup red; Start shows the info text; the
+    cup runs (bracket, intro with Grade S's banner) and the partner fights: WarGreymon vs Seraphimon (twice), vs
+    Diaboromon; Phoenixmon vs Diaboromon; HerculesKabuterimon vs SaberLeomon; SaberLeomon vs Diaboromon; no crash
+    in any run; the prize section with cup 23 / 3 wins: "Winner's Prize: 30000 Bits! DV Chip A!", ADD_MONEY 30000,
+    GIVE_ITEM 0x1D. Opponents at the caps (999, HP 9000+); WarGreymon lost every first round on Auto.
+  - Not seen in the arena yet: MetalGarurumon, Magnadramon, Machinedramon, MetalEtemon (the draws never put them in
+    the partner's first match). Open: the banner (Grade S's), own bracket icons for the new Digimon, Magnadramon's
+    walk tail, the difficulty.
+  - The user: "SURE". g11_play rebuilt 2026-10-31 21:59 (saves backed up to work/out/backup_g11_play_20261031_2156);
+    image 0xFE8000, imports KERNEL32 / msvcrt / SDL3 / USER32; the user's save loads (no crash).
+- **2026-10-31: the test menu's Mega line (the user: "add to the f1 board ability to evolve into the megas"):** the
+  Evolution page's "Evolve into" already reached every partner type (207-209 too: partner rows exist for every new
+  type), among ~95. New row 2 "Evolve into a Mega: < name >" (host/devmenu.c; old age and lose-all-lives moved to rows
+  3 / 4, confirm_die with them): game/devmenu_game.c Dev_MegaStep walks MEGA_NAMES by name (WarGreymon, SaberLeomon,
+  Diaboromon (the first type: 204, not the boss's 206), MetalGarurumon, Seraphimon, Magnadramon, Phoenixmon,
+  H-Kabuterimon / HerculesKabuterimon, MetalEtemon; names a build lacks skipped). Machinedramon left out: an enemy
+  type (115), no partner rows. Verified (g11_test, --menu): the row starts on WarGreymon, Right x3 -> MetalGarurumon,
+  Enter, close: type 207 in the field. Evolving into 207 / 208 / 209 checked in g11_play (--evolve): models fine, no
+  crash. g11_play's exe rebuilt (the disc unchanged), the save loads.
+- **2026-10-31: "I still cant join any tourney. Also make the mega tournament every day just now for test purposes":**
+  with the user's save (10-29, day 18 17:57, WarGreymon, trigger 50 set) in g11_play the schedule worked as designed:
+  today's column all red (retail: same-day entries close at 10 am), tomorrow's Grade B and Mega Cup white, and
+  signing up for tomorrow's Mega Cup went through (Greymon: "Do you want to enter? - Mega Cup -"). Probably the user
+  tried today's column, or a partner not on any list (MetalGarurumon / Seraphimon / Magnadramon, opponent-only, are
+  in no cup). g12 --daily (g3_build.py --mega-cup-daily): the cup on all 30 days (a full day's last cup gives way)
+  and today's cells flagged at any hour (fillEnabledTournamentTable). Verified on g11_test: at 17:57 today's column
+  has D / C yellow, B / A / U white for WarGreymon, every column has U; a same-day sign-up after 10 am is accepted
+  (trigger 37). g11_play rebuild with the flag queued for when the user quits (saves backed up first); the flag is
+  temporary (memory: play build flags).
+  - g11_play rebuilt with --mega-cup-daily 2026-10-31 23:03 (saves backed up to work/out/backup_g11_play_20261031_2259); the save loads.
+
+### 30.79 Playtest fixes: sleep, the arena camera, the Mega Cup's rounds (2026-11-01) [me]
+
+- **"Sleep animations on new digimon are sometimes weird. Like WarGreymon".** Sleep is slot 0x09 (partner.c
+  partnerTickSleep: 0x0B, then 0x09 to frameCount-5, then the fade). Every DW2 species played DW2 anim 100 (the
+  knockdown, ends lying) resampled over the template's sleep: it fell flat on the first frame (a pop from standing),
+  sat up again midway (the knockdown's bounce; WarGreymon propped himself on an arm, a leg in the air).
+  - Renders (work/out/anim_review/sleep_*.png; scratch sleep_cmp.py / sleep_survey.py): the template's own sleep
+    retargeted works for some (WarGreymon, SaberLeomon, Flamedramon) but leaves others standing (Veemon, Raidramon,
+    MetalGarurumon, Floramon) and flips Gomamon.
+  - **New slot source `lie:N`** (dw1_new_species.py lie_down): the species' idle until the template starts lying down
+    (its body's mean joint height passing 10 % / 90 % of its drop; 35-70 % of the sleep if it hardly drops: Betamon,
+    Megadramon), an eased move (quaternion slerp per bone; Euler easing spun bodies upside down) into DW2 anim N's
+    last pose, held. Windows per species in each build JSON (`lie_windows`), e.g. Agumon 2-13 of 25, MetalGreymon
+    3-33 of 41, Angemon 38-45 of 51.
+  - DW2's knockdown ends on the back (a 150-180 degree body turn) for Gazimon, Crabmon, Tapirmon, Dolphmon, Apemon,
+    Magnadramon, MetalGarurumon; no blend from standing looks right (clip 22 ends the same), so these take the
+    template's own sleep (slots_by_dw2), MetalGarurumon Gabumon's (17; Garurumon / Monochromon / Elecmon and the
+    forced mappings left him standing). standard_moveset.json: 0x09 = "lie:100" plus those overrides.
+  - Put in with species_slot_splice.py (slot 0x09 only; every other slot byte-identical) into all 25 DW2 / glTF
+    models (backup: work/out/backup_species_20261101); sizes within budgets (PS1-budget ones <= 100,352).
+- **"Sometimes in the tournament the camera just looks on the ground"** (with a screenshot). The arena's random
+  close-ups (STD_setViewpointRotationFromEntity, camera states 4 / 6) look at `posData[1].posMatrix.workm.t`; so do
+  the battle AI's off-screen check, buff rings, the evolution effect, an STD HUD marker, VS. Retail bone 1 is a
+  meshless body-centre bone that parents the hips, so GsGetLws fills it while drawing the hips; our tech anchors
+  (meshless leaves, dw1_new_species.py) never get a workm. Bone 1 is an anchor on WarGreymon, Magnadramon,
+  Candlemon, Crabmon, Dolphmon, Gizamon, Infermon and Kiwimon.
+  - Verified (peeks, the user's save, field): old exe bone 1 workm.t = (0, 0, 0), the world origin on the floor,
+    with the body at (291, -382, 3090); new exe (267, -327, 3110).
+  - Fix (g3_patch_sources.py model_tables): renderDigimon calls GsGetLw on meshless bones of new types (>= 181).
+- **"MetalEtemon has 999 everything except 1 skill ... 1 999 for first battle, then 2 999 for second, then 999 in 4
+  stats in the final".** STD_initializeOpponent runs before each match with slot = the round; the Mega Cup's base
+  (380 x 2.5 +-30 %) put about 40 % of all stats at the cap. g12: tier 23 now rolls all six at Grade S's level
+  (750 +-30 %, at most 949; HP / MP x10), then sets 1 / 2 / 4 different random ones to 999 (HP / MP 9999).
+  Generated C reviewed; not yet seen in a fight (hidden runs could not get past the 10 o'clock reminder: it fires
+  whenever the Tamer walks freely after 10 with trigger 37 set).
+- **Test runs:** a PS1 variable's address in the native port is its ps1layout.ld offset + 0x80001000 (PARTNER_ENTITY
+  0x171bb4 -> 0x80172BB4; HOUR 0x80152184 on g11_test); --poke writes 32 bits.
+- Not changed yet: Seraphimon's and Diaboromon's walks (the user: "weird", "a bit odd"); options as GIFs
+  (work/out/anim_review/walk_*_options.gif: rows current / Devimon's walk / Andromon's walk). "Inifinity Burn" is the
+  retail US spelling (as "Tremar").
+- g11_test rebuilt (imports KERNEL32, msvcrt, SDL3, USER32; SizeOfImage 0xFE9000); g11_play rebuild queued for when
+  the user quits.
+  - g11_play rebuilt 2026-11-01 16:21 (saves backed up to work/out/backup_g11_play_20261101_1618; still with
+    --mega-cup-daily); the user's save loads (WarGreymon), his bone 1 workm.t (267, -328, 3110) beside the hips.
+
+### 30.80 Seraphimon's and Diaboromon's own walks; Seraphimon's Hand of Fate (2026-11-01) [me]
+- The user: "Let's rebuild seraphimon and diaboromons walk from scratch like we did war graymon. Figure out the vibe
+  they should be walking with then execute. Diaboromon showld be crawly scary and seraphimon could basically just be
+  like angemon"; then "seraphimons ult is broken. No damage, no effect?".
+- **Walks (work/tools/dw1_mega_walks.py, frames files work/species/{sera,diab,diax}_*.frames.json for slots 0x02 /
+  0x03 / 0x04 / 0x23 / 0x24):** bones named by their mesh object (a rebuild may renumber bones). Each loop moves
+  him the template's distance at the template's speed (the root track: 0x23 / 0x24 move the fighter in battle);
+  planted feet and claws fixed against it (measured: under 2 units a tick while down); footfalls on the template's
+  footstep cues (Angemon frames 3 / 11 and 4 / 12 of 17; SkullGreymon 3 / 15, 3 / 16, 5 / 16).
+  - Seraphimon: squared to the front (DW2's idle turns his shoulders 21 degrees), upright, 4-12 degrees lean, hips
+    22 lower (his legs reach 236 of 248 units standing), Angemon's 17-frame loops (340 / 260 / 600 units); bob,
+    sway, torso counter-turn, arm swing, the ten wings fluttering in turn, the front cloth riding over the forward
+    thigh; battle walks with the fists up.
+  - Diaboromon: his idle is already a crouch on four points (claws on the ground ahead), so a four-limbed crawl:
+    lizard order (right hind, right fore, left hind, left fore), claws lifted high tips-up with the elbows over the
+    shoulders, reaching past the landing spot and settling, a stalking surge of the body over each footfall, the
+    spine snaking toward the reaching arm, the shoulders hunching, the head locked ahead with a twitch of a tilt
+    once a loop; run and battle walk a diagonal scuttle (13 frames, 545 units: the template's 1000 per 23 frames);
+    the low-HP walk drags the left claw, head low. DIAX (the boss, 1.5x) from his own build (sizes scaled).
+  - Shipped: Seraphimon by a full build (below); Diaboromon and DIAX by species_slot_splice.py SLOT=FILE into the
+    live models (every other slot unchanged; 182,212 / 185,282 B). species.json "slot_frames" records them. Backup:
+    work/out/backup_species_20261101_walks. Previews: work/out/anim_review/walks2/{seraphimon,diaboromon}_old_vs_new.gif.
+- **Hand of Fate [V, EFEDAT.EFE tech 0x52 + std_effect.c, reproduced]:** a hidden Mega Cup run with the pool poked
+  to Seraphimon only (DW12_MEGA_CUP_POOL 0x8014848C = 0xFED0; the hour poked to 12 on the frame section 0x36 of
+  script 268 starts, else the 10 o'clock reminder unregisters first): his finisher (slot 0x35) played twice (charge,
+  move) with no attack object, his other moves hit; all eight effects loaded (EFE_LOADED_MOVE_DATA slot 7 = 0x152,
+  his effectSlot[3] = 7). The script aims the shot (and draws its ring) by getSourceBoneTransform(1): bone 1's
+  world turn. Angemon's bone 1 is his pelvis; Seraphimon's bone 1 was DW2's torso, turned 111 degrees from it
+  (efe_source_bones.py), so the shot flew off to his side. Tech anchors (oriented like the template's bone) were
+  only made for bones in the effects' anchor lists, not for bones a script reads by number.
+  - Fix: dw1_new_species.py --anchor-bones K[@root],... (species.json "anchor_bones"): more anchor bones; "@root"
+    hangs the anchor from the body's root at the matched bone's idle place (Seraphimon's nearest bone to Angemon's
+    pelvis is a thigh, which would swing the aim with his leg). SERA: "1@root"; 34 bones (the limit), 145,856 B.
+    Bone 1 now turned exactly as Angemon's at idle and through the finisher (Angemon's pelvis does not turn in it).
+  - Others (efe_source_bones.py): Magnadramon's finisher (bones 9 / 14), Diaboromon's (10 / 14 / 24) and
+    WarGreymon's Giga Destroyer (bone 2; it still hits: 2 of 3 in the run) aim off too; Dolphmon's and Kiwimon's use
+    anchors already. Not changed (renumbering would void WarGreymon's and Diaboromon's frames files); PLAN.md.
+- **Verified on g11_test (rebuilt; imports KERNEL32 / msvcrt / SDL3 / USER32, SizeOfImage 0xFE9000):** the same
+  hidden Mega Cup run: Hand of Fate now hits in all three rounds ("attack caster 2 / 3 / 4 victim 1", 60 VBlanks
+  after the move starts); shots: the ring at his hips, the golden shot into WarGreymon; his new battle walk seen
+  approaching. The user's save evolved to Diaboromon (--evolve 1300:204): he crawls after the Tamer (shots), no
+  crash.
+  - g11_play rebuilt 2026-11-01 19:04 (saves backed up to work/out/backup_g11_play_20261101_1901; imports KERNEL32 /
+    msvcrt / SDL3 / USER32; work/dw1 clean); the user's save loads (partner WarGreymon, type 0xC6), no crash.
+- **2026-11-01: Diaboromon's run like the movie (the user, with a still from Our War Game of him scrambling: "I
+  really liked the walking animation but the running one I want to be more like this"):** the run (0x04) and the
+  battle walk (0x24, the same scuttle) are now a sprawl (Crawl "sprawl", SPRAWL in dw1_mega_walks.py): the body sunk
+  90 and tipped 22 degrees nose down about the hips (the spine level), the head held up looking ahead, the claws
+  planted 160 ahead of the shoulders and 70 further out (the arms nearly straight at the front of the stride), the
+  feet 170 behind the hips and 40 out (the legs trailing nearly straight at push-off), elbows and knees splayed to the
+  sides, the hips swinging 9 degrees against the shoulders; diagonal pairs, 15 frames / 636 units (the run's speed),
+  claws lower and tipped up less. Planted limbs under 0.2 a tick. Spliced into DIAB and DIAX (180,466 / 183,626 B;
+  backup work/out/backup_species_20261101_run); walk, slow walk and the low-HP walk unchanged. Preview:
+  work/out/anim_review/walks2/diaboromon_run_old_vs_new.gif.
+- **2026-11-01: Seraphimon "sometimes microfreezes" in fights (the user, with an arena screenshot):** his battle idle
+  0x21 and stun loop 0x22 were still poses (scratch slotmotion.py: 0.00 body motion; every other species 0.05-0.74).
+  Angemon's two slots loop frames 1-17 of 21 (the endloop before the last frame), which dw1_new_species.classify
+  calls "complex", and a complex template slot fed from a DW2 clip (0x21 = DW2 idle) or the template (0x22) is held
+  as a still pose: he froze whenever he stood between moves. Now his own (dw1_mega_walks.py SERA_STANDS, slot_frames):
+  0x21 the battle walk's ready stance, fists up, a light bounce twice a loop, wings breathing (17 frames); 0x22 bent
+  forward, swaying and rolling, head hanging, arms limp, wings sagging (25 frames). Spliced (148,628 B).
+- **2026-11-01: Magnadramon "never moves her mouth, and she has no sleep animation, she sleeps in the air":**
+  - Mouth [V, measured]: her jaw (bone 6 on the head 31) moved only in her DW2 idle (30-55 degrees) and DW2 casts;
+    in the 28 Megadramon slots it held 39 degrees (the plain limb mapping leaves it out). Megadramon's jaw is his
+    bone 5 (eat 50, scold 64 degrees). dw1_new_species.py "jaw_by_dw2" (standard_moveset.json: 0xeb jaw 6, template
+    jaw 5): in template slots the template jaw's turn against its idle, in its head's frame, is carried into the new
+    head's frame through both heads' idle orientations; skipped where the chosen mapping moves the jaw already (the
+    special-mapped scold and refuse: it opened 115 degrees, twice). Snout-to-jaw gap while eating now 74-103 (was a
+    fixed 77), happy 77-100.
+  - Sleep: Megadramon's own sleep rises (his body 250 -> 394), so hers did (243 -> 341); DW2's knockdown ends on her
+    back. dw1_mega_walks.py magn_sleep: from the idle she sinks until her belly rests on the ground (the body tipped
+    30 degrees level), legs tucked, forearms in front, the neck curled down so the head rests on its cheek, the mouth
+    shut (1.8x the idle's closing: it never quite closes there), the tail curled round her -x side on the ground,
+    wings drooping; 27 frames, held (mean joint height 245 -> 38). One weight drives every turn and IK target, so the
+    ease is a blend of the pose, not of Euler angles.
+  - Full MAGN build (jaw + slot_frames 0x09; skeleton, TIM, size data unchanged; 131,542 B). Backup of the earlier
+    one: work/out/backup_species_20261101_run/MAGN.
+- g11_test rebuilt with all of the above (imports KERNEL32 / msvcrt / SDL3 / USER32; work/dw1 clean). Checked on a
+  copy of the user's save: the Mega Cup run (pool poked to Seraphimon) starts, he stands in the new ready stance,
+  no crash; evolved to Magnadramon (--evolve 1300:209): she floats and follows the Tamer, no crash. Her new sleep
+  was not seen in the game (renders only).
+- **2026-11-01: "close mouth more often, like when sleeping etc" (the user, on Magnadramon):** the rest for her jaw was
+  the idle's first frame, its most open (snout-to-jaw tip gap 77 world units; 46 in her head's frame), and her
+  DW2 idle never shuts (35-66). Her shut mouth is in her DW2 casts (jaw turn [114, 0, 0] on the head, gap 21).
+  "jaw_by_dw2" gains "shut" (template slots now open from shut by the template jaw's turn; with it the head-aware
+  mappings' own jaw turn is replaced, so the scold opens once, 21-81) and "calm" (her idle 0x00 / 0x01 / 0x21 keep
+  a quarter of DW2's jaw motion from shut: 22-26); the sleep shuts it fully (dw1_mega_walks.py reads "shut" from the
+  moveset). Now shut at rest everywhere (walks, care, conditions, hits 21-25), opening to eat (to 69), when happy
+  (35), to scold (81); DW2's own pet, victory and casts unchanged (21-60). Full MAGN build installed (131,482 B;
+  backup work/out/backup_species_20261101_mouth); g11_test rebuilt, her save loads, no crash. Close-up:
+  work/out/anim_review/walks2/magn_mouth_closeup.png.
+- **2026-11-01: "The diaboromons run isnt the crawling one it seems like":** the user was playing g11_play from 19:04
+  (disc 19:03:52); the sprawl was spliced into DIAB at 19:10 and the queued rebuild waited for the game to close (two
+  g11_play processes were open). Checked on g11_test: following the Tamer while sleepy he plays 0x11, 0x03, then 0x04
+  (the animation id peeked at PARTNER_ENTITY + 46: 0x80172BE2), and the shots show the flat sprawl. g11_play rebuilt
+  19:52 (saves backed up to work/out/backup_g11_play_20261101_1949; imports KERNEL32 / msvcrt / SDL3 / USER32):
+  the disc carries the current DIAB, SERA and MAGN models whole (the sprawl run, Seraphimon's battle stands,
+  Magnadramon's sleep; the old still poses gone); the user's save loads (WarGreymon, type 0xC6).
+- **2026-11-01: "Magnadramon cant join any tourneys. Otherwise good. Maybe we have the crawling animation for
+  diaboromon when he walks then use the running animation for running?"** (asked: the user picked the movie crawl as
+  the walk and the fast scuttle back as the run):
+  - Diaboromon (DIAB, DIAX): walk 0x02 = the movie's sprawl at walking pace, one limb at a time (lizard order),
+    duty 0.56 (at 0.72 / 0.62 the long stride passed the low body's reach: planted claws and feet slid 3-9 a tick;
+    now under 0.2); run 0x04 and battle walk 0x24 = the earlier diagonal scuttle (13 frames, 545 units); the slow
+    walk 0x03 (tired, sleepy) and the low-HP battle walk 0x23 stay the hunched lizard crawl. Spliced (182,100 /
+    185,108 B; backup work/out/backup_species_20261101_walk2). Preview: work/out/anim_review/walks2/diaboromon_crawl_walk.gif.
+  - Magnadramon in the cups: the cup rules (g12_megacup_patch_sources.py) only took proposal (chart) Digimon and
+    left the hidden ones out, so she was in no cup. HIDDEN_ENTRANTS = {"MAGN": Dino, Wing} (Megadramon's body cups,
+    read off script 213 section 0xA entry 3: his are Grades D-R, V4, Mech, Dino, Wing) with species.json's level and
+    specialties, and she joins ENTRANTS: Grades D-R, V0, Mech, Dino, Wing, the Mega Cup. Verified on g11_test (the
+    user's save evolved to 209, Greymon's talk, section 0x51): the schedule shows D / C yellow (over-levelled),
+    B / A white, the Mega Cup white. MetalGarurumon and Seraphimon still in none.
+  - g11_test rebuilt (imports KERNEL32 / msvcrt / SDL3 / USER32; work/dw1 clean). g11_play rebuilt 20:12 (saves
+    backed up to work/out/backup_g11_play_20261101_2008); the user's save loads (WarGreymon on the plaza, shot).
+    PARTNER_ENTITY moved to 0x80172BD4 in this build (ps1layout.ld 0x171bd4): read addresses off the layout.
+- **2026-11-01: "he doesnt use the crawling when walking":** partner.c follows the Tamer by distance, not by the
+  Tamer's pace (getPartnerTamerCloseness: past 3.5 radii the run 0x04, between 2.5 and 3.5 setPartnerSlowWalking,
+  inside it the idle), and setPartnerSlowWalking picks the slow walk 0x03 instead of the walk 0x02 whenever the
+  condition has sleepy 0x1, tired 0x2, injured 0x20 or sick 0x40. The user's Diaboromon gets sleepy at 7:00 and had
+  10 missed sleep hours (PARTNER_PARA at 0x80155748: condition 0x01; sleepy 7:00, wake 16:00), so all his walking
+  was the lizard crawl and the movie crawl never showed. The slow walk 0x03 is now the movie crawl too: 28 frames /
+  500 units, duty 0.56, a lower lift and bob, less surge, the head hung 10 degrees (planted claws and feet 0.1-0.2 a
+  tick; the 6 / 26 "slides" slip.py reports are the lift-off and landing ticks). The lizard crawl is left only as
+  the low-HP battle walk 0x23. Spliced into DIAB / DIAX (181,644 / 184,476 B; backup
+  work/out/backup_species_20261101_slow). Preview: work/out/anim_review/walks2/diaboromon_slow_walk_old_vs_new.gif.
+  Checked on g11_test with the user's save: sleepy (the zz bubble) he follows in 0x03 as the flat crawl, no crash.
+  Triangle opens the menu in the field; R1 held is the Tamer's walk (Tamer anim 2; 3 is his run).
+  g11_play rebuilt 21:44 (saves backed up to work/out/backup_g11_play_20261101_2142; imports KERNEL32 / msvcrt /
+  SDL3 / USER32; work/dw1 clean).
+- **2026-11-02: the user said yes to both open items: MetalGarurumon and Seraphimon in the tournaments, and the
+  Megas' finishers aimed by a bone's turn.**
+  - Cups (g12_megacup_patch_sources.py): HIDDEN_ENTRANTS gains MGRU (Animal: Garurumon's body cup) and SERA (Wing,
+    Human: Angemon's), read off script 213 section 0xA entry 3 (scratch cups.py: template 22 Garurumon D-R, V2, Ice,
+    Animal; 20 Angemon D-R, V2, Air, Wing, Human); ENTRANTS gains both. The build prints MetalGarurumon (207): D-R,
+    V0, Ice, Animal, Mega; Seraphimon (208): D-R, V0, Air, Wing, Human, Mega. Verified on g11_test with the user's
+    save evolved to each (Greymon, section 0x51): D / C yellow (over-levelled), B / A white, as Magnadramon's.
+  - Magnadramon's Genoside Attack [V]: its script (EFEDAT.EFE tech 0x4E) reads bones 14 and 9 by number
+    (getSourceBoneTransform) and turns each missile by the bone's turn combined with a fixed one; on her DW2 arm
+    bones those were 121 / 96 degrees off Megadramon's (his left forearm, right hand). species.json MAGN
+    "anchor_bones": [9, 14]: 35 bones with her three anchor-list anchors, past the PS1's 34. So:
+    - native_build.py EXACT_FIXES: PARTNER_MOMENTUM_DATA / PARTNER_POSITION_DATA [34] -> [40] (the evolution's
+      shard order EVL_D_80067994 and PARTNER_WIREFRAME_SUB already hold 40; evl's order[] 80). Bigger than their PS1
+      slots, native_layout.py keeps them out of the PS1 layout (layout_report.txt: native 0x1540 / 0xcd0 > PS1).
+      A disc with such a species only works with our exe (the PS1 has room for 34).
+    - dw1_new_species.py --max-bones N (build_species_batch.py from species.json "max_bones", MAGN 40; at most
+      NATIVE_PARTNER_BONES 40); other species keep the 34 cap.
+    - standard_moveset.json jaw_by_dw2 0xeb names her jaw by its mesh object ("jaw_object": 4) instead of its bone
+      id: the new pins renumbered her bones (the builder's jaw_bone()).
+    - Her model rebuilt whole (132,298 B; backup work/out/backup_species_20261101_anchors). Checked first on a trial
+      build: every mesh piece moves exactly as before in slots 0x00-0x04, 0x0b, 0x21, 0x22, 0x24, 0x2e, 0x2f, 0x35
+      (scratch cmpmodels.py: 0.0 degrees, 0.0 units); magn_sleep.frames.json remade for the new numbering by
+      dw1_mega_walks.py, identical per mesh piece. efe_source_bones.py: bones 9 / 14 now anchors, 0 degrees off.
+  - Diaboromon's finisher (SkullGreymon's 0x50) needed nothing: bones 10 / 14 only place two orbs (their turns
+    overwritten), bone 24 places the shot, and the shot is aimed by bone 0 (efe_disasm.py). efe_source_bones.py
+    now says a flagged bone may be read only for its place.
+  - Verified on g11_test (hidden Mega Cup runs, the user's save evolved to the partner, WarGreymon the only
+    opponent, DW1_HIT_LOG): with the partner's finisher gauge filled (COMBAT_DATA fighter[0].finisherGoal /
+    finisherProgress at 0x8015A974 both poked to 100) and Square pressed (battle_tick.c: Square fires the
+    finisher when progress == goal; std_main.c's AI loop starts at fighter 1, so the partner never fires it by
+    itself), Magnadramon's Genoside Attack charged (6360), fired (6603) and hit (6711, "attack caster 1 victim 2
+    effect 3"); shots: the missiles fly into WarGreymon. Diaboromon's: 7179 / 7422, hit 7515. No crash.
+  - Test notes: a registration made by the hooks also needs pstat 4 = the partner's type (tournament.c
+    updateTournamentRegistration unsets trigger 37 when the partner differs: the evolved runs lost it within a few
+    dozen VBlanks); pstat 2 = DAY. A finisher slot in moves[0..2] is never picked (the partner stood idle).
+  - g11_test rebuilt (imports KERNEL32 / msvcrt / SDL3 / USER32; work/dw1 clean). Addresses in this build:
+    DW12_MEGA_CUP_POOL 0x801484E0, HOUR 0x801521D8, PARTNER_ENTITY 0x80172C08, COMBAT_DATA 0x8015A95C.
+  - g11_play rebuilt 2026-11-02 00:03 (saves backed up to work/out/backup_g11_play_20261102_0001; imports KERNEL32 /
+    msvcrt / SDL3 / USER32; the 40-bone partner arrays in, layout_report.txt); the user's save loads (WarGreymon,
+    type 198, day 21), no crash.
+- **2026-11-03: "diaboromon spins when doing giga freeze, which is weird lol":** his tech_clips put Giga Freeze
+  (tech 0x10; DIAB slot 0x36, DIAX slot 0x38: DIAX's list is ordered differently) on fe02 with /spin=1, a whole
+  turn of the body during the move. Now "0x10=11" (fe02 without the turn: he rears up and flings his arms, facing
+  his target). Built on a scratch copy (same skeleton), only that slot spliced into the live DIAB / DIAX (181,394 /
+  184,226 B; backup work/out/backup_species_20261103_gfreeze). Preview:
+  work/out/anim_review/walks2/diab_gigafreeze_old_vs_new.gif. Still turning: Buster Dive 0x2F, 0x30, Ice Statue 0x11,
+  Winter Blast 0x12, All Range Beam 0x19. Verified on g11_test (his partner moves all Giga Freeze, the Mega Cup vs
+  WarGreymon): played four times, hit twice in the round (7206, 7485), no crash. A disc rebuilt without its exe
+  crashes at the save load (the exe carries the disc's file table with the model sizes): rebuild both.
+
+### 30.81 The new Digimon's V-pet sprites: the battle's pixelated status and the bracket icons (2026-11-04) [me]
+
+- **The user, 2026-11-03:** "Now we just need to fix the icons of the new digimons, then how they look when
+  pixelated in battle, then it will look good." Asked (sprite art): "Auto-generate from models"; (17 models'
+  textures in the way): "Yes, rebuild them" (in the end no model had to be rebuilt, below).
+- **What the game uses [V]:** both are the Digimon's original V-pet (Digital Monster toy) sprite, 16 x 16, four
+  frames: idle, idle 2 (alternating every 10 ticks), attack (battle_main.c flatSprite 2), hit (3).
+  - The flat ("pixelated") status: model.c renderFlatDigimon draws a vertical card of 15 x 15 texels of the
+    Digimon's own texture, u 0xE0 / 0xF0, v pixelOffsetY + 0x60 / 0x70, CLUT row 15. Every retail TIM holds the
+    four frames there, black and white (row 15: 0 white 0x7FFF, 1 near-black 0x0421, 2 transparent). The new
+    species had texture or nothing there (WarGreymon's grey box, Magnadramon's corner empty).
+  - The tournament bracket: std_main.c STD_renderBracketDigimon draws a type's 32 x 32 block (the same four
+    frames, in colour) of STDTIM.BIN's first two pictures (VRAM x 896 / 960, 64 blocks a page; types 1-111, blocks
+    47-51 of page 2 the projectile icons, 52-63 empty), palette STD_DIGIMON_SPRITE_CLUT[type] (rows 0-6 of
+    (288 / 304, 480); rows 7-15 empty). G12's dw12StdTile gave a new Digimon its template's block (Seraphimon showed
+    Angemon).
+- **work/tools/vpet_sprites.py** (new): `make` renders each built species in four poses (battle idle 0x21 first and
+  mid tick, its first tech's furthest-reaching tick, the stun 0x22's) side on facing left (long bodies) or three-
+  quarter (upright ones), one frame for all four (a pose leaving it gets its own), and reduces them to 15 x 15:
+  black-and-white (outline black, the darkest quarter of the inside black, specks and strays removed) and colour
+  (most common colour per cell, brightened, one 15-colour palette for the four, dark outline round it). `apply`
+  writes the black-and-white frames into the species' TIM where no primitive samples (each textured triangle
+  rasterized in texture space, texels within 0.75 of it counted as used): the retail corner when free (15 species),
+  else up to four free 15 x 15 spots (u <= 240, v <= 112: the frame's quad runs to u + 15), and records them
+  ("flat_uv"). Fewer than four spots: Flamedramon 2 (idle and hit share), Infermon 1 (one still frame).
+  Output in work/out/vpet (game-derived; preview.png). build_species_batch.py re-applies it after a rebuild into
+  work/out/species. Checked: every species renders pixel-identical with the new TIM (two views each); palette row 15
+  used by no species' primitives (row 14 at most).
+- **work/tools/g13_vpet_patch_sources.py** (new; g3_build after G12): model.c DW12_FLAT_UV (per new type, the four
+  frames' (u, v), 0xFF none) used by renderFlatDigimon; DW12_VPET_BRACKET / _CLUT (32 x 32 4-bit blocks and
+  palettes, 16 KB) and dw12StdIcon / dw12StdIconsReset in main (the arena overlay STD_REL.BIN had no room: 432 B
+  over its retail 91 sectors with them there); std_main.c draws dw12StdIcon(type, dw12StdTile(type)): a new type's
+  block uploaded (LoadImage) into page 2's empty blocks 52-59 (tiles 117-124) with its palette in rows 8-15, the
+  first time it is drawn after std_setup.c loads STDTIM.BIN (reset there); a ninth keeps its template's. mwcc
+  wants a prototype before each new function.
+- **Verified on g11_test** (imports KERNEL32 / msvcrt / SDL3 / USER32; work/dw1 clean): the Mega Cup bracket with
+  the pool poked to Diaboromon, MetalGarurumon, Seraphimon, Magnadramon, SaberLeomon and the user's WarGreymon:
+  all eight icons the new sprites in their colours. The partner's flat sprite forced (PARTNER_ENTITY + 52 poked to
+  isOnMap 1, isOnScreen 1, flatSprite 0 / 2 / 3): shown as the black-and-white card in the arena intro; a VRAM dump
+  in the field has WarGreymon's four frames at its table's spots (0 of 900 texels differ) and row 15 right. In the
+  field the card is edge-on to the camera (it faces the entity's side, as retail's). No crash.
+  - Test notes: --poke values are signed (0xD1D0CFCC clamps to 0x7FFFFFFF: pass it negative); texture page 0x15
+    is VRAM y 256 (the partner's texture at y 384). Addresses in this build: DW12_MEGA_CUP_POOL 0x8014C758, HOUR
+    0x80156450, COMBAT_DATA 0x8015EBD4, PARTNER_ENTITY 0x80176E80.
+- Backups: the species TIMs before, work/out/backup_species_20261104_vpet.
+- g11_play rebuilt 2026-11-04 (saves backed up to work/out/backup_g11_play_20261104_0127; imports KERNEL32 / msvcrt /
+  SDL3 / USER32; work/dw1 clean); the user's save loads (WarGreymon, type 198, day 21), no crash.
+
+### 30.82 Icons everywhere: Battle Mode and Veedramon; Terra Force aimed; the stun chances lowered (2026-11-04) [me]
+The user: "icons everywhere"; "seems like terra force doesnt go towards the enemy but above them"; "I have gotten
+double paralyzed 3-4 times, and triple once ... Green Trap 30%, Ice statue, 25%, thunder justice 20%, megalospark 20%".
+- **Where the game draws Digimon icons [verified, decomp]:** the arena bracket (G13), the flat status (G13), the
+  evolution chart (G5 / §25: every partner already has its own; 86 boxes checked in a labelled render,
+  work/out/previews/chart_labelled_20261104.png), Battle Mode's select screen and its VS MODE / round screen
+  (vs_select.c, vs_scene.c: through G1's TEMPLATE_TYPE, so the template's). The status screen shows the 3D model;
+  save / registration lists and the battle HUD are text only.
+- **Battle Mode sprites (G13):** vs_select.c / vs_scene.c draw the top two 16 x 16 frames of a type's 32 x 32 block of
+  16TAISEN.TIM (VRAM 896, 0; 8 blocks a row from type 3; CLUT (288, 480 + DIGIMON_SPRITE_CLUT[type]), rows 0-4);
+  the bottom halves are never drawn there. dw12VsIconsLoad (main, model.c) puts each new type's two idle frames
+  (the top half of its bracket block) into the bottom half of block type - 180 and its palette at
+  (288 + k / 16 * 16, 496 + k % 16); dw12VsIconSlot gives the draw code the slot. Called after both loads of the
+  sheet: VS__loadTextures and VS_loadVSAssets, which loads STDTIM.BIN (pages 896 / 960, CLUTs (288 / 304, 480-495))
+  over it and then 16TAISEN again [verified: VRAM dumps on the select screen, the VS MODE screen and in a fight;
+  the first build used rows 488-503, which STDTIM's empty CLUT rows zeroed: player 1's icon vanished on VS MODE].
+- **Veedramon (G1, type 180):** `vpet_sprites.py veed <dw1> <g1 mods> work/out/vpet_veed work/out/vpet` builds a
+  species folder from G1's files (VEED.MMD, ALLTIM slot 180, Greymon's skeleton), makes its sprites and writes the
+  flat ones into that folder's VEED.TIM (four free spots: (176, 0), (240, 48), (96, 96), (112, 96)); g3_build.py
+  takes it for slot 180. G13 now starts at 180 (30 types). `make` redraws preview.png from every JSON in the folder.
+- **Test card:** scratchpad vsicons/vs_card.py registers types in a copy of a card's saves (registration at payload
+  + 0x500, checksum at + 0x4FC = byte sum of 0x4E4 + 0xA00); vs.sh runs Battle Mode with card1 / card2 (player 2's
+  menus with --press2).
+- **Verified on g11_test:** select screen: WarGreymon, Flamedramon, Veedramon (player 1), Diaboromon, Gomamon,
+  Triceramon (player 2) in their own sprites, idle frames alternating, Agumon and Greymon retail; VS MODE screen:
+  WarGreymon and Diaboromon; the fight (WarGreymon vs Diaboromon) ran. No crash.
+- **Terra Force:** BTL_steerTransformTowardPoint turns a projectile about y only (in.vy = 0; pitch kept), so the ball
+  thrown from 850 over his head flew level over the target [verified, battle_effect.c]. dw2_fx_efe.py tech option
+  `"aim_middle": true` (Terra Force only; the six other blocks byte-identical): each tick after the throw the ball's
+  y moves by (target middle - y) * speed / horizontal distance (BTL_getTargetDigimonSize, BTL_getVectorLength;
+  straight to the middle within one tick's flight). efe_sim.py gained BTL_getVectorLength. Simulated: hit at y -396
+  on a 400-tall target (before: -1100). In game (tower floor 1, the user's save, --moves 0x34): thrown, hit, burst
+  on the target, 1289; that fight's target stood close, so the long-range arc was seen only in the simulator.
+- **Stun [verified, battle_main.c BTL_applyMoveStatus]:** rolled on a hit (after the hit chance), statusChance %;
+  200-240 ticks (20 a second: 10-12 s); no roll while stunned (no stacking, nothing queued); hits do not end it;
+  Protection blocks statuses for the battle, Various / Omnipotent cure. **Lowered** (new_techs.json
+  "retail_changes", applied in MOVE_DATA by g6_patch_sources.py): Green Trap 55 -> 30, Ice Statue 38 -> 25,
+  Thunder Justice 32 -> 20, Megalo Spark 23 -> 20 (checked in the generated diff: only that byte changed).
+
+### 30.83 The arena camera for big fighters; Terra Force armoured after its first quarter (2026-11-04) [me]
+The user: "the arena is a little bit too zoomed in when there are big megas fighting"; "terra force needs to be
+cancelled if interrupted within 1/4th of the animation. So if 26% of the animation has been played, it's not
+interrupted".
+- **Camera [verified, std_main.c / vs_camera.c]:** a fight cuts between the orbit camera (state 1:
+  STD_/VS_setCameraOrbit: at least STD_DEFAULT_CAM_MIN_DISTANCE 1000 from the midpoint, else separation x 2.5, 1000
+  up, aimed 700 below itself), the attack close-up (state 3: a STD_CAMERA_PRESETS entry, 1200-3000 from the
+  attacker) and the hit close-ups (state 4: STD_RANDOM_VIEWPOINTS, 512 aside and up, 1200 off). All fixed: framed for
+  fighters up to 500 tall (Megadramon, the tallest retail cup entrant); the Megas are 516-652, Diaboromon's final
+  form 860. Battle Mode's copies are the same.
+- **work/tools/g14_battle_patch_sources.py** (new; g3_build after G11 balance): btl.c (main) dw12ArenaCamOrbit
+  (the orbit code with the minimum distance, the height and the aim times the taller fighter's height / 500;
+  STD_setCameraOrbit / VS_setCameraOrbit now call it: STD_REL.BIN had 72 bytes left, now 0x2d63c of 91 sectors)
+  and dw12ArenaCamScale (the close-ups' offsets times the same factor, after STD_/VS_selectRandomCamera's preset and
+  in STD_/VS_setRandomViewpoint). Fighters up to 500 tall: unchanged.
+- **Terra Force:** a hit cancels any tech (BTL_tickAttackHits, STD_tickAttackHits, VS_resolveAttack: the effect
+  removed, ATTACKING cleared, a hit reaction). new_techs.json "interrupt_until_percent": 25 -> dw12TechArmored
+  (main): attacking with that tech and animFrame * 100 > frameCount * 25 (animFrame runs 1..frameCount, anim.c):
+  the hit lands (damage, number, particle flash, iframes) but no cancel, reaction, knock-back, turn (BTL_retargetAfterHit)
+  or status. Damage still drains (damageTick, from hpDamageBuffer). Hit chance on a defender in a tech animation is
+  100 % (BTL_calculateHitChance), so the miss / block path never sees it.
+- **Verified on g11_test** (imports KERNEL32 / msvcrt / SDL3 / USER32; work/dw1 clean; the warnings in the patched
+  files are retail functions'): Battle Mode WarGreymon vs Diaboromon: camera states read (8 intro, 1 orbit, 3, 4),
+  the orbit and attack close-up frames further out than the old build's at the same VBlanks, the flattened
+  Diaboromon's V-pet card no longer filling the screen; no crash. Tower floor 1 (the user's save, --moves 0x34,
+  DW1_HIT_LOG): an enemy hit WarGreymon 105 VBlanks into a Terra Force and the ball still hit 6 VBlanks later (a hit
+  would have removed the effect before). Not seen: a hit in the first quarter (cancel as before), the Mega Cup
+  arena itself (the same function as Battle Mode's).
+- Test notes: --peek takes at most 16 per run; VS_CAMERA_STATE / VS_DEFAULT_CAM_MIN_DISTANCE in this build at
+  0x80157034 / 0x80157060.
+
+### 30.84 WarGreymon's finisher: MetalGreymon's volley from his chest, his own launch animation (2026-11-04) [me + agent]
+The user: "Have a look at wargraymons ult. It's not working. Can we do something about this? Does he have a finisher
+in dw2 we can steal?"; after the options: "3 is good" (keep Giga Destroyer, fix where it fires from, own animation).
+- **Findings (an agent, read-only; runs on g11_play) [V]:** his finisher is tech 0x4F Giga Destroyer (index 8 of
+  his list, MetalGreymon's; slot 0x36, DW2's generic cast clip 80 retargeted). It fired and hit 6 of 6 uninterrupted
+  (1045-1223 damage; one charge cancelled by a hit, the retail rule). EFEDAT 0x4F places two launchers from
+  getSourceBoneTransform(2) plus offsets (75, -20, +-95) / (102, -132, +-60), MetalGreymon's chest; on WarGreymon
+  bone 2 is his pelvis, 138 degrees off: the launchers sat on one side at his head and shoulder. DW2 gives WarGreymon
+  only Terra Force (skill 56, already tech 112). Options measured (dw2_fx_efe.build_block in memory): Fire Tornado
+  (99) as a Great Tornado 0x4e1c fits; Terra Force with its aura 0x700c does not; one free finisher id (110) left.
+- **Missile heading [V, efe_disasm + the vecmath code]:** each launcher's turn = euler2(bone) * (0, -1024, 2048) *
+  (1024, 0, 0), then x = z = 0 and y + 2248 / 1848; missiles fly along their +z at 128 a tick and home on the target
+  from tick 6 (200 a tick, 800 at ticks 20-24). With MetalGreymon's idle bone-2 turn: headings +-1848 = about 18
+  degrees either side of straight ahead (scratch gigad/heading.py).
+- **Fix (g14_battle_patch_sources.py, species.json WARG "bone_fixes"):** BTL_ / STD_ / VS_getSourceBoneTransform
+  call dw12SourceBoneMatrix (main, btl.c): for a listed type and bone it returns bone `on`'s world matrix composed
+  (CompMatrix) with a fixed one, computed at build time from the two models (the retail tables read from the
+  decomp's git HEAD: by G14 the build has grown model.c's): turned as MetalGreymon's bone 2 is at idle, placed at
+  (0, -440, -20) in his battle stance. WARG: bone 2 on his chest 5 -> rotation [8, -9, -4096, -3093, -2685, 0,
+  -2685, 3093, -13] / 4096, translation (-5, -58, -11). Checked offline: composed onto his battle-stance chest it is
+  MetalGreymon's idle matrix at (0, -440, -20); the launchers at (+-95, 472 up, 90 ahead) and (+-60, 404 up, 183
+  ahead), in front of his chest (its front is 71-80 ahead there). Every other type: calculateBoneMatrix as before.
+  Overlay sizes unchanged (the call replaced in place).
+- **Animation:** dw1_warg_anims.py TECH_GESTURES "giga_destroyer" (slot 0x36, 51 frames on MetalGreymon's timing):
+  braced crouch, both arms swung out wide and back (the chest bared), a lean back, a jolt back at each salvo (30 /
+  35 / 40), back to the stance by 48. Spliced into the live WARG.MMD (species_slot_splice.py 0x36=FILE; 125,368 B;
+  backup work/out/backup_species_20261104_gigad); species.json slot_frames 0x36 for full rebuilds. Previews:
+  work/out/previews/warg/giga_destroyer_poses.png, giga_destroyer_ingame.png.
+- **Verified on g11_test** (imports KERNEL32 / msvcrt / SDL3 / USER32; work/dw1 clean; tower floor 1, the user's
+  save; COMBAT_DATA fighter[0] finisherGoal / finisherProgress at 0x8015F674 poked to 100 / 100 with 6553700, Square
+  5 VBlanks later; DW1_HIT_LOG): charge (slot 0x36 started), the move 243 VBlanks later, hit 153 / 150 VBlanks after
+  that in both uninterrupted tries (one charge cancelled by an enemy's hit). Shots: smoke and missiles leave the
+  front of his chest towards the opponent, arms out wide; the burst on the opponent (1012). The opponent stood far:
+  the missiles swing past and home back (retail homing; MetalGreymon's control in the agent's run hit after 99-102
+  at a closer range).
+
+### 30.85 WarGreymon's finisher is Terra Force; the regular Terra Force's ball half the size (2026-11-04) [me]
+The user, after §30.84: "Maybe terra force should be his finisher then."; asked what then goes in Terra Force's
+regular slot: "Let's make Terra Force the normal attack, and make the ball 50% smaller. Then make the ulti normal
+size."
+- **Why it needed more than a list change [V, battle_main.c]:** a finisher is any tech id in 0x3a-0x70
+  (BTL_startQueuedMove: NO_AI_FLAG, the charge-up aura for 0x50 ticks, then the animation; BTL_calculateDamage:
+  (offense + power) x specialty factor / 30, defense ignored, times finisherChargeup / 40 for the partner, 100-200 %
+  for an enemy). Terra Force's id 112 is in that range and G6 keeps it out of it (35 tests, §30.77). Two techs: the
+  regular one stays 112; the finisher takes 110 (Glacial Blast, an all-zero row, the last free retail id).
+- **new_techs.json:** 112's ball (cast1) size 1.6 -> 0.8, the burst kept at 1.8 (size scales only the look; the hit
+  test is BTL_checkCollisionWithDefaultPower's own radius). New 110 "Terra Force", `"finisher": true`: 112's effect
+  as it was (ball 1.6, burst 1.8, the anchor 850 up, aim_middle, interrupt_until_percent 25), stats from Giga
+  Destroyer's finisher row (power 215, MP 40, accuracy 100, iframes 1, range 2) with Terra Force's distance (490000)
+  and specialty (Fire). Retail finisher rows' unk3 (a "needs a target" bit) varies 0-3 among both kinds: left 0 as
+  every dw12 tech.
+- **g6_patch_sources.py "finisher":** only a taken-over id in 0x3a-0x70; it stays in the finisher range (not_finisher
+  leaves out only the regular taken-over ids), is not learned on evolving or loading (is_dw12 lists the regular ones:
+  else evolution would also have equipped it in slot 1) and is not on tech chart page 2.
+- **His list (g4_proposal.json, WARG.json techs):** index 8 0x4f -> 0x6e; the finisher slot stays 0x36 (the user's
+  save keeps it as moves[3]). Slot 0x36 plays 0x34's animation: species_slot_splice.py SLOT=SRC (one blob; WARG.MMD
+  125,368 -> 122,286 B; every other slot byte-identical; backup work/out/backup_species_20261104_terrafin);
+  species.json "slot_same" {"0x36": "0x34"} (dw1_new_species.py --slot-same, build_species_batch.py) for full
+  rebuilds. His bone fix and the Giga Destroyer animation are dropped (efe_source_bones.py: no other tech of his reads
+  a bone by number); g14's bone-fix table is now empty (its { -1 } placeholder), the mechanism kept.
+- **Finisher + armour [V, battle_main.c]:** the charge has no ATTACKING flag, so a hit cancels it as any finisher's;
+  in the animation after its first 25 % a hit lands but the move goes on. The finisher block of the hit code still
+  runs then (aura and charge-up timer removed, NO_AI_FLAG cleared: the others act again a little early);
+  BTL_removeFinisherChargeup only removes the timer object, not finisherChargeup, so the damage bonus stays.
+- **Verified on g11_test** (build: G6 "ids 112 left out ... 35 tests", tech chart page 2 still 7 techs, G14 armour
+  for both, bone fixes none; imports KERNEL32 / msvcrt / SDL3 / USER32; work/dw1 clean). Tower floor 1, the user's
+  save, `--moves 1250:0x34,0x34,0x34`, the gauge poked at 0x8015F6B4 (COMBAT_DATA moved to 0x8015F69C; finisherGoal
+  at +0x18), DW1_HIT_LOG / DW1_DMG_LOG; runs repeat VBlank for VBlank:
+  - regular Terra Force: slot 0x34 at 1899, hit at 1992 (1172 -> 1289 after G11) and 2172 -> 2304 (1241), on the
+    Garurumon copy (type 144, Ice / Air / Battle: Fire x 40/30). The small ball over his raised gauntlets.
+  - finisher: charge 0x36 at 2499, the move 0x36 at 2742 (243 VBlanks, as Giga Destroyer's), hit 2853 with its own
+    effect block, move 0x6E: 1569 -> 1725 (finisher formula: (999 + 215) x 40/30; Giga Destroyer did 1012 there,
+    Mech x 25/30). The ball twice the regular one's size. A first try was cancelled in its charge by an attack
+    already in flight (type 144's, launched 2811, hit 2922): he then used the regular Terra Force (the retail rule).
+  - Previews: work/out/previews/warg/terra_force_normal_vs_finisher.png (close-ups), terra_force_finisher_ingame.png.
+
+### 30.86 The armour froze a fighter; Terra Force over MetalEtemon; misses against fast opponents (2026-11-04) [me]
+The user (Mega Cup, WarGreymon vs MetalEtemon, screenshot: "FINISH!! PUSH", "Terra Force"): "small terraforce just
+flew over metaletemon. Also now wargreymon appears frozen. Cant attack and cant be attacked."
+- **Cause of the freeze [V, std_main.c / battle_main.c / vs_combat.c]:** G14's armoured branch (§30.83) kept the
+  fighter ATTACKING but set invulnerableTimer = the hit's iframes, and the hit had set his isHit. Retail counts
+  invulnerableTimer down only in the hit state (STD_tickHitState, BTL 999, VS 1583), ends an attack only at 0
+  (STD_tickFighterAction: `if (invulnerableTimer <= 0)` clears ATTACKING) and clears isHit only for a fighter that
+  is not attacking; isHit set = findAABBHitEntity's hits skip him. So after any hit in the armoured 75 % of Terra
+  Force he stayed in the attack state forever (its end code adding finisher progress every tick: the FINISH!! PUSH
+  prompt) and could not be hit. In all three modes; it was already in tf2 (§30.85: no WarGreymon animation after the
+  hit at 3066) and went unnoticed. Retail never has an attacking fighter with invulnerableTimer > 0 (the block path
+  needs a failed hit roll; a defender in a tech animation is hit 100 %: STD_applyPartnerStatsToFighter too).
+- **Fix (g14_battle_patch_sources.py):** dw12ArmorTick(id) (main, btl.c), called first in BTL_ / STD_tickAttackState
+  and VS__tickDigimonAttacking: for an attacking fighter with invulnerableTimer > 0, count it down (to 0 once his
+  animation is over: frameCount reached and not playing), then clear isHit. The armoured hit's immunity is the
+  hit's iframes + 20 ticks (ARMOR_TICKS; a retail victim is immune through its 41-frame knock-back, then iframes).
+  - Verified on g11_test (the tf2 run again, COMBAT_DATA now 0x8015F76C, gauge at 0x8015F784): the enemy's hit at
+    3066 lands 72 VBlanks into Terra Force (56 damage), the move goes on and hits at 3102 (897); the enemy's next
+    attack (3117) is taken normally; he then charges and fires the finisher (3243 / 3486, hit 3594: 1414) and
+    starts another Terra Force at 3735. Compile warnings only in retail code.
+- **The ball over MetalEtemon [not reproduced]:** findAABBHitEntity is a 3D box test (the target's box centred
+  height/2 up, radius/2 wide; the ball's box (100, 700, 100)): MetalEtemon (radius 130, height 265) is inside the
+  ball's height reach from anywhere below about 965 up. efe_sim.py now tests that way (--side / --radius /
+  --height): T112 hits him at 150-700 ahead and 0-300 to the side (ticks 25-42). Left as is; likeliest: he was in
+  a hit reaction (isHit set: every DW1 attack passes through then), or it belonged to the freeze (he was hit in
+  that throw).
+- **"I miss 4 times in a row ... especially with infinity burn" [V, retail formula, unchanged by us]:** hit chance
+  = accuracy - (accuracy/2) x (defender speed - attacker speed/10) / 999, that term x 1.2 against a defender in its
+  battle stance (0x21 / 0x22); 100 % on a stunned / flattened defender or one in a tech animation. Mega Cup
+  opponents roll speed 525-949 or 999 (g12). Infinity Burn (accuracy 79) against a standing opponent: 61 / 49 / 42 /
+  37 % at speed 500 / 750 / 900 / 999; at 999, 3 misses in a row 25 %, 4 in a row 16 %. Pulse Laser (72): 34 % at
+  999. Options offered (not changed).
+
+### 30.87 Terra Force's ball drawn on its hit point; ball-sized hit box (2026-11-05) [me]
+The user: "it seems like if the opponent is moving while terra force is used, it will spill fly out to the crowd
+while the attack still does damage. We need the ball to track to the enemy".
+- **Cause [V, dw2_fx_efe.py tracks + efe_sim.py]:** the ball the player sees is DW2's model (cast1, bone 0) drawn at
+  the carrier's transform + its baked offset rotated by the carrier's facing. DW2's own animation throws the ball:
+  bone 0 moves forward from 14 ticks after the throw, 1384 units by the end of its animation (times size: 2768 for
+  the finisher). The unseen carrier flies at 30 per tick and steers to the target (BTL_steerTransformTowardPoint,
+  0x80 per tick about y; aim_middle for the height) and its box is what hits. So the drawn ball ran ahead of the hit
+  point; when the carrier turned after a moving target, the ball swung out sideways. Its animation ends 26 ticks
+  after the throw, so it vanished while the carrier flew on (up to 50 ticks) and hit unseen. efe_sim.py
+  --move-x 15 (target 1000 ahead, walking sideways): the drawn ball passed 355 from him at tick 45, flew on to
+  (1473, -1624), vanished at 52; the carrier hit at 60. Against a still target the ball was 511 past him when the
+  hit came. This is also the likeliest cause of §30.86's "small terraforce just flew over metaletemon".
+- **Fix (new_techs.json 112 and 110, cast1):** strip_travel 0 (the carrier moves the ball, as Demi Dart's and
+  Marching Fishes' already do) and a new part option hold_last (dw2_fx_efe.py trk_tick_hold): a projectile's tracks
+  that run to the end of its animation keep their last frame until it hits or times out. The other six tech blocks
+  are byte for byte the same (only emitted when a part uses it).
+- **Hit box:** with the ball on its carrier it covered the target for ~28 VBlanks before the hit (in game, tower):
+  the drawn ball is 339 from its middle (size 0.8; 680 for the finisher) and the default box 100. hit_box
+  (250, 700, 250) for 112, (500, 700, 500) for 110: the ball grows from about half size at the throw to full 13
+  ticks later; 300 hit an enemy next to him the moment it was thrown. Hits come sooner (efe_sim, target 1000 ahead:
+  still 47 -> 42, walking sideways 60 -> 46; 1500 ahead 64 -> 59; the finisher 34 / 35 / 51) and the finisher's box
+  also catches a target walking away at 15 per tick (tick 68).
+- efe_sim.py: --move-x / --move-z (target moves per tick) and --path K (each drawn object's position and its
+  distance to the target's middle every K ticks).
+- Verified on g11_test (tower floor 1, Terra Force x3, the user's card): hits and damage logged for every throw
+  (1289, 1113, 1254; finisher 1335); shots: the ball stays over his head while an enemy's attack lands (89), then
+  flies to the enemy and bursts on reaching him; the finisher the same. Not reproduced in the Mega Cup arena (no
+  test recipe for it); the sideways case rests on efe_sim (with the default box the drawn ball curves with the
+  carrier and is on it at the hit, tick 60 as before). A target walking away at 15 per tick or sideways at 30 still escapes the
+  normal ball (it times out after 50 ticks), as before; the ball now stays visible until then.
+
+### 30.88 Terra Force: no armour; an early hit cancels the ball too, a later one leaves it flying (2026-11-05) [me]
+The user: "Wargraymon takes damage but doesnt flinch like normal digimon. but only when using terra force ... Other
+moves also interrupts when attacked, but the character falls down", then (asked how it should work): "in the
+original, the ball is an entity that isnt cancelled at some point in the fighting animation, no? Take thunder justice
+for example. It can't be interrupted at some point. That's what I wanted for terra force, because prevously ... it
+never got interrupted".
+- **Retail [V, battle_main.c / std_main.c / vs_main.c, battle_effect.c]:** a hit always ends the attack and knocks
+  the fighter back; {BTL,STD,VS}_removeMoveEffect stops only the sub-effect BTL_startEFE returned (the main script,
+  BTL_stopEFESubEffect: inst NULL, frame -1). What that script already spawned keeps running, so a launched
+  projectile flies on and still deals the tech's damage (BTL_getAttackTech: the tech from the attack's effect slot and
+  the caster's move list, not his state). Terra Force's ball is spawned at tick 3 (held over his head until the
+  throw), so before §30.83 a hit never stopped it. The animation is 41 ticks (20 a second: VSync(3)); 25 % = tick 10.
+- **Change (g14_battle_patch_sources.py):** the armour (§30.83: no reaction past 25 %) and its dw12ArmorTick
+  (§30.86's freeze fix, needed only for the armour) are gone. dw12CancelEarlyTech (main, btl.c), just before
+  removeMoveEffect in all three modes: a tech with interrupt_until_percent hit while animFrame x 100 <= frameCount x
+  25 has every sub-effect of its slot stopped (the ball too). Later hits: retail (he reacts; the ball goes on).
+- dw2_fx_efe.py: a held projectile thrown with the controller gone (inst_ctrl's frame < 0) plays the throw sound
+  itself (the controller's would be lost); only Terra Force (112, 110) has a held projectile, the other six blocks
+  are byte for byte the same. efe_sim.py --stop-main N (the main script stopped at tick N): T112 hits at tick 42
+  whether it is stopped at 8, 15, 40 or never; the throw sound at 25 when stopped.
+- Verified on g11_test (tower floor 1, the user's card; COMBAT_DATA now 0x8015F71C, gauge 0x8015F734): an enemy hit
+  27 ticks into Terra Force (2292) put him in his hit reaction; the ball, over his head, went on and burst on that
+  enemy (2325, 1090). A hit 8 ticks in (2496): the gathering sparks vanish, he is knocked down, no Terra Force hit.
+  Finishers (0x6E) hit for 1850 / 1214 / 1375; two charges were broken by hits during the aura (retail). No crash
+  in four runs; compile warnings only in retail code.
+- Seen: an enemy standing right under the ball (it had just hit him in melee) gets it spiralling down onto him
+  (BTL_steerTransformTowardPoint's 0x80 a tick turn at 30 a tick: ~13 ticks), as before.
+
+### 30.89 Terra Force: cancelled by any hit before the throw; the normal one's burst halved (2026-11-05) [me]
+The user: "make it so it can be interrupted if the ball hasnt been fired yet. Seems like it still cant be cancelled"
+(§30.88 cancelled it only in the first 25 % = 10 of 41 ticks; the ball over his head for ticks 3-25 then went on),
+then "normal terra force should be smaller than the ult".
+- **Change (dw2_fx_efe.py):** a held projectile (one spawned before the fire frame: only Terra Force's) dies, and its
+  tracks with it, when the controller's instance frame (inst_ctrl) is below 0 while it is still held; once thrown
+  (its tick >= the hold, 25) it flies on. A hit stops exactly the controller (retail removeMoveEffect: the sub-effect
+  BTL_startEFE returned, the first spawned, the controller), so the rule is tied to the throw itself, not a share of
+  the animation. g14's dw12CancelEarlyTech and new_techs.json interrupt_until_percent are gone (G14 no longer edits
+  battle_main.c / vs_main.c; std_main.c only for the camera). The throw sound from a ball whose controller is gone
+  (§30.88) went too: it no longer happens before the throw. The other six blocks are byte for byte the same.
+- efe_sim.py --stop-main: stopped at 2 / 8 / 15 / 24, nothing more is drawn after it and no hit; at 25 / 26 / 40 or
+  never, the hit at tick 42.
+- Verified on g11_test (tower floor 1; COMBAT_DATA now 0x8015F5AC, gauge 0x8015F5C4): a hit 8 ticks in (2496): the
+  gathering sparks fade (2502) and are gone (2508), he is knocked down, no Terra Force hit. With the engine-side
+  cancel removed this is the EFE rule at work, so the controller is what a hit stops in our build. A hit 27 ticks in
+  (2292, after the throw at 25): the ball hit (2325, 1090). Finishers 1850 / 1214 / 1375; no crash.
+- **Size:** the balls were 0.8 / 1.6 (§30.85) and look so in game (the gathering sparks at the same tick, 2265 vs
+  2943, about half), but the burst on the target was 1.8 in both: Terra Force (112)'s burst 1.8 -> 0.9. In game
+  (1984): a small burst on the enemy.
+
+### 30.90 MetalGarurumon's hit reactions: a recoil of his own (2026-11-05) [me]
+The user (arena screenshot, WarGreymon's Terra Force on him, 1008): "metalgarurumon model breaks when attacked".
+- **Cause [V, renders, species_pose_preview.py]:** a hit plays 0x28 (from the front) or 0x29 (from behind)
+  (STD_handleHitReaction -> STD_startHitAnimation; the same in BTL / VS). Both were his template's (Garurumon, 22)
+  retargeted with the plain limb mapping (§G4 round 2): Garurumon rears onto his hind legs (0x28) and bucks, rump up
+  (0x29); on MetalGarurumon a hind leg flew out sideways (0x28 t12) and both hind legs swung over his back (0x29 t4).
+  Tried (scratch builds, work/out untouched): mappings structural (= plain here), special (tipped onto his head),
+  rigid (= plain); donors Monochromon 47, Unimon 33, Elecmon 18 (the legs folded into impossible shapes in all);
+  his own DW2 clips 20 / 21 (tumbled onto his back: DW2's hop is the game's, §G4).
+- **Fix:** work/tools/dw1_mgru_hits.py (numpy, -P -E): frames files work/species/mgru_hit_front / mgru_hit_back
+  .frames.json (41 / 61 ticks, the template slots' lengths, no root track: the builder keeps the template's
+  knock-back root records, 460 back / 700 forward), from his battle stance (0x21's first frame): the whole body
+  (the root's children 1, 2, 16, 19, 22) tipped about the ground under the hind feet by up to -20 degrees (front
+  hit: rears back), or under the front feet by up to +14 (back hit: rump up, head down), the neck 14 / 12 more, the
+  lifted legs turned back by half the tip toward hanging; peak at tick 3-4, settled by 30 / 42. species.json MGRU
+  slot_frames 0x28 / 0x29. Rebuilt (build_species_batch.py --only MGRU; MMD 101,800 -> 95,608 B; backup
+  work/out/backup_species_20261105_1504_mgru); renders: all parts attached in every view.
+- Not seen in game: no arena recipe for this build (the Mega Cup pool addresses moved). Disc and exe rebuilt
+  together (the exe carries the model sizes).
+- Raidramon (also on Garurumon) shows some of the same hanging legs in 0x28 / 0x29 renders; SaberLeomon looks right.
+  Not changed.
+
+### 30.91 The Reddit teaser "Digimon World Halloween" (2026-11-06) [me]
+The user: "could you make a trailer for the game for me to post to reddit and gain some hype?"; answers: name
+"Digimon World Halloween"; show new Digimon & Megas, new moves & finishers, new areas & the Battle Tower; "Make sure
+not to spoil diaboromon, but hint at something spooky happening ... Just a couple bangers"; a 30-45 s teaser;
+imageio-ffmpeg's bundled ffmpeg allowed for this video.
+- **Test hooks (work/native/host/testhooks.c, game/test_hooks_game.c):** `--shot-every N[:FROM[:TO]]` (footage
+  without the load), `--trigger N:-ID` clears a trigger (unsetTrigger). g11_test exe only; the play exe gets them
+  at its next rebuild (test-only options).
+- **Footage (scratchpad maze/runs, ~5 GB, game content: not in the repo):** g11_test, the user's card copied per run,
+  `--hd 4 --shot-every 2:A:B --wav` (1280 x 960 at 30 fps; WAV 735.6 samples a VBlank). Scenes: the night market
+  (trigger -789 then 782, 22:00, warp 192:0, --seek 1700:9:400: Soulmon "I protected the city..." / "I used to be a
+  police officer..."); Rift Chamber 242 and Battle Tower 241 (warp, walk up: the area name boxes); Triceramon's Shop
+  240; the Mega Cup vs MetalGarurumon only (warp 1200:223:0, --time 1300:9:0, pstat 3 = 23, pstat 2 = 0, the pool
+  DW12_MEGA_CUP_POOL 0x8014D110 poked to 0x0000FECF (207 then the end mark), trigger 37, HOUR 0x80156E28 = 12,
+  section 0x36; finisher gauge fighter[0] +0x18 = 0x8015F5C4 poked to 6553700 + Square at 3300 / 4100 / 4900):
+  finishers fired 4548 (hit 4620, 1784) and 5283 (5373, 1948), the KO ~6450, "WIN!" 6750-6910. Runs are
+  deterministic with the same inputs (four capture runs of the cup logged the same hits). Diaboromon's line kept out
+  (the pool without 204; no Keramon resident in frame; the Data Arena not shown).
+- **work/tools/make_trailer.py:** the edit (EDIT, BEDS, STING) -> 1920 x 1080 30 fps H.264 (crf 18) + AAC, the 4:3
+  picture between blurred copies of itself, Impact / Bahnschrift cards and captions, glitch / tint effects, each
+  clip's own audio placed by VBlank, the night market's sound under the cards. `--preview N` writes every Nth frame.
+  Output work/out/trailer/digimon_world_halloween_teaser.mp4 (35.1 s).
+- 2026-11-06, the user: "Thanks I didnt like it. Let's not make a trailer anymore." Trailers dropped; the footage
+  deleted. Left: work/out/trailer/digimon_world_halloween_teaser.mp4 (+ .wav), work/tools/make_trailer.py, the two
+  test-hook options (useful for tests).
+
+### 30.92 Cleanup: old builds deleted; what the game weighs (2026-11-06) [me]
+The user: "a cleanup sprint ... the game is just way too big now. And I'm talking about filesize."
+- **Deleted (the user's pick, "Old test builds"):** 22 old disc builds in work/out (g1_shift, rebuild_unmodified,
+  veedramon, veedramon_pass1, veedramon_test, g1_evo, g1_pass1, g1_test, g3_chart, g3_fx, g3_measure, g3_tech,
+  g3_test, g3_warg, g8_test, g9_test, g10_test, g11_egg, g11_final, g11_look, g11_tower, g11_vision), their native
+  folders (g3_test, g8_test, g9_test, g10_test, g11_egg/final/look/tower/vision) and play_g9_test.bat /
+  play_g10_test.bat: ~9 GB. Not ticked, kept: backup_g3_wipe_* (12 x 388 MB), the HD work folders next to the pack
+  (~7 GB), city_corruption (2.7 GB), vision_scripts.
+- **What a copy for another computer needs:** dw1.exe 10.2 MB + SDL3.dll 5.1 MB + g11_play.bin 442.7 MB (+ .cue) =
+  ~458 MB (zipped ~275 MB: the disc 270 MB); the HD pack (work/out/hd/pack, optional; the exe finds it as "hd" next
+  to itself) 2.81 GB more (PNGs, no zip gain).
+- **HD pack shrink, tested, not applied (the user stopped it):** 14,779 PNGs (tiles 2.27 GB, overlay pieces 0.53 GB),
+  all RGB; 5,510 byte-identical copies (414 MB; 812 groups share file names, 122 not: an index alias field would be
+  needed in gpu_hd.c). 256 colours: SDL3 3.4.18's SDL_LoadPNG reads INDEX8 PNGs, pixels identical to Pillow's
+  (scratch pngtest.exe); Pillow MEDIANCUT + kmeans 2: 48 % of the size, PSNR median 41.5 dB, worst 34.2 (of 300:
+  slight banding in a 4x zoom, work/out/hd/quant_check/worst_tile.png); FASTOCTREE 25 % at 37 dB; lossless
+  re-compression 98 %; 3x instead of 4x 60 %. Estimate with dedupe + 256 colours: pack ~1.2 GB, game ~1.7 GB.
+
+### 30.93 Raidramon's recoil; Jijimon through the tower story; Reverse Program (2026-11-09) [me + agent]
+The user's answers to the to-do list: "sure, same recoil for raidramon", "Jijimon through the tower story - yes",
+"Reverse Program: fix", Bits stay (23,000), library skipped, no stun immunity, the floors to be reordered by them.
+- **Raidramon (RAID, type 185, on Garurumon):** dw1_mgru_hits.py now takes a bone table per stem (RIGS: MGRU's
+  unchanged; RAID: body = the root's children 1, 2, 7, 11, 14, neck 15 (head 25), front legs 17 / 21, hind legs
+  2 / 7, front feet 20 / 24, hind feet 6 / 10; he faces -z, y down). work/species/raid_hit_front / raid_hit_back
+  .frames.json; species.json RAID slot_frames 0x28 / 0x29. Rebuilt (--only RAID; MMD 98,626 -> 99,334 B; backup
+  work/out/backup_species_20261109_2358_raid). Renders [V]: retail-template 0x29 t4 had both hind legs over his back;
+  now rump up / head down, all parts attached. In game [V, g11_test, Mega Cup with only 185 in the pool:
+  DW12_MEGA_CUP_POOL now 0x8014D130 = 0x0000FEB9, HOUR 0x80156E48]: WarGreymon's hits at 3972 / 4329, shots
+  4011 / 4035: he rears back in one piece.
+- **Jijimon (jijimon_house.dws for 218, jijimon_house2.dws for 205; lines checked against TEXT_STYLE's 232 px):**
+  his talk (after the bear hint, before his usual talk) gives once each, highest stage first, then ends the talk:
+  1 win (790; trigger 630 seen) the babies' dark eyes, 3 wins (792; 631) the humming ground, 7 wins (796; 632) he is
+  leaving, after Diaboromon (789; 633) "I'm home!". Triggers 630-633 were free (§30.6's list; no use in maps, tools
+  or native code). From 8 wins (797) until 789 he is not placed, and Keramon in either house says "Jijimon is gone.
+  He packed his things and ran." (before the old 4-win lines).
+  - **The scenes that need him [V, code]:** the lost-life / rescue scenes run the house's sections 0x47-0x49 (script
+    212 71-73: the egg, the name, "You're back after losing") with dialogue owner 5; they arrive at exit 1 (DOOA /
+    MURD call setDeathMap(0xCD or 0xDA, 1)); the door (plaza script 162 section 0x34) uses exit 0. A missing owner
+    is unsafe (scriptIdToEntityId returns 0xFF). So G9's runMapHeadScript now writes CURRENT_EXIT to pstat 0xD1 (no
+    retail script uses it: every lifted script's pstat ops scanned; not saved, >= 0x23), and the heads leave him out
+    only when pstat 0xD1 != 1. While away, "You woke up..." (0x14) keeps its recovery and skips his gesture / line;
+    the save machine's first use (0x55) goes straight to its question.
+  - **Checked [V, g11_test, the user's save copy, --section to run the talk]:** all five stages' boxes on screen
+    with the right speaker (205 for 1 / 7 / back / Keramon, 218 for 3); --log-pos at 8 wins: by exit 0 only Keramon
+    (type 202) in 205, by exit 1 Jijimon (117, script 5) too. Not run: an actual death scene during the window.
+- **Reverse Program (id 31) [agent; checked by me in game]:** it travels in retail neither: EFE block 31 opens
+  windows over the caster, then windows, bits and the hit (tick 43) on the target, all placed by bone 1's world
+  position (battle_effect.c:3614, 4289) projected to the screen. Users in the mod: retail's MetalGreymon, Mamemon,
+  MetalMamemon, Vademon, Andromon, Giromon, Megadramon, Gigadramon, Tekkamon (tower floor 7's Giromon); no new
+  species. Likely what the user saw (2026-10-28, WarGreymon as partner): WarGreymon's bone 1 is a meshless anchor
+  leaf, left at (0, 0, 0) before g3_patch_sources.py's GsGetLw for meshless bones (2026-11-01), so the target-side
+  windows and sparks landed away from him [I: a scratch sim put them 73-105 px off]. Now [V, g11_test, floor 7 with
+  Giromon's moves all 31: DIGIMON_DATA 0x8014E6DC + 0x20D8 poked to 0x4A1F1F1F]: the windows and the hit's sparks sit
+  on WarGreymon. No change made.
+- **HD tiles for the new screens (the user: "HD backgrounds - sure") [agent; checked by me]:** every map file of
+  g11_play's G9 manifest (looks, versions, aliases) against work/out/hd/pack/index.txt: no tile missing (§30.75's
+  set covers File City South's looks 0-4, unchanged since, the tower's 10 versions, both chamber looks, the arena,
+  TRISHOP, the market's 24 gate versions and originals); the Mega Cup / arena prizes, the market script and
+  Greymon's house are script changes, the night / corruption looks palette changes. Missing were 19 overlay pieces
+  (CHAMBER 4, CHAMBERO 4, the market gate versions' hedge pieces 11 distinct): made the main pack's way
+  (RealESRGAN_x4plus via wsl_upscale.sh, tile 128 / pad 16, grain 0.7 / restore 1.5, 4x) into
+  work/out/hd/newmaps_20261109_pack (104 lines, 4.9 MB); in game (3x, DW1_HD_DEBUG, a copied exe / disc) all 19
+  found, no load failures; no visible change (these pieces copy the background and gpu_hd.c draws the tile under
+  such overlays). hd_tiles.py merge now takes piece lines ("P <hash> <map> <name>": copies .png / .pal, palettes.bin
+  if missing, skips lines it has). Merged (index backup work/out/hd/pack_index_backup_20261109.txt; 14,795 -> 14,899
+  lines; a second merge adds 0). So the meadow's softness is its own art (§30.75: synthetic grass, a shrunk base);
+  the step that would show is §30.75's "ground and bush shadows rebuilt from real retail art pieces".
+  Agent's side notes: the old g11_play exe's `--trigger N:-ID` set 65536 - ID (fixed in the source since; the rebuild
+  takes it); the Data Arena's falling-data strips (7-9 texels, changing height) cannot be pack pieces; 6 fully
+  transparent hedge pieces log as missing (draw nothing); the market with 627 set loaded the gate version [I: the
+  market's head recomputes 627 from prosperity, §30.58, so the test's set was undone; expected].
+- Builds: g11_test disc + exe (imports KERNEL32 / msvcrt / SDL3 / USER32; work/dw1 clean); g11_play rebuilt after.
+- **The tower floors reordered (the user, 2026-11-10: "2, 1, 5, 6, 3, 4, 7 but ... mamemon not metalmamemon, 8 but
+  ... metalmamemon not mamemon, 9, 10"):** now 1 Airdramon + Kokatorimon, 2 Greymon + Garurumon, 3 SkullGreymon,
+  4 Etemon, 5 Ogremon + Ninjamon + Tyrannomon, 6 Devimon + Meramon (raised) + Birdramon, 7 Giromon + Mamemon,
+  8 MetalMamemon + MetalGreymon, 9 / 10 as they were. tower_floors.json (intros rewritten, checked at 232 px) +
+  tower_floors.py; the arena versions now group 1-2 / 3-5 / 6-8 / 9-10 (5-8 would be 10 opponents; a version holds
+  7). Only screen 241 and TOWER.dws's generated part changed. Stats unchanged: by total HP / offense the order climbs
+  (7 is about as hard as 6). Rewards, wins (790-799) and story stages stay tied to the floor number. Checked [V,
+  g11_test, the user's save copy]: floors 3 / 5 / 8 announce and fight the right types (148; 154, 175, 132; 149,
+  136). This also answers "floors 5 and 6 way too easy" (SkullGreymon / Etemon now 3 / 4).
+- **Misses against fast opponents (§30.86's options; the user, 2026-11-10: "opponents speed is penaltied invisibly
+  by 20%"):** g11_balance_patch_sources.py --enemy-speed (default 80): dw12HitSpeed(d) (item.c) gives a fighter's
+  speed for the hit roll, an opponent's (not ENTITY_TABLE[1]) x 80 / 100; BTL_calculateHitChance and STD's copy
+  (STD_applyPartnerStatsToFighter) use it for defender and attacker. The stat, its display and all else stay; VS
+  (Battle Mode) retail. DW12_ENEMY_HIT_SPEED (poke 100 for retail). Calculated [I: the formula, integer steps as the
+  code]: Infinity Burn (accuracy 79) by a speed-999 partner on a standing opponent: speed 999 37 % -> 47 %, 750 49 %
+  -> 57 %, 500 61 % -> 66 %; four misses in a row at 999: 16 % -> 8 %. Checked [V, g11_test]: both hit rolls call it
+  in the built source; DW12_ENEMY_HIT_SPEED (0x80156208) reads 0x50 in a Mega Cup fight (WarGreymon vs
+  MetalGarurumon, 10 attacks each, no crash). Not measured: the hit rate itself (the hit log records attack objects,
+  which exist before the roll).
+- The hole after Diaboromon: the user did not like the first ideas (heal, egg, spring, dungeon, fishing, monument,
+  echoes); a second set offered 2026-11-10 (WaruMonzaemon freed, Shadow File City, the tower falls in, trick-or-treat
+  well, the whispering hole, ghosts of past partners, leftovers that re-corrupt, a sealed door, the partner
+  remembers). Waiting for their pick.
+
+### 30.94 The meadow's bottom hedge; WaruMonzaemon less corny; the tower's facing; SkullGreymon +10 % (2026-11-10) [me; line summary by an agent]
+- **The meadow (the user, screenshot of File City South's bottom: "looks a little bit fucked no?")** [V]: in the base
+  recipe (fc_south.json) the bottom patch from the market's right hedge was cut flat along its top (a straight dithered
+  line), the next patch (the market's bottom-left corner, flipped market x 0-170) brought that picture's frame edge with
+  its cast shadow (a dark square with a hard left side), and the patch over the old south path dithered along the
+  picture's last row (its poly's bottom edge counted as an edge; the zoom's outpaint then copied it: a dotted line in
+  HD). Now: the corner patch is out; the flat cut sits under three strips of the market's own low bottom hedge (natural
+  treetops; classes trees only, so the lawn shows between the tops), one of them filling the hedge's notch; the path
+  patch's poly reaches below the picture; a wall (250, 562, 155, 40) keeps the cells under the new treetops blocked
+  (walkable cells as before except one at the hedge's edge, cell (45, 80), now blocked). Previews:
+  work/out/meadow_check_20261110 (try_now / try_v2, looks_bottom_before_after.png). make.py rebuilt looks 0-4 (6.5 min;
+  backup work/out/fcs_looks_backup_20261110): blocked / rim / ring / door cells and arrivals identical, pixels above
+  y 400 changed only at dither level; every tile hash changed (the palette fit is global), so the meadow's HD tiles were
+  remade for all five looks (hd_looks.py prep / upscale / compose, work/out/hd/fcs_hd_20261110).
+- **WaruMonzaemon (the user: from his arrival in the city until the tower is done, "a bit too corny when he mentions
+  'him' or whatever and the laugh. Please make it a bit more unsettling")**: market.dws section 0x0F (both versions by
+  270), FCS01.dws section 6 (60-69) and @w70 (the opening): every "Hahaha!" out, calm and too knowing instead ("So
+  you're the Tamer who brought this city back. I've been watching you.", "Put your hand on the grass. Warm, isn't it?
+  It never used to be.", "I'll be inside. Take your time. Everyone comes in eventually."); "Something old is down there
+  ... It just loves to watch" out. His laugh animation (slot 0x30) is out of both scenes (DELAY 20 instead: he just
+  looks at the Tamer). For one voice, TOWER.dws's welcome and goodbye lost their "Hahaha!" too. Jijimon's hint (both
+  houses): "He knew your name before I said it. Hmm... I didn't care for that one bit." (the user rejected "And where
+  you sleep"). Every box measured with dw1_text.line_px (at most 193 of 232 px). Runs [V, g11_test, copies of the
+  user's card]: the fountain scene at 55 (270 cleared) and the opening at 70 show every new box in order, he walks up
+  the ramp into the tower, no crash. Not run: the met version (270), the 60-69 talk, Jijimon's hint (text only).
+  CHAMBER.dws (after the tower) still laughs and says "He needs one more meal": offered, not changed.
+- **The tower's fights (the user: the partner faced away from the opponents at the start)** [V]: the warp's arrival
+  (exit 1, rotation 2048) turns only the Tamer. TOWER.dws @fe_fight now sets the partner and the Tamer to rotation 2048
+  (ENTITY_SET_ROTATION, op 0x4D) and waits for both before "Floor N! Fight!". Run (floor 1): the partner's back to
+  the camera, facing Airdramon and Kokatorimon, at the text and at the battle's start.
+- **SkullGreymon (floor 3; the user: "Buff skull greymon in the battletower 10% in all stats")**: tower_floors.json
+  "set" HP 6380, MP 5280, Off 715, Def 374, Spd 418, Brn 165 (retail record screen 221 slot 0: 5800 / 4800 / 650 / 340 /
+  380 / 150; Bits unchanged); tower_floors.py rewrote screen 241's versions (both the normal and the purple copy).
+- **The Diaboromon line (the user, 2026-11-10):** the stages were wrong (Tsumemon is an In-Training); the line becomes
+  Kuramon (Fresh, new; the user's kuramon.glb, repo root, git-ignored) -> Tsumemon (In-Training) -> Keramon (Rookie) ->
+  Infermon (Ultimate, skipping Champion) -> Diaboromon (Mega). Not started. An agent's summary of today's rules (checked
+  by me where it contradicted what I had said): levels Fresh 201 / Rookie 202 / Champion 203 / Ultimate 204 (the mod
+  has no Mega level: every "Mega" is level 5 on the type lists of G11 balance, the Mega Cup and the test menu); the play
+  build's evolution items 0x5C-0x5F give Tsumemon, Keramon, Infermon, Diaboromon on any partner (PLAN's "the items do
+  not cover the new types" was out of date); level 5 has no timed evolution (partner_impl.c: Fresh 6 h, In-Training
+  24 h, Rookie 72 h, Champion 144 h), so an Ultimate Infermon would never become Diaboromon by itself: that step needs
+  a rule of its own. The agent also reads lives as refilled only at a rebirth / new game (evolution.c), against PLAN's
+  "refilled at every evolution" [not checked by me].
+- **Library (brainstorm, PLAN.md):** knowledge fragments over the island; a jobless resident tells a couple of
+  Champions' requirements by day and later runs the library (Ultimate and Mega pages by the fragments).
+- **SkullGreymon checked in a fight [V]:** floor 3 on g11_test (copy of the user's card): his entity holds Off 715,
+  Def 374, Spd 418, Brn 165, HP / MP 6380 / 5280 (a --peek of NPC_ENTITIES at 0x8017794C); both arena versions in the
+  G9 container carry the record (the retail 5800 / 4800 pattern is gone).
+- **"Look into the green light again?" the first time; "level 6 and nothing in the city"; "level 7 didn't play the
+  evolution scene" (the user, replaying the tower on their old save)** [V, their card of 17:07 read in a hidden run]:
+  the save had 781-783 (visions seen), 789 (Diaboromon beaten), 765 and 717 set from the first run; the F1 Tower floors
+  / Tower story rows reset 790-799, 788 and 767 only. With 789 set every city effect (g11_city, market, plaza, Jijimon)
+  is off; with 781-783 set the crack plays nothing by itself and X asks "again?". devmenu.c set_tower_floors now, on a
+  change of the count, clears the visions of the new count's tier and later (780 + tier - 1) and Jijimon's lines of its
+  stage and later (630 from 1 floor, 631 from 3, 632 from 7), and whenever the count is below 10 clears 789, 765, 766
+  and 633 (the final area not done). For their save: F1 -> World -> Tower floors, Left then Right.
+- **"Parts of the cracks are fuzzy and not sharp"** [V, crops in work/out/meadow_check_20261110/crack2_*]: the model's
+  own upscale of the look (A) has sharp fissures; compose blended A with the base's grass (soft seam: a 9-texel minimum
+  filter and a gaussian of 4) wherever "changed" was low, and stages 2-4 never counted their cracks as changed (only
+  stage 1 does; stage 2's arms outside the slabs and stages 3 / 4's rim cracks are drawn on the ground first): a third
+  of the dark crack pixels in look 2 had changed 0. Now each stage also returns "marks" (where it drew cracks; make.py
+  does not read it, so the game's 1x pictures are unchanged: prep's sources compared by md5), prep saves them, and
+  compose takes A inside a crisp outline (marks > 0.25 at 4x, a 0.7-texel seam). A first try from the picture's own
+  difference to the base caught the looks' regrade (17 % of look 2) and then dark leaf edges (9 %): dropped.
+- **MetalGreymon's sleep ("he just falls")**: asked the user which one; WarGreymon's slot 0x09 is the generated
+  "lie:100" (an eased move from his idle into DW2's knockdown pose), MetalGreymon's is retail.
+- **HD tiles for the new looks [V]:** extract (scratch fcs_extract.py: hd_tiles.extract_map read from the G9 container;
+  g11_test's and g11_play's FCSOUTH tiles and palettes identical), prep (twice: the second with the marks; sources
+  identical by md5, so one GPU upscale), compose, pack (100 tiles), merge (index backup
+  work/out/hd/pack_index_backup_20261110.txt). Two merge faults found in game (g11_play, 3x, DW1_HD_DEBUG): (1) merge
+  kept an existing folder's palettes.bin, and gpu_hd.c recolours a tile through it: the new tiles under the old looks'
+  palettes put bright green speckles all over the ground; (2) a new folder per palette set, NAME_2, was skipped:
+  gpu_hd.c's ArtMap.name holds 15 characters ("MAP16_FCSOUTH4_2" is 16). hd_tiles.py merge now puts tiles whose
+  palettes differ from the existing folder's into NAME_2, NAME_3 ... (dropping "MAPnn_" when longer than 15: the pack
+  now has MAP16_FCSOUTH_2, FCSOUTH1_2 ... FCSOUTH4_2). Index restored from the backup and merged again: the pack loads
+  256 maps, no tile without a picture by day (look 4) and at night (look 1 after F1 -> 2 floors), colours right.
+  Left over (unreferenced, not deleted): the first merge's 100 PNGs in MAP16_FCSOUTH*/ and the too-long
+  MAP16_FCSOUTH1_2 ... 4_2 folders; work/out/hd/pack_index_bad_20261110.txt.
+- **g11_play rebuilt (2026-11-10 17:47-17:50):** backup work/out/backup_g11_play_20261110_1747; imports SDL3 /
+  KERNEL32 / msvcrt / USER32; SkullGreymon's record twice in its container; the user's save loads (day 21, screen 192,
+  WarGreymon 198).
+- **Diaboromon on the roof only after his vision (the user: "The player is able to see diaboromon before the evolution
+  scene since the diaboromon on jijimons house is before")** [V]: the four roof rows (npc_overlays, plaza 168-179: him
+  standing and his reveal) need 783 (the Infermon -> Diaboromon vision seen) besides 798 ("also": [783]). Asked about
+  the rest: the purple meadow and tower room already come at 9 wins (798); the way in (Enter?, WaruMonzaemon leaving
+  the tower) stays at 10 wins (the user: "Keep it at floor 10"). Runs (g11_test, plaza 168, 798 set): 783 clear, no
+  type 204; 783 set, Diaboromon there.
+- **"The fight doesn't start" (Data Arena, the user's WarGreymon)** [V]: DATAARENA.dws's talk walked the partner to
+  (-500, -500) and waited for him; collision boxes are squares (map.c entityIsInEntity: |dx| and |dz| both under the
+  two radii), Diaboromon 206's radius is 444 and WarGreymon's 147, so the spot was inside the boss's box: the partner
+  walked in place there forever (also why he never turned to face him). Now the partner walks to (0, -1000), in front
+  of him, and the Tamer to the near left corner (-950, -1350) (the user: "our character needs to fuck off to a
+  corner"), both at once, then both face him; the view's centre 500 in front of him. During the battle the game itself
+  puts the Tamer behind the partner (about (25, -1740), the view's bottom edge). Run: the walks end, START_BATTLE at
+  VBlank 1881, the fight under way (game state 1, both sides taking damage).
+- **The arena's camera zoomed out (the user: "Maybe we can zoom out the camera a little bit?")**: dw2_room.py arena
+  with --proj 820 (was 952; everything about 14 % smaller), the rest of the command as before (it reproduced the old
+  picture byte for byte at 952 first); screen.json differs only in the palettes (refit), the projection and view.vrz
+  (-182 -> -181); collision identical. Old folder kept: work/out/final_area/DATAARENA_backup_20261110; previews
+  work/out/final_area/zoom_try. HD tiles redone (extract from the G9 container, RealESRGAN_x4plus on the GPU, grain
+  0.7 / 1.5, pack, merge: the new palettes went to folder DATAARENA_2; index backup pack_index_backup_20261110b.txt):
+  in game (3x) no tile without a picture, colours right; the 128 "not in the pack" lines are the falling-data strips,
+  as before (they cannot be pack pieces).
+
+### 30.95 The Rift Chamber's fight view; Diaboromon further back; walk targets on square corners (2026-11-11) [me]
+- **The user (screenshot of WaruMonzaemon's fight): "camera position isn't good ... look at the black bar of waste
+  area. Also it's a bit cramped."** [V]: the fight's view followed the Tamer at (0, -800), near the room's front edge,
+  so the dark void below the room filled the screen's bottom. final_chamber.json camera: projection 1150 -> 1000
+  (about 13 % smaller), look [0, 520] -> [0, 420] (a try at 900 and 5 tiles high left a big void under the room: scratchpad only). Collision: 4 cells differ (column edges, the "wrongly covered" check; the pad, the band,
+  the plate and the dais as before). Old folders: work/out/final_area/CHAMBER(O)_backup_20261111. CHAMBER.dws @fight:
+  the view's centre fixed at (0, -150) (between him and the partner: its bottom at picture y 414 of the room's ~425),
+  the partner to (50, -550) in front of him, the Tamer to (-850, -750) (clear of the pad, the entrance band and the
+  plate's step-on circle), all three face each other. Runs (g11_test): the first meeting (section 60 with presses),
+  the rematch (talk), both into the battle; the view stays inside the room. Not changed: at the landing (arrival 0,
+  (0, -1450), the room's very front) the camera still shows the void below (offered: the landing further in).
+- **"Diaboromon should be a little further back" (Data Arena)**: dw2_room.py arena --boss-z 0 -> 500 (screen.json:
+  only his record's z; picture and collision byte-identical); DATAARENA.dws: his first walk ends at (50, 550), the talk
+  centres the view at (0, 0), the partner goes to (50, -450), the Tamer to (-950, -850). Runs: the first visit's walk
+  and the talk into the battle.
+- **Walk targets on a corner of four squares never end [V]:** tamer.c tickEntityWalkTo ends a scripted walk when the
+  walker's 100-unit square (getModelTile) is the target's; the Tamer heading for (-900, -800) stopped at (-892, -806)
+  and hopped across the corner for ever (the chamber's first try). Every new target in both fights is now a square's
+  middle. (Older targets in other scripts were not reviewed for this.)
+- **HD:** the chamber's two looks (48 tiles, 45 new: folders MAP17_CHAMBER_2 and CHAMBERO_2) and their 8 overlay
+  pieces (scratch chamber_pieces_extract.py = hd1109/newpieces_extract.py on g11_test) remade (RealESRGAN_x4plus, grain
+  0.7 / 1.5) and merged (index backup work/out/hd/pack_index_backup_20261111.txt); in game (3x) no tile or piece
+  missing in either look.
+- **"Sometimes attacks don't really connect ... it just has no effect"**: not changed; explained (§30.86 / §30.93):
+  against the bosses' speed 999 Infinity Burn still hits a standing opponent about 47 % of the time after the 20 %
+  penalty, and a Digimon reeling from a hit cannot be hit again for a moment (retail). Options offered: opponents'
+  speed at 50 % (about 6 in 10 hit), a floor of about 3 in 4, or leave it.
+
+### 30.96 The Rift Chamber's landing: 200 further in, the jump sets the camera, the partner beside the Tamer (2026-11-12) [agent]
+
+- **Why moving the landing alone could not do it [V]:** the game centres the view on the Tamer and stops it at the
+  picture's edges (map.c initializeDrawingOffsets / cameraIsAtEdge: camera y 0 .. 512 - 240 = 272). The chamber's
+  picture (6 x 4 tiles, projection 1000, look [0, 420]) has the room's near edge at row 424 (both looks), so any view
+  centred on a point nearer than z -300 shows the void; at the old landing (0, -1450) the view sat at the bottom
+  stop, 87 rows of 240 void (measured in the shot). Before the entrance band (z -1200) the best a landing can do
+  alone is 74 rows; past it the first meeting would not start.
+- **Changed:**
+  - final_chamber.json arrival 0: (0, -1450) -> (0, -1250), rotation 2048 as before, exit target 239:3 as before;
+    'view' [0, -250] (the jump's camera, used only by the check pictures); the check chars and the note updated.
+    final_chamber.py --stage rebuild: both folders byte-identical except arrival 0's spawn_z (picture, collision,
+    overlay pieces, palette unchanged: the HD pack's tiles still match); the two screen.json copied in.
+  - CHAMBER.dws section 0xFE (the jump only, inside IF pstat[0xDF] == 1): MOVE_CAMERA_TO 1 tick (0, -250) +
+    WAIT 0xC8 before the Tamer is lifted (the move takes the Tamer's height as the point's): the view's rows 181-420,
+    the room's near edge just inside; it happens on the black frames before the fade-in (no visible jump). The partner
+    is moved, while up out of view, to (400, -1250) facing 2048, so he drops beside the Tamer (the game puts him 200
+    behind, z -1450: in the new view his feet were at row 215 and a big partner was cut by the screen's bottom).
+  - final_chamber.py: window() takes 'lift'; the check sheet uses an arrival's 'view' when it has one.
+  - Backups: work/out/final_area/maps_backup_20261112/ (final_chamber.json, CHAMBER.dws, tools/final_chamber.py),
+    CHAMBER_backup_20261112, CHAMBERO_backup_20261112.
+- **Clear of the cells [V, collision.png]:** the landing's cell (x 0..100, z -1300..-1200) is plain floor; the band
+  (60) starts at z -1200 (nearest band cell centre 112 away); the plate's circle (61) nearest centre 602 away (its
+  cells from z -700); the pad (110) nearest centre 1365 away; the dais / ramp / sealed X cells from z 300. The
+  partner's spot (400, -1250) is plain floor. The landing animation (PLAY_ANIMATION 0x0E) slides the Tamer ~90 forward
+  (z -1160, inside the band) and back to -1250 before the script ends; step-ons only fire in Tamer state 0
+  (tamer.c checkMapInteraction), and the runs show no trigger until the first press.
+- **Only one way in uses arrival 0 [V]:** FCS01.dws @enter (WARP_TO 0xF2 0, sets pstat 0xDF). Arrival 1 (the
+  arena's exit) and 2 (after the win, a script warp with 0xDF = 0) are unchanged and skip the new camera.
+- **Runs (g11_test, copies of the g11_test save, the jump from the crater at 10 wins):** sealed look: fade-in already
+  on the new view, the drop, both standing in view, 0 void rows (before: 87); one step up starts the first meeting
+  (the four lines, both walks, the fight's view, BATTLE). Open look (765, 766): same view, 0 void rows; walking up,
+  down to the front, left and out by the pad to 239:3. Return after a loss (766): the landing view, the taunt, the
+  plate's centre into the fight. 3x HD shot of the sealed landing: no tile missing. Disc problems 0; exe 0 files
+  recompiled (script / map data only), imports KERNEL32 / msvcrt / SDL3 / USER32.
+- **Still showing the void [V]:** after the return visit's taunt ("Back for more?") section 60 moves the camera back
+  onto the Tamer (MOVE_CAMERA_TO_ENTITY 0xFD) on the band: 62 rows of void until he walks up; and walking to the
+  front edge the view follows him down towards the bottom stop (a thin strip seen at z -1550 in the open-look run;
+  about 22 rows by the camera maths [I]). Options (not done): the
+  taunt's return to the landing's camera (0, -250) (fine near the middle; a Tamer who crossed the band beyond about
+  x +-1300 would be out of view), or a game-code stop for screen 242 at camera y 185 (map.c: the three bottom
+  clamps; no void anywhere in the room).
+- Pictures: work/out/final_area/landing_20261112/ (before / after, both looks, 2x; the sealed landing at 3x HD; the
+  view after the return taunt).
+
+### 30.97 WarGreymon's sleep: what was weird, two drafts (2026-11-12) [agent]
+- The user: "Sleep animation for WarGreymon is weird." (asked first: WarGreymon's, not MetalGreymon's).
+- **Which slots sleep uses [V, partner.c]:** sleepy (condition & 1): the loop 0x11 (updateConditionAnimation) and the
+  slow walk 0x03 when following (setPartnerSlowWalking). Going to sleep (triangle menu option 6, partnerSetState(3),
+  partnerTickSleep): walk 0x02 to the Tamer until within 2.5 radii (getPartnerTamerCloseness; 367 units for him), idle
+  0x00 while the Tamer plays his anim 8, then 0x0B (praise) to its end, then 0x09 until frameCount-5, fadeToBlack(40)
+  while 0x09 runs on and holds its last frame, the save menu, then the idle 0x00 with fadeFromBlack(40). There is no
+  waking animation: he pops back to standing under the black. Retail 0x09s: 21-83 frames, one-shots (Shellmon has a
+  finite loop), most with the sleepy cry 0x330, many with root motion (MetalGreymon 180 forward).
+- **What he played [V]:** out/species/WARG/WARG.MMD (byte-identical to the copy in g11_test's DW12NPC.BIN at +0xe3c800,
+  the 2026-11-11 build). 0x11, 0x03 and 0x0B are his own (dw1_warg_anims.py; 0x0B ends on the idle's first frame).
+  0x09 is the builder's "lie:100" spliced 2026-11-01 (§30.79): his idle eased bone by bone (local turns slerped,
+  offsets lerped) into DW2 anim 100's last pose (the knockdown) on MetalGreymon's 41 frames, with MetalGreymon's root
+  records and cry (frame 12).
+- **What is weird [V, dw1_anim.play renders; and in game]:** frames 0-5 standing; 6-26 he falls backwards stiff as a
+  plank (pelvis 384 -> 112 high), pivoting at the hips, so his feet sink into the floor (up to 100 units at f18, the
+  shins too) and skate 340 forward; 26-33 MetalGreymon's root motion slides him 180 further forward on his back; held
+  from 33 flat on his back (the chest facing straight up), legs straight and splayed (ankles 366 apart), toes up, the
+  Brave Shield's halves 24-27 and his +x arm 34 under the floor, his feet 507 forward of where they stood (each ankle
+  travels 525-530 units over the floor in the clip); the fade starts at f36.
+  - In game [V]: g11_test hidden run on a copy of the user's card (work/out/backup_g11_play_20261111_2229/card1.mcd),
+    `--partner 1300:3` (partnerSetState(3)), shots every 9 VBlanks: the camera looks at his front over the Tamer, who
+    stands just in front of him; he tips back and his legs slide forward on either side of the Tamer, ending
+    straddling him, fade from about VBlank 1590 (work/out/warg_sleep_20261112/ingame_current_g11_test.png).
+  - [I] §30.79 sent species whose knockdown ends "on the back" (a 150-180 degree body turn) to the template's sleep;
+    lying on the back from standing is a 90-degree tip backwards, so he was not caught.
+- **Drafts (not built in; the user picks):** work/tools/dw1_warg_anims.py `--sleep` (SLEEPS "side" / "sit"; a plain
+  run leaves them out) writes work/out/warg_sleep_20261112/frames/warg_sleep_{side,sit}.frames.json: 51 frames (the
+  builder re-times the cry 12/41 -> 15/51), a still root (the file's own root track: no slide), starting on the idle's
+  first frame (0x0B's last: identical values). Both: a yawn with a stretch (head back, shoulders up, arms out and back,
+  well below shoulder height; 3-15), a slump (15-21), down into a squat (17-26), then
+  - "side": he sits down sideways onto his hip behind his feet (the body 60 back) and rolls onto his right side, knees
+    drawn up (25-36), the lower arm on the floor by his head, the upper one along his side, settles (36-40); the Brave
+    Shield's halves swing shut behind his back as he lies (left as they are, the upper half stood up like a fin and the
+    lower one lifted him off the floor). Posed upright, then the whole body rolled about a point on the floor beside
+    the lower foot and set down on its lowest point. Lies across, his head 690 to his right.
+  - "sit": back onto his seat (hips 110 back; the drop solved so that it just touches the floor at the end, the hips
+    raised wherever it would go under on the way down), the feet shuffling 25 / 20 forward one after the other
+    (lifted), knees up, both arms laid over the knees, the head sinking onto his chest.
+  - Then one slow breath (40-50) ending on the rest pose (the game holds the last frame); the fade starts at f46.
+  - The Tamer stands within 367 in front (and no closer than the collision boxes allow, 147 + 100; his radius is 100,
+    DIGIMON_DATA[0]); the idle's claws reach 188 forward: the drafts reach at most 218 (side; 150 at rest) and 214
+    (sit; 212 at rest). The first tries reached 296-312 (arms laid over the knees in the squat, the feet stepping 105).
+  - Checked on the encoded clips (the builder's own slot_frames_blob against slot 0x09): no point more than 3 units
+    under the floor in any frame (now 100), the planted feet still (only the roll's start and the lifted steps move the
+    ankles near the floor: 18-26 units over the clip; now 525-530), 0x0B's end and 0x09's start equal. Side 5,308 B,
+    sit 4,616 B (now 1,686 B), max error 6.7 / 4096 of a turn and 1.7 units. A dry splice into a scratch copy
+    (species_slot_splice.py WARG.MMD WARG.MMD 0x09=FILE): 125,908 / 125,216 B (now 122,286), the other 54 slots
+    byte-identical.
+  - Not a kneel: his feet reach 203 ahead of the ankle, and a kneel's toe-down turn dug them about 60 into the floor
+    (first try). No pillow under the head: his arm and gauntlet are one bone (10 / 14), no elbow.
+- **Previews (work/out/warg_sleep_20261112):** current_0x09.png, proposed_side.png, proposed_sit.png (every 3rd / 4th
+  frame; a 3/4 view from above, a side view, the front; a checker floor at y = 0, parts under it red),
+  held_compare.png (the held poses side by side), compare_now_side_sit.gif (20 fps), ingame_current_g11_test.png.
+  New tool work/tools/anim_sheet.py (slots of a built species or frames files as contact sheets / a GIF, numpy + PIL;
+  `--encode SLOT` runs frames files through the builder's encoder first; reads the type tables from games/dw1, since
+  work/dw1's sources are patched while a disc builds).
+- To build after the pick: regenerate into work/species (`python -P -E work/tools/dw1_warg_anims.py
+  work/out/species_ref/WARG work/species --sleep` writes both files), species.json WARG slot_frames "0x09": the chosen
+  file, then species_slot_splice.py 0x09=FILE (keeps the file's root track and re-times the cry) or a full build.
+- Unchanged: 0x11 / 0x03 (his own, fine in renders). A plain dw1_warg_anims.py run still reproduces 30 of the 31
+  work/species/warg_*.frames.json byte for byte; warg_giga_destroyer (unused since 11-04) differed already.
+- Not verified: the drafts in game (no build); lying across, the side draft could clip into walls or furniture in
+  tight places (his head 690 to his right; the current one ends 600 forward).
+
+### 30.98 Research: the Library (2026-11-12) [agent, read-only; nothing built]
+
+The user (2026-11-10 brainstorm, PLAN.md "Library"): a jobless resident tells a couple of Champions' requirements (a
+different pair by day) and dreams of a library; later he runs it; knowledge fragments spread over the island unlock the
+Ultimate and Mega pages; raised Digimon show soft-worded requirements, the others a vague hint.
+
+- **Residents [V scripts, agent's table checked in parts by me]:** 50 recruits (devmenu_game.c RECRUITS, trigger 200 +
+  type) plus Triceramon (771, unreachable now: only F1 sets it, the shed is out of the meadow picture) and
+  WaruMonzaemon. With no function beyond prosperity and the arena pool: Betamon (market rec 2, jobless once an Item
+  Shop clerk joins), Kokatorimon (plaza, 04-08; gone 796-789), Leomon (207 ROOM12 rec 1, talk 167:0x6; no mod change),
+  Andromon (plaza, rare), Bakemon (market, gibberish), Elecmon (market; Keramon 793-789), Ogremon / Megadramon (market;
+  records reused by Soulmon, WaruMonzaemon, the drilling Drimogemon), Sukamon (plaza night), Nanimon (211, no talk
+  section), Monzaemon (206, an empty suit). Not in the city: Kuwagamon, SkullGreymon, Seadramon, Etemon, Kabuterimon.
+  Information-only: Ninjamon, Coelamon, Shellmon, Kunemon (Myotismon from 797), Angemon (Devimon from 798), Gabumon.
+- **Library rooms [V screen data]:** screen 64 YAKA24 (Grey Lord's Mansion) is a book room in retail (shelves on three
+  walls, script 62: "Any books I can read? / No. None I can read.", press-X 0x51 the cool-cover book trap, 0x52 the
+  way out); 63 YAKA23 a study (desk, shelves, windows; exits to 53, 62). Both indoor, no NPC data (a g9 `copy` needs
+  `"entry": {"npcs": true}` and a librarian record). Free screen rows: 244-246, 250-252 (239-243 taken). 211 ROOM02
+  (Item Keeper, already a mod override) has a ladder on its back wall: a press-X near it could lead up to the library
+  without new outdoor art [I: the nearest walkable cells to check with map_paint].
+- **Triggers [V typed retail ops, C sources, mod .dws / patch sources / devmenu, 2026-11-12 19:55]:** free 634-639,
+  642-649 (14) and 769. 641 was taken today (FCS01.dws: the 4th vision seen, the Diaboromon restage); 770 is the old
+  city speech (old saves may hold it). Raised flags: 512 + type (types 1-62), 721 + type - 180 (types 180-223; Kuramon
+  210 = 751); set by the evolution scene (evl.c:1469), hatching (reincarnatePartner) and New Game (main.c:3875).
+  Scratch pstats (not saved): 0xE4-0xEF unused by retail typed ops and the mod's scripts / C [I for BYTES-only ops].
+- **Script VM [V decomp]:** SELECT (op 0x10: count byte, a jump per line, then the text) draws in the dialogue box: 3
+  lines under a speaker, 4 for the narrator (retail menus: 2-3, and 4 only with owner 0xFF); paging = a "More" line
+  that jumps to the next SELECT (TOWER.dws does it). Text is static script bytes; run-time inserts are only
+  showTextbox's codes: {04xx} a pstat as a number, {07xx} a Digimon name from a pstat, {08xx} technique, {09xx} item,
+  {05}/{06} Tamer / partner, money, merit, cup names. So each page is pre-written per Digimon (a build-time
+  generator keeps it in step with the data). Day: STORE_DATE 0x69 writes year / day / hour / minute to pstats
+  0x69-0x6C (retail map heads do it before their hour tests): pstat 0x6A = DAY 0-29, SWITCH 0x6A with 30 targets
+  picks the day's pair; STORE_RANDOM (op 0x24) for a per-talk pick. Another script: JUMP_TO_FILE (op 0x17, as the
+  TRICUST scripts hand back) both ways; MAP_SCRIPT_BUFFER is 0x4000 per script.
+- **work/tools/library_hints.py** (stdlib): games/dw1's retail EVOLUTION_REQS / EVOLUTION_PATHS / levels / names /
+  evolution items plus g4_proposal.json as g4_patch_sources.py applies it (G1's Betamon -> Veedramon, rows by
+  req_row incl. the flags 0x01 battles at most, 0x02 happiness below, 0x10 care at most, 0x20 all four, 0x40 care and
+  weight not checked (today's restage)), species.json "hidden" off the shelves; cross-check against a staged build
+  tree (default work/native/build/g11_test/src, Oct 31): every row equal except the 5 the Diaboromon restage changed
+  today (Tsumemon In-Training, Keramon's row, Infermon Ultimate, Diaboromon 0x62, Kuramon new). Code-only evolutions
+  by hand with sources (Kunemon's bed, Numemon at 96 h, Sukamon's filth gauge, Nanimon on scolding, Vademon after 10
+  days, the wake-up chances of Airdramon / Ninjamon / Monochromon, Coelamon, the Factorial Town remodel, MetalGreymon's
+  upgrade, the eggs). Output work/out/library_20261112/hints.txt (+ .json): 87 Digimon (Fresh 6, In-Training 6,
+  Rookie 20, Champion 35, Ultimate 15, Mega 5: WarGreymon, SaberLeomon, Phoenixmon, H-Kabuterimon, Diaboromon), the
+  raised page (narrator boxes, at most 4), the hint (one speaker box), the resident's 16 day pairs; checked with
+  dw1_text.py's widths: 0 lines over 232 px / 31 units. Text: 44 KB (Champions 19.9 KB: two scripts), the resident's
+  lines 7.4 KB.
+- Retail quirk found [V decomp rows, flags 0]: Mamemon, Giromon and Piximon need at least 15 care mistakes (not at
+  most); the pages say "lots of mistakes". The Phoenixmon / H-Kabuterimon / MegaSeadramon rows' bonus includes
+  "never fought" (battles at most 0, flag 0x01).
+- Proposal (for the user): librarian Leomon; the library a copy of YAKA24 up the Item Keeper's ladder; 10 torn pages
+  (two Ultimate / Mega pages each) at press-X spots in 10 areas; the library opens when 3 pages are brought; details
+  and questions in the agent's report.
+
+### 30.99 The Diaboromon line's restage: today's rules, what it touches, Kuramon's first look (2026-11-12) [agent]
+
+The user (2026-11-10, PLAN.md "Diaboromon line"): Kuramon (Fresh, new) -> Tsumemon (In-Training) -> Keramon (Rookie)
+-> Infermon (Ultimate: the one Rookie that skips Champion) -> Diaboromon (Mega). Nothing in the game changed yet.
+
+**Today [V: g4_proposal.json, g10_line_patch_sources.py, evolution.c, partner_impl.c, evl.c, dooa.c]**
+- Levels: Tsumemon 201 Fresh (1), Keramon 202 Rookie (3), Infermon 203 Champion (4), Diaboromon 204 Ultimate (5; the
+  mod's Megas are all level 5, DW1 has no 6th level).
+- Egg: a Numemon (11) that dies with 0 lives: `rand() % 100 < 20` (g3_build --egg-chance, default 20) gives egg slot
+  5 (near-black, purple stripe, TAMA.TIM row 499), `REINCARNATE_BABY_TYPE[5]` = Tsumemon, Botamon's hatch stats
+  (90/110/10/11/9/10 + the usual inherited share). Old age with lives left: the box, no secret egg.
+- Timing (tickConditions): Fresh at 6 h -> getFreshEvolutionTarget (Tsumemon -> Keramon, fixed);
+  Rookie from 72 h -> getRookieEvolutionTarget (Keramon's list: Infermon only), at 96 h with no match Numemon;
+  Champion from 144 h -> getChampionEvolutionTarget (Infermon -> Diaboromon), no fallback. Level 5: no check.
+  evoTimer resets when the level changes (evl.c). Correction (2026-11-12, later the same day) [V clock.c, map.c]:
+  the check is not hourly: once the timer is reached it runs every game frame while game time runs, the partner is
+  idle in the field (state 1) and the Tamer free (isInDaytimeTransition is 1 outside the 25-frame palette fades);
+  the hour after waking up (HAS_IMMORTAL_HOUR, set by handleSleeping) skips it. NOTES §15's "on the hour" is wrong.
+- Requirements: Infermon: Def 300, MP 2000, care <= 2, 55-65 kg, discipline >= 95; Diaboromon: HP 4000, Off / Def /
+  Brn 400, care <= 10, 25-35 kg, happiness < 0. Both flag 0x20 (all four parts, not 3 of 4); Diaboromon flag 0x02
+  (happiness below the value, stored 0). Care mistakes, battles and weight reset at each evolution; start weights
+  from the templates' RAISE_DATA: Keramon 15 kg (Patamon), Infermon 30 (Kuwagamon), Diaboromon 30 (SkullGreymon).
+- Side rules on Infermon as a Champion: Vademon (handleSpecialEvolutions mode 3: level 4, evoTimer >= 240, 50 %; run at
+  hour 360 and after partner state 3); Nanimon / Sukamon as for everyone.
+- Gains (evl.c): per stat, below the row -> the average of the two, else + row / 10; Keramon Patamon's row (500 / 500
+  / 100 / 50 / 50 / 100), Infermon 2000 / 2000 / 150 / 250 / 150 / 150, Diaboromon 5000 / 4000 / 600 / 600 / 500 /
+  600 (proposed). Items (HAS_USED_EVOITEM): no gains, no lifetime bonus.
+- Lifetime: 360 h at the hatch; +96 h whenever the new form is level 5 (evl.c), so today only at Diaboromon; with
+  happiness < 80 every 4 game hours costs (80 - happiness) / 50 + 1 extra (happiness -1: 1.5x as fast).
+- Evolution items (g11_play items.lua, read only): 0x5C North Star Tsumemon, 0x5D Red Shell Keramon, 0x5E Hard
+  Scale Infermon, 0x5F Bluecrystal Diaboromon, any partner.
+- Elsewhere: chart (Tsumemon in the Fresh column on Keramon's row, Infermon the 36th Champion, 6 columns);
+  visions (FCS01.dws tiers 0-3 / 4-6 / 7-8 / 9-10 wins: egg 205 -> 201, 201 -> 202, 202 -> 203, 203 -> 204, literal
+  types in the script; g11_vision VISIONS table); city (g11_city: Fresh 1/15/29/43 -> 201 from 790, In-Training
+  2/16/30/44 -> 202 from 793, market Tsunomon 201 then 202, Elecmon 140 -> 202); roof scene and V-pet sprites (204);
+  Data Arena boss DIAX 206; Mega Cup pool (204 an opponent, not an entrant); g11_balance MOD_MEGAS (DIAB); test menu
+  (Lives, lose all lives, Mega line, tower-floor labels "Tsumemon" / "night, Keramon"). Tower floors: none of the line.
+
+**What the restage needs [V code reading; I where said]**
+- Kuramon: next free type **210** (species.json has 29 entries, 181-209); append it (inserting would renumber 201-209:
+  saves, FCS01's literals, raised flags). Limits: raised flags 0x2D1 + (type - 180) up to type 223 (210 -> trigger
+  751); chart icon cells 28, 26 used with Kuramon; --evo-item-test gives it item 0x60 (Ice crystal).
+- Rookie -> Ultimate: nothing in the pick (getRookieEvolutionTarget walks the list with no level check;
+  calculateRequirementScore uses the minimum-stats rule for any non-Rookie target). Side effects come with level 5:
+  +96 h lifetime, Tamer level award, evoTimer reset, no Vademon, over-levelled in Grades D and C (g12 from the
+  proposal).
+- Ultimate -> Ultimate (Infermon -> Diaboromon): tickConditions has no level-5 branch: one line (`level == 5 &&
+  evoTimer >= N` -> getChampionEvolutionTarget). No level-5 type has targets today (retail or mod), so only Infermon
+  would use it. Same level: evoTimer not reset (harmless); +96 h again at Diaboromon.
+- Tsumemon -> Keramon at 24 h goes through getInTrainingEvolutionTarget: Keramon's row must score 3 (highest-stat flags
+  on all six + from Tsumemon + care >= 0). **With today's empty row Tsumemon would stay In-Training forever** (care 1
+  point, nothing else). Kuramon -> Tsumemon: one getFreshEvolutionTarget line (as Dodomon -> Dorimon).
+- Hatch: REINCARNATE_BABY_TYPE[5] and the hatch stats -> Kuramon (g10_line_patch_sources.py); egg art unchanged.
+- Tsumemon on an In-Training template (now Botamon's animations, 5 kg, Fresh tech): rebuild on Tsunomon (16, as
+  Dorimon) [I: looks to be checked].
+- Chart (chart_icons.py layout): the restaged tree overflows its 7 rows ("rows overflow for Keramon, Tsumemon,
+  Kuramon", checked with the layout function on an edited copy of the tree in memory): every In-Training line gets its
+  own Rookie rows. Fix: a one-Rookie line on a row with free Rookie slots (today's row 6 has Mushroomon, Kunemon and a
+  free slot). Ultimates 20 of 21 cells; Champions back to 35 (5 columns would do).
+- Tools: g4_design_doc.py flags level skips unless "skips_level" (Keramon -> Infermon, and Infermon -> Diaboromon
+  repeats a level); evo_aim.py checks sources of level 3-4 only.
+- Visions / city / test menu labels: types and tier texts as above; Kunemon's bed (handleSpecialEvolutions mode 2
+  list) does not know Tsumemon.
+
+**Kuramon's model [V, our code only: work/tools/glb_pose_views.py (new), dw1_species_rigid.py]**
+- `kuramon.glb` copied to work/vendor/kuramon_glb/ (git-ignored: /work/vendor/ and *.glb). Sketchfab, LorisC93,
+  CC-BY-4.0, "Kuramon" (sketchfab.com/3d-models/kuramon-bff4430b67d24f168f35bdcb8c8e681a), generator Sketchfab-16.12.0.
+- 1030 textured triangles (595 vertices) + a 1030-triangle outline shell (MTR_line01, dropped); one skin of 21 joints
+  (6 real: root, centre, chest, upper / lower eyelid, hip; the rest TP01 / CP01 / GP01 / FP01 points and leaves); one
+  256 x 256 RGB PNG; 11 clips (s): ba01 1.67, ba02 2.29, bd01 1.25, bd02 1.42, bd03 1.88, bg01 1.25, bn01 2.50, br01
+  1.33, bs01 1.58, bv01 3.75, fe01 2.92 (no fe02). Its own idle hovers 10-25 % of its height and blinks.
+- Previews in work/out/kuramon_20261112/ (builder run with games/dw1 as the decomp root, not the shared work/dw1):
+  on Botamon (1) full 1030 triangles MMD 52,644 B, height 94 (Botamon 107, Dodomon 117, Tsumemon 159), 2 palettes,
+  texture error 4.94; decimated to 500: 33,260 B (ear bumps and one eye glint lost); on Poyomon (29): it floats
+  124-165 units up. Facing as Tsumemon's (no --yaw). Not in species.json, g4_proposal.json or any build.
+- Tool: species_floor_strip.py (new) renders a slot's frames at one scale with the floor, so hops and floating show.
+
+### 30.100 Built: the Diaboromon line restaged on g11_test; WarGreymon's sitting sleep (2026-11-12) [agent]
+
+The user's answers (2026-11-12): Kuramon from the secret egg; Kuramon -> Tsumemon at 6 h and Tsumemon -> Keramon at
+24 h, fixed; Keramon -> Infermon as before; Infermon -> Diaboromon "checked once per day and only look for the stats to
+4000/400 and be unhappy. Not timing connected"; Infermon an Ultimate with gains 4000 / 4000 / 400 / 500 / 400 / 400,
++96 h at both; Kuramon on Botamon, size 1.15, 1030 triangles; Tsumemon on Tsunomon; the city "yes, then 7 wins turns
+rookies into keramon"; five visions "battletower 1, 3, 5, 7, 10"; Kunemon's bed no; Diaboromon in the Mega Cup yes.
+
+**Data.** species.json: KURA appended (type 210; 181-209 keep their numbers), TSUM template 1 -> 16. g4_proposal.json:
+Kuramon (Fresh, to Tsumemon, Bubble 0x71); Tsumemon In-Training (Battle, Bubble 0x76, gains_from 16); Keramon's Rookie
+row = from Tsumemon, every stat may be the highest, care >= 0 (3 points for any Tsumemon; an empty row would have left
+it In-Training for ever), "skips_level"; Infermon Ultimate, new gains, "skips_level"; Diaboromon's row: the four stats,
+happiness "<0", "all", "daily" (no care / weight). Builds: TSUM 183 tall, 28,576 B; KURA 108 tall (Botamon 107),
+52,644 B; V-pet sprites made for both (vpet_sprites.py make / apply).
+
+**Code.**
+- g10_line_patch_sources.py: REINCARNATE_BABY_TYPE[5] and the Botamon hatch stats -> Kuramon; getFreshEvolutionTarget
+  Kuramon -> Tsumemon; requirement flag 0x40 (care and weight count as met: reqPoints = 2 before the stats); the daily
+  check: tickConditions `else if (level == 5 && PARTNER_PARA.unused5 != PARTNER_PARA.age + 1)` -> unused5 = age + 1,
+  getChampionEvolutionTarget (only Infermon has a level-5 target); unused5 = 0 in initializePartner and
+  initializeReincarnatedPartner. unused5 is used by neither the decomp nor the mod, and saved (the whole PartnerPara).
+- **The daily moment:** the first evolution check of each new in-game day = the first frame, after the partner's age
+  (days lived) changed, in which retail would run a check (game time running, partner idle in the field, Tamer free,
+  not the hour after waking). Normally just after midnight; if it sleeps through midnight, an hour after it wakes;
+  on the day Infermon arrives, right after its evolution scene. Why: age changes at midnight and when a sleep passes
+  it (clock.c, advanceToTime); retail's own conditions keep it out of battles, menus and sleep; the saved day stops a
+  reload from checking twice. (Found on the way: retail checks run every game frame once a timer is due, not on the
+  hour; NOTES §15 says "on the hour".)
+- g4_patch_sources.py ("daily" -> flag 0x40), g4_evo_sim.py / evo_aim.py (0x40, level-5 sources; evo_aim prints
+  "once a day, stats and bonus only"), g4_design_doc.py (care / weight "-", "checked once a day ..."); G4_DESIGN.md
+  rerendered: 0 problems; aim Keramon -> Infermon 100 %, Infermon -> Diaboromon 100 %.
+- chart_icons.py: a line with one Rookie shares an earlier line's row that has a free Rookie slot and free Fresh /
+  In-Training cells: Kuramon | Tsumemon | Mushroomon, Keramon, Kunemon on row 6 (else 8 rows of 7); Infermon among
+  the Ultimates (20 of 21 cells). Preview work/out/kuramon_20261112/chart_preview.png.
+- g11_vision_patch_sources.py: + Tsumemon <- Kuramon, Kuramon <- egg 205. FCS01.dws: tiers 0 (none) / 1-2 / 3-4 / 5-6 /
+  7-9 / 10, "to" types 210, 201, 202, 203, 204; seen triggers 780, 781, 782, 769 (new), 783 (still the Diaboromon
+  vision's: the roof records test it, so the roof watcher now needs 10 wins); tier 0 ends the touch cells at once.
+- g11_city_patch_sources.py (with KURA): Fresh -> Kuramon (790), In-Training -> Tsumemon (793), Rookie residents ->
+  Keramon (796, new --rookie-triggers): types 3, 4, 17, 18, 31, 32, 45, 46, 57 and the story copies 128, 139, 140,
+  151, 152, 163, 164, 176; the early-Tsunomon and Elecmon-at-4 lists empty. Keramon lacks slots 0x1C-0x1E that the
+  Betamon / Kunemon / Penguinmon / Patamon / Biyomon NPCs have; the only File City script found playing one on a Rookie
+  is the Item Shop clerk's pose (script 176, no wait): a missing slot leaves the idle on (startAnimation returns).
+  market.dws: Tsunomon's corrupted lines from 793 (his 790 set dropped), Elecmon's lines and lights from 796.
+- g12_megacup_patch_sources.py: Diaboromon (204) an entrant.
+- Test menu: the Evolution page shows Infermon "Checked once a day, at any age"; Enter makes today's check due
+  (unused5 = 0); the World page's Tower floors resets the five visions; labels Kuramon / Tsumemon / Keramon at 1/4/7.
+
+**WarGreymon's sleep (the user's pick: "sit").** work/species/warg_sleep_sit.frames.json (copied from
+work/out/warg_sleep_20261112/frames, the tool's name for it); species.json WARG slot_frames "0x09"; spliced into
+work/out/species/WARG/WARG.MMD (species_slot_splice.py, base = donor = the live WARG.MMD): 122,286 -> 125,216 B, only
+slot 0x09 differs (the 54 other slots and the TMD byte-identical); backup in kuramon_20261112/backup_*.
+
+**Build.** g3_build g11_test (--evo-item-test --maps ... --text ... --egg-chance 100 --mega-cup-daily): exe 817,152 B,
+all 239 MMDs and 208 texture slots read back, disc problems 0; native_build: 0 failed, imports KERNEL32 / msvcrt /
+SDL3 / USER32. Rebuilt once more for the seen trigger 641 -> 769 (a test artefact made 641 look cleared: two --section
+hooks in one run keep only the last; 641 was fine) and the exe once more for a menu label.
+
+**Verified (hidden runs on copies of the g11_test card: Infermon, day 6; trimmed logs in kuramon_20261112/test_logs):**
+- Secret egg: Numemon, lives 0 -> the near-black purple-striped egg in Jijimon's house, purple shards, Kuramon (210)
+  hatches, happiness 50, lifetime 360, the naming prompt.
+- Kuramon stays at timer 5, evolves at 6 -> Tsumemon; Tsumemon stays at 23, evolves at 24 -> Keramon (default stats).
+- Keramon with Def 300 / MP 2000 / 60 kg / discipline 95 / 2 care mistakes: nothing at 71, Infermon at 72, lifetime
+  +96 (235 -> 331); with discipline 50: nothing at 72 and 95, Numemon at 96.
+- Infermon: stats met and unhappy after the day's check: no evolution for the rest of the day (06:00 -> 18:16); a new
+  day (age changed) -> Diaboromon at once, lifetime +96; 50 care mistakes and 99 kg did not stop it. A new day with
+  one condition missing (HP 3999, Off 399, Def 399, Brains 399, happiness 0): stays Infermon, each.
+- Visions at 0 / 1 / 2 / 3 / 4 / 5 / 6 / 7 / 9 / 10 wins: none (rim text only) / 205 -> 210 (x2) / 210 -> 201 (x2) /
+  201 -> 202 (x2) / 202 -> 203 (x2) / 203 -> 204; the real partner back after each; 769 set by the 7-win vision;
+  "Look into the green light again?" with 769, "... purple light again?" with 783; F1 Tower floors 10 -> 6 clears
+  782 / 769 / 783 and keeps 780 / 781.
+- City at 0 / 1 / 4 / 7 wins (21:00; market 180, plaza 168, Jijimon's house 206): Botamon -> Kuramon from 1; the
+  plaza's Tanemon -> Tsumemon from 4; the market's Elecmon and Kunemon -> Keramon from 7, not before.
+- Chart in game (raised flags set): Kuramon, Tsumemon, Keramon on one row, Infermon and Diaboromon among the
+  Ultimates (ingame_chart_g11_test.png). Kuramon in File City South (ingame_kuramon_field.png).
+- WarGreymon (the user's 11-11 card, market, --partner 1300:3): 0x0B, then 0x09 plays its 51 frames and holds the last;
+  yawn and stretch, down into the seat, feet where they were, no slide; after "Go to sleep" he stands (idle 0x00) in
+  the fade-in (warg_sleep_sit_ingame_g11_test.png). The market's camera looks down from behind the Tamer, so the seat
+  is foreshortened; "nothing under the floor" rests on the other agent's offline check.
+
+**Not verified:** the Mega Cup with Diaboromon as the partner (code only); Kunemon's bed (unchanged); the daily check
+across a real midnight or sleep (only through an age change); Rookie residents outside the market; a PS1 emulator;
+g11_play (untouched).
+**Open:** g3_build.py's items.lua (Redux helper) maps items as if the types were contiguous: it says 0x65 Kuramon, the
+game's is 0x60 (Ice crystal). Rookie residents speak their retail lines as Keramon. Infermon (an Ultimate) now comes at
+about 102 hours.
+
+### 30.101 The roof at 9 wins again; Keramon residents only say "..."; Gabumon stays Gabumon (2026-11-12) [agent]
+
+- **Roof (the user: "9 is fine"):** the four Diaboromon roof rows in file_city_south.json (crate / dog house, stand
+  and reveal) lost their "also": [783] (the Diaboromon vision, at 10 wins since the restage): from 9 wins (798) again.
+  Nothing else waited on a vision [V grep of work/maps, tools, native]: Jijimon away and Myotismon 797 (8 wins),
+  Devimon in the big house, the purple tower and look 4 798 (9), WaruMonzaemon in the Rift Chamber and "Enter?" 799
+  (10), night look 793, music / mist / Cherrymon 796, Soulmon 795 + 793. Test-menu labels back to "+ purple tower,
+  roof scene" at 9 ("Jijimon away" added at 8). plaza.dws comment updated.
+- **"..." (the user: "Keramon could just say '...'"):** g11_city_patch_sources.py dw12CityHush (map.c) and a hook in
+  script_interp.c's SHOW_TEXTBOX: a plain TEXT box whose owner is an NPC of type Keramon on File City's screens with
+  796 set is built from the script as before (so the script moves on), then rebuilt from DW12_CITY_HUSH ("..." in the
+  game's text code). Only Rookie residents are Keramon there. SELECT lines and the shop code's own lines are not
+  TEXT ops and stay: the Item Shop clerk (Patamon / Biyomon, screen 216) goes straight to the shop, which says its
+  own "Take a look." / "Thanks." and works (bought a Sm. Recovery: 4800 -> 4700 Bits) [V]. Others by reading [I]: the
+  plaza farm's Palmon gives the retail Meat after his "..." boxes; Penguinmon's curling asks its Yes / No after "...";
+  the market Elecmon's "Where did the lights go?" lines are now "..." too (his lights stay out). **Changed
+  2026-11-14** (the user: "Where did the lights go is fine"): dw12CityHush returns 0 for owner 0x0A on the market
+  screens (180-203), so his two Keramon lines show again; the other Keramon residents still say "...". g11_test
+  rebuilt (exe: map.c recompiled, no new warnings); checked in the generated map.c [V]; not seen in game (he is a
+  random visitor; a forced --npc places him as Elecmon, not Keramon) [I].
+- **Gabumon:** he was in the swap (type 139, the Treasure Hunt room 209, and 17): both taken out of ROOKIE.
+- **Verified (g11_test rebuilt, hidden runs on copies of the g11_test card):** 8 wins: no Diaboromon on the plaza,
+  767 clear; 9 wins: he stands on Jijimon's roof, the reveal plays (camera up, rear, breath, sway; 767 set), and a
+  second entry from the market shows no second reveal; 7 wins: the market's Kunemon (Keramon) says "..." in every box,
+  the Item Shop clerk (Keramon) runs the shop, the shop's Kuramon (Punimon) keeps its own line, Gabumon in room 209
+  is type 139. Not tested in game: Elecmon, Palmon, Penguinmon, Betamon (not present on that card), Agumon (211).
+- Screenshots: kuramon_20261112/ingame_roof_9wins.png, ingame_keramon_hush_market.png, ingame_keramon_shop_service.png.
+
+### 30.102 The Library, phase 1: building drafts, the scripts generator, Gabumon's daily Champion (2026-11-13/14) [agent; in progress]
+
+(Draft written early and updated as the work goes; see the end for what is built and tested.)
+
+- **The user's decisions (via the coordinator):** librarian Gabumon; a new building in the meadow (File City South,
+  all five crater looks), art from other areas; under construction when the meadow opens (WaruMonzaemon building
+  the tower), finished with the tower, Gabumon outside first ("I'm working on a library! It's going to be amazing."),
+  then inside; from his recruitment, wherever he stands, one Champion's requirements a day from a pool as big as the
+  number of Digimon recruited; no "or use <item>" lines; the whole Diaboromon line (Kuramon, Tsumemon, Keramon,
+  Infermon, Diaboromon) hidden from the library until Diaboromon is beaten (789), with every giveaway text;
+  fragments later (one per area, one per arena tier, some at fun spots).
+- **Building drafts (previews only, nothing in the game):** work/out/library_20261112/drafts/ (00_sheet.png, spots.png,
+  A/B/C finished look 1 day + night, construction look 0, look 4, 2x close-ups; cells.json; the script
+  work/tools/fcs_looks/library_drafts.py). A: the Grey Lord's Mansion's front cut from screen 35 (DGHA02); B: the
+  Native Forest's hollow tree from screen 3 (MAYO04A); C: a 3D stone manor textured with screen 35's art, rendered
+  through the meadow's camera (the tower's way). One spot for all: the top-left corner (the left side is inside look
+  4's crater rim). Waiting for the user's pick.
+- **Gabumon today [V]:** MAPHEAD 0xD1 places him (record 1, talk 6) in the Treasure Hunt room (209 ROOM14) once he
+  has joined (217); talk 169:0x6 is flavour only ("Thanks for your business! / I just started to assist Drimogemon.
+  I'm really good at looking for things."). His one effect, Drimogemon's better treasure tables, tests trigger 217
+  (169 at 0x08A2 / 0x0B5C), not his presence: moving him breaks nothing. Mod: none (out of the 7-win Keramon swap,
+  30.101). Joins in Misty Trees, mid-game.
+- **Stages (onto the tower's 55 / 60 / 70, 30.56-30.62) [V conditions from market.dws / FCS01.dws]:** before 60
+  (55 included: WaruMonzaemon at the fountain, the hedge still closed) Gabumon stays in room 209 once joined; **stage 1
+  = 60-69** (the market's path open: prosperity >= 60 or 717 / 790; the meadow's look 0, the tower under construction,
+  WaruMonzaemon by the ramp): the library under construction in look 0, Gabumon outside it; **stage 2 = FCS01's rule
+  for 628** (prosperity >= 70 or 717 or 790; looks 1-4, the finished tower): the library finished, Gabumon inside.
+  Conditions are tested directly (not 628, which only FCS01's head recomputes). Without Gabumon (217 clear) the
+  building still stands and its shelves (press X) still work; nobody runs it.
+- **Triggers [V grep of work/maps, tools, native, 2026-11-14]:** 634 Gabumon's library welcome said, 635 his first
+  building-site line said; 636-639 and 641-649 kept for the fragments (later). 769 is the 4th vision's seen flag now.
+  Unsaved scratch pstats 0xE4-0xEA (STORE_DATE into 0xE4-0xE7, the index 0xE8, the pool 0xE9, where he stands 0xEA).
+- **work/tools/library_dws.py** (new, stdlib): from library_hints.py's data (item lines off; Lib.secret = the
+  Diaboromon line: Kuramon, Tsumemon, Keramon, Infermon, Diaboromon) writes work/out/library_20261112/scripts/:
+  LIBRARY.dws (the room: a g9 copy of screen 64; map head places Gabumon, record 0, talk 5, his room-209 NPC type
+  0x8B, when 217 and the tower is finished; talk: a welcome once (634), today's Champion, "Want to look something
+  up?"; 0x51 the shelves (press X); 0x52 the back door -> the meadow's arrival 0 until the building has a door; 0x61
+  the shelf menu: "Fresh and In-Training | Rookie | Champion (A to K / L to Z) | More shelves" -> "Ultimate | Mega |
+  Back"), one script per shelf (LIBFRESH, LIBROOKIE, LIBCHAMPA, LIBCHAMPB, LIBULT, LIBMEGA: 3 names + "More" a
+  page, the last page "Back to the shelves", Triangle back; an entry shows the page when raised, else the hint, then
+  the same page again; shelves with hidden members have two menu chains, `IF trigger(789)` picks), GABUDAY.dws,
+  gabumon_room.dws (override of 209), registry.json, gated.txt, pool.txt. Sizes (assembled): shelves 3.9-11.8 KB,
+  LIBRARY 0.9 KB, GABUDAY 12.4 KB (limit 16 KB). The whole registry with these rows went through g9_maps.py into the
+  scratchpad: screen 244 LIBRARY (script 227), 209's override, all scripts assembled, 0 problems.
+- **Gabumon's daily Champion (GABUDAY) [V ops in the decomp]:** the pool = the first N of pool.txt, N = Digimon
+  recruited (the 50 RECRUITS join triggers counted, as devmenu_game.c lists them), at most 35; the day: STORE_DATE
+  (op 0x25) into 0xE4: index = (year x 30 + day) mod N, reduced as it goes (ADD_TO_PSTAT saturates at 255; simple ops
+  run in the same frame: their handlers longjmp back to the loop), so it is the same all day and moves on at
+  midnight. Order: the Champions of the Rookies met first: the starters Agumon and Gabumon, then the eggs' lines in
+  the rebirth box's order (REINCARNATE_BABY_TYPE: Punimon -> Tsunomon, Poyomon -> Tokomon, Yuramon -> Tanemon; the
+  mod's Rookies after the retail ones), Kunemon, the fifth egg (Dorimon); the code-only Nanimon, Numemon, Sukamon last.
+  Each line: "Today's digivolution: X!", where it grows from, what it wants (stats, weight, care). No line names the
+  hidden line (checked by the generator).
+- **Room 209:** Gabumon stays there until the meadow opens (head: `IF prosperity >= 60 or 717 or 790` skips him);
+  his retail lines stay, today's Champion follows them. Nothing else to move: the Treasure Hunt is Drimogemon's.
+- **Kept back until 789 (the user: the whole line, every giveaway) [V generator check + runs]:** Kuramon (Fresh shelf:
+  its menu line, page, hint; the page holds the secret egg), Tsumemon (In-Training shelf), Keramon (Rookie shelf),
+  Infermon (Ultimate shelf), Diaboromon (Mega shelf). The four shelves have a second menu chain behind `IF
+  trigger(789)`. Checked for giveaways: no other page, hint or daily line names any of the five (the generator fails
+  on one); the eggs' pages say only "Hatches from one of Jijimon's eggs" (Dodomon: the rare violet egg); Numemon's
+  page says only "A Rookie that fits nothing else after 4 days turns into Numemon" (not the Keramon case); no page
+  lists "grows into" targets, only sources; Infermon (now an Ultimate) is not in the daily pool, and no Champion
+  grows from the line. After 789 they show like the others (the hint until raised).
+- **Built: g11_test (2026-11-14)** with the generator's rows merged into work/maps/file_city_south.json (backup:
+  work/out/library_20261112/backup_20261114/; additions only, CRLF kept): screen 244 LIBRARY (script 227: every
+  override's script id moves up by one), override 209 (script 270), scripts LIBFRESH..LIBMEGA, GABUDAY. g3_build
+  g11_test (--evo-item-test --maps --text --egg-chance 100 --mega-cup-daily): problems 0; native_build: 0 failed,
+  imports KERNEL32 / msvcrt / SDL3 / USER32. Logs: work/out/library_20261112/g3_build_g11_test.log,
+  native_build_g11_test.log. Nothing in File City South changed (the building waits for the user's pick); until then
+  the library is reached by F1's warp list (screen 244) and its back door leads to the meadow's arrival 0.
+- **Runs [V, hidden, copies of the g11_test card, day 6; sheets work/out/library_20261112/tests/]:**
+  - room 209 at 40 prosperity (217 set, 717 / 790 cleared): Gabumon there; his retail lines, then "Today's
+    digivolution: Drimogemon! / Drimogemon grows from Gabumon, Patamon or Gazimon. / It wants good Offense, a sturdy
+    body and a few care mistakes." (index 6 = day 6, pool 7th); the clock set back across midnight (day 7): Ogremon,
+    the 8th (room209.png, room209_next.png).
+  - room 209 at 75: only Drimogemon (Gabumon has moved on).
+  - the library at 75: Gabumon placed; the welcome, today's Champion, "Want to look something up?", the shelf menu,
+    Champion -> A to K -> "Airdramon | Angemon | Apemon | More", Airdramon's hint (not raised on this card), back on
+    the same page (lib.png).
+  - Mega shelf (raised flag 571 set for Phoenixmon): without 789 "H-Kabuterimon | Phoenixmon | SaberLeomon | More"
+    and Phoenixmon's full page (4 boxes); with 789 "Diaboromon | H-Kabuterimon | Phoenixmon | More", Diaboromon's
+    hint (mega_both.png).
+  - the back door (0x52): to screen 239.
+- **Not done (waits for the building pick):** the construction / finished art in the five looks, the door step-on and
+  arrival in File City South, Gabumon outside at 60-69 (draft: scripts/meadow_gabumon_DRAFT.dws: FCS record 2, talk
+  7, his "I'm working on a library!" line, then today's Champion), LIBDOOR (the library's way out) to the new
+  arrival, F1 rows. Not run: the shelves' other pages one by one (the generator checks every line's width and every
+  script's size), a 50-recruit pool, years > 0, PS1.
+
+### 30.103 The Library, phase 2: a bigger manor (C+ / C++), only with Gabumon (2026-11-14) [agent; drafts only, no build]
+
+
+- **The user (2026-11-14):** building C ("I like C the most, but the building looks a bit small and the door would be a
+  bit goofy small"): bigger, a proper entrance; two sizes to choose from. New rule: "only library if recruit gabumon":
+  without Gabumon (trigger 217) the meadow stays as it was in every look (no scaffold, no building, no door); once he
+  joins, the library appears at the city's stage (60-69 construction + him outside; 70 / 717 / 790 finished + him
+  inside).
+- **How the meadow's looks are picked [V g9_patch_sources.py map_variants, file_city_south.json]:** screen 239's
+  registry row has four variants {trigger, file, recipe}: 798 FCSOUTH4, 796 FCSOUTH3, 793 FCSOUTH2, 628 FCSOUTH1, else
+  the base FCSOUTH (look 0). map.c's dw12PickMapFile takes the first row whose one trigger is set and keeps that file
+  for the background re-reads. Each look is one .MAP (10,548 B: collision, exits, NPC records) and one .TFS (329,304 B:
+  the picture, three palettes) in DW12MAP.BIN; the building is baked into the .TFS, its door cells into the .MAP.
+- **Switching the library off without Gabumon: options**
+  1. *A library copy of every look, picked by derived triggers (no code change):* five more files (FCSOUTHL,
+     FCSOUTH1L-4L, made by make.py with the library drawn in, construction in look 0, finished in 1-4; their .MAP
+     with the door cells and the arrival): +5 x 339,852 B = +1.7 MB in DW12MAP.BIN, no RAM. The picker takes one
+     trigger a row, so the head computes "look n and Gabumon" into four triggers before SET_SCRIPT (as it does 628),
+     rows in order: 1L-4L each before its plain look, then FCSOUTHL on 217 itself, then the plain base. Cost: four
+     of the free triggers (636-639), ~25 head lines, make.py's library pass. Without 217 every look is exactly
+     today's file.
+  2. *The same files, the picker given a second trigger per row* ("also": 217; g9_patch_sources.py's table and loop
+     plus g9_maps.py's variant field, ~10 lines in shared build tools): no derived triggers, no head lines.
+  3. *An overlay (map objects or a G11-details-style sprite layer) shown only with 217:* no new pictures, but File City
+     South has no map images today and the details layer already uses its free VRAM page (640: puddles, pulses, mist),
+     the building (~230 x 150 px) would need its own CLUT rows for day / dusk / night, its depth against characters,
+     and HD tiles of its own; collision would still differ (door cells), so it needs a second .MAP or scripted cells.
+     The most work and the most risk.
+  4. *Bake it in always and only hide the door:* breaks the rule ("nothing" without Gabumon).
+  **Recommended: 1** (2 if the four triggers are wanted for the fragments). [V file sizes from g11_test's
+  g9_manifest; I the head lines and make.py pass, not written yet]
+- **Script side for the rule (written, not wired; work/tools/library_dws.py -> scripts/meadow_gabumon_DRAFT.dws):**
+  FCS01's head, right after 628 and before SET_SCRIPT: clear 636-639, then with 217 set 636 = 628, 637 = 793,
+  638 = 796, 639 = 798 (option 1); the registry's variant rows in order FCSOUTH4L 639, FCSOUTH4 798, FCSOUTH3L 638,
+  FCSOUTH3 796, FCSOUTH2L 637, FCSOUTH2 793, FCSOUTH1L 636, FCSOUTH1 628, FCSOUTHL 217, else FCSOUTH. After SET_SCRIPT:
+  Gabumon (record 2, talk 7, NPC type 0x8B) placed when 217 and 60-69 (the meadow open, the tower not finished).
+  Section 7 his site lines ("I'm working on a library! It's going to be amazing.", once more the first time, 635),
+  then today's Champion (GABUDAY, caller 2). Section 54 the library's door (step-on, only in the L looks' cells):
+  finished -> WARP_TO 244 exit 0; look 0 -> "It isn't finished yet." and a step back (as the tower's 53). The
+  library's back door (LIBRARY 0x52) will go to a new meadow arrival in front of the door (exit 4: exits 4-9 unused),
+  facing out (rotation 3812: the front looks down-right, turned 25 degrees). Room 209 and the library room are as
+  built (both already need 217). Triggers then: 634 / 635 as before, 636-639 the derived looks (option 1), 641-649
+  left for the fragments.
+- **Drafts (work/out/library_20261112/drafts2/, 6.6 MB; work/tools/fcs_looks/library_drafts2.py, new, reuses
+  library_drafts.py unchanged) [V by looking at every picture]:** 00_sheet.png (per size: finished look 1 day,
+  construction look 0 day, finished look 1 night, finished look 4 day), Cp_* / Cpp_* (the four pictures each, 640 x
+  512) and Cp_closeup_2x.png / Cpp_closeup_2x.png (finished | construction, 2x, with scale boxes at the steps: the
+  Tamer 300, a Champion 430, WarGreymon 622), spots.png (blocked red, door step-on yellow, approach green per size;
+  look 4 with both), cells.json. The building is rendered once per stage and laid over each look (its shadow, glow,
+  the look's grade; night as round 1 did it).
+  - **C+:** 2,100 x 1,150 (round 1: 1,500 x 900), two storeys of 560 (eaves 1,210), six window bays a floor, string
+    course, cornice, two chimneys; an arched double door 460 x 600 on a 90 plinth (two leaves, a mullion, a lit
+    fanlight, stone jambs and voussoirs) inside a portico 1,100 wide (four columns 900 high, entablature, pediment),
+    five steps. Door at world (-1,669, 1,877), picture (169, 126); 8 door cells, 771 blocked.
+  - **C++:** 2,700 x 1,350, three storeys of 520 (eaves 1,650: the top floor and the roof run out of the picture, as
+    the tower does), eight bays; door 520 x 680 in a 1,260 portico of 1,080 columns. Door (-1,877, 1,800), picture
+    (149, 130); 11 door cells, 950 blocked. Its left end runs past the picture's left edge.
+  - Both [V computed]: no cell on the tower, look 4's crater (blocked, rim, ring), any trigger cell of look 1, an
+    arrival or Jijimon's spot; nearest cells: arrival 0 (the path in) 6.7 / 5.0 cells, Jijimon's spot 7.2 / 7.8, the
+    red disc (manhole) 4.5 / 3.0. Scale: the door is 2x the Tamer and 1.4-1.6x a Champion (the tower's door: 330 high).
+  - Not done: fitting to the meadow's 256 colours (later, by make.py's fit), HD tiles, the construction look's walls
+    are generic rubble (the scaffold covers the front).
+
+### 30.104 The look picker learns a second trigger per row (option 2); the library's look rows drafted (2026-11-14) [agent]
+
+
+- **Why:** the library exists only with Gabumon (217); its pictures are separate look files picked before the plain
+  ones, and the picker took one trigger a row. Option 2 (the coordinator's call, to keep 636-639 for the fragments):
+  a row may name a second trigger that must be set too.
+- **The change [V diff against the backups in work/out/library_20261112/regress_before/]:** g9_maps.py passes a
+  screen variant's optional "also" into the manifest (and prints it); g9_patch_sources.py map_variants gives the
+  DW12_MAP_VARIANTS table an `also` field and dw12PickMapFile the test `isTriggerSet(trigger) && (also == 0 ||
+  isTriggerSet(also))`, **only when some row has one**: without, it writes exactly the code it wrote before. Checked
+  by running the old and the new map_variants on g11_test's and g11_play's manifests (38 rows each, none with
+  "also"; g11_play's read only): identical output; with "also": 217 on one row: the field, the row `{ 239, 628, 217,
+  "FCSOUTH1" }` and the two-trigger test. No registry in work/maps has a variant with "also" (npc_overlays' "also"
+  is another feature). Both files keep their CRLF line ends.
+- **Library rows (draft) [library_dws.py variant_rows(); scripts/fcs_variants_DRAFT.json, meadow_gabumon_DRAFT.dws]:**
+  FCSOUTH4L (798 + 217), FCSOUTH4 (798), FCSOUTH3L (796 + 217), FCSOUTH3 (796), FCSOUTH2L (793 + 217), FCSOUTH2
+  (793), FCSOUTH1L (628 + 217), FCSOUTH1 (628), FCSOUTHL (217: look 0 with the library under construction), else
+  the screen's own FCSOUTH. No derived triggers and no head lines: 636-639 stay free for the fragments.
+- **Regression (g11_test rebuilt with the change, no library rows; logs work/out/library_20261112/
+  g3_build_g11_test_regress.log, native_build_g11_test_regress.log) [V]:** disc problems 0; the generated source diff
+  work/patches/g11_test.diff byte-identical to the copy taken before; g9_manifest.json identical; DW12MAP.BIN and every
+  per-screen file the G9 step wrote (FCSOUTH, FCSOUTH1-4, TRISHOP, BTOWER*, CHAMBER*, DATAARENA, LIBRARY: .MAP / .TFS
+  and their dw1_map folders) and the PS1 ELF have the same SHA-1 as before; native_build recompiled 0 of 154 files
+  (no source changed), imports KERNEL32 / msvcrt / SDL3 / USER32. Two hashes moved, both from dates: dw1.exe (the PE
+  header's link time, 2026-11-14 18:09:44, is new at every link) and g11_test.bin (its directory records carry the
+  files' modification times, e.g. ALLTIMX.TIM / DW12.BIN 2026-11-14 17:06) [I that nothing else differs in the image:
+  the old image itself was not kept, only its hash].
+- **g11_play [V, read only]:** its manifest's 38 variant rows have no "also", and the old and new map_variants write
+  the same code for them, so a g11_play build from today's inputs gets the same picker code. Note (not from this
+  change): work/maps/file_city_south.json has carried the library's rows since phase 1 (screen 244, room 209's
+  override, the shelf scripts, GABUDAY), so a g11_play rebuild now would include them.
+
+### 30.105 The library built into the meadow (C+); trees in front of the library and the tower (2026-11-14) [agent]
+
+
+- **The user (2026-11-14):** C+ ("C+ is fine but there is some issues with the background trees looking unnatural
+  when they should be a bit infront on the library. Same issue for the battletower I guess."). The coordinator: the
+  nearer border foliage composited back over both buildings with leafy edges (a foliage mask of the original picture,
+  only clumps whose base is nearer the camera than the building there), the tower's cables and spikes behind the
+  nearer trees, the HD versions too; then wire the library: its look copies on the "also" rows, the door, the way
+  out, Gabumon outside at 60-69, "It isn't finished yet." at look 0, F1 rows; g11_test and hidden runs.
+- **Trees in front [V code; pictures below]: work/tools/fcs_looks/foliage.py (new).** The border foliage = palette 0's
+  "trees" colours (map_kitbash.colour_class) of the base picture in clumps touching the picture's edge or of 2,500+
+  pixels. Kept in front of a building: the foliage its lower edge cuts (trees continuing below it are nearer the
+  camera) grown back up into it along the leaves for at most ~34 pixels (a per-column reach varied by smooth noise, so
+  the tops are bumpy like crowns), only where leaves ~800 units up their pixel's ray (also varied) would be nearer than
+  the building's surface there (its fragments' camera depth, C.Frag), never on thin parts (cables, rails, poles: no
+  dotted lines) and not as crumbs under 20 pixels; a half-pixel soft edge. The first try (every covered foliage pixel
+  nearer than the building) put the replaced tree clump back over the library's lower walls: the building stands
+  where that clump was, so only foliage continuing below its lower edge counts.
+  - tower.py add(): the picture with the tower's shadow kept as `ground`; after the tower is composited, the foliage
+    alpha puts `ground` back, its glow is cut there, `changed` (what the palette fit refits) is the visible tower
+    only. library.py (new): the same for the manor (library_drafts2.py's C+ geometry and materials), plus its cells:
+    blocked (footprint + hidden ground), the door (step-on 54) and arrival 4 (330 out from the foot of the steps,
+    facing out: rotation 3812).
+  - make.py: "1L"-style arguments; a recipe with "library": true draws the library after the tower (finished from
+    stage 1, the site in stage 0), blocks its cells, sets 54 on its door cells, keeps the crater's rim / ring clear
+    around its door and arrival, and writes arrival 4 and the "54" cells into look.json (map_kitbash.apply_art already
+    applies any "cells" / "arrivals"). New recipes work/maps/fc_south_look0L.json-4L.json -> work/out/fcs_looks/look0L-4L.
+- **Wiring (backups of every changed file: work/out/library_20261112/backup_20261114c/, with the old look art):**
+  - work/maps/file_city_south.json: screen 239's variants in the order FCSOUTH4L (798 + also 217), FCSOUTH4 (798),
+    FCSOUTH3L, FCSOUTH3, FCSOUTH2L, FCSOUTH2, FCSOUTH1L (628 + 217), FCSOUTH1 (628), FCSOUTHL (217), else FCSOUTH
+    (library_dws.variant_rows(); the picker's "also", 30.104).
+  - work/maps/fc_south.json: NPC record 2 = a copy of room 209's Gabumon (record 1, type 0x8B) at (-890, 1744),
+    rotation 3812, talk 7 (in front-right of the library's steps, clear of the scaffold).
+  - work/maps/FCS01.dws: the head places Gabumon (record 2) with 217 at 60-69 (not 70+ / 717 / 790); section 7 his
+    site lines ("I'm working on a library! It's going to be amazing." always; "Every book in it will be about
+    digivolution. Until it opens, ask me anything!" the first time, 635), then today's Champion (GABUDAY, caller 2);
+    section 54 the library's door: 70+ / 717 / 790 -> WARP_TO 244 exit 0; else "It isn't finished yet." (the Tamer)
+    and a walk back to arrival 4's cell (-1550, 1550).
+  - LIBRARY.dws (library_dws.py LIBDOOR = 4): the back door (0x52) -> 239 exit 4.
+  - native/host/devmenu.c: World row 10 "Gabumon joined yes / no (trigger 217: the library)": toggles 217; on, it
+    clears 634 / 635 so his first lines replay; the message says which stage shows.
+  - work/tools/fcs_looks/hd_looks.py: "1L"-style looks (the library drawn as make.py does), NAMES for FCSOUTHL /
+    FCSOUTH1L-4L.
+- **Made [V]:** make.py 0 1 2 3 4 0L-4L (~27 min, logs work/out/library_20261112/make_looks.log): the plain looks'
+  blocked / rim / ring / door cells and arrivals identical to before (look.json compared with the backups): the
+  walkable meadow did not change; the library looks: +88 (look 0L) / +80 blocked cells, 8 door cells (54), arrival 4
+  (-1530, 1578, rotation 3812), the crater's rim / ring unchanged; 245-255 colours a look. Before / after at 2x:
+  work/out/library_20261112/trees/library_before_after_2x.png and tower_before_after_2x.png (looks 1 day, 0, 4 day,
+  1 night; "before" for the library = drafts2's C+, for the tower = the previous looks): the left border bushes now
+  stand over the library's lower-left corner, side and the base left and right of the portico (bumpy tops, leafy
+  edges), the construction site's scaffold foot likewise; the right tree line over the tower's plinth end and lower
+  right side; the cables, spikes, crane legs and scaffold poles stay whole in front.
+- **Feedback on the first pass (the coordinator, 4x):** foliage had landed on the entrance (a dark shrub over the left
+  steps and the landing, small bushes between the right-hand columns), and the edge along the tower plinth's right
+  side ran as an even ~3 px staircase. Fixes: library.py entrance_zone (the portico, landing and five steps, also the
+  site's future steps, as a picture mask: the projected box 180 units wider and deeper than the steps, up to the
+  pediment, dilated 4 px) where foliage never goes; foliage.py: a 2D noise (6-px clumps, +-350 units) on the depth
+  test, and a ragged edge towards the visible building (within 6 px of it a pixel stays only where fine noise and the
+  leaf's own brightness beat a falling threshold; no single-pixel spikes). The first HD merge (200 tiles of the first
+  pass) was undone by restoring the pack's index (work/out/hd/pack_index_backup_20261114.txt) before the remake.
+- **Remade [V]:** make.py 0-4 / 0L-4L again (make_looks2.log): the plain looks' cells and arrivals still identical to
+  the backups; the L looks as before (+80 / +88 blocked, 8 door cells, arrival 4). Checked at 4x on the fitted pictures
+  (looks 1L / 4L / 0L, 1 / 4): the portico, landing, steps and columns carry no foliage; the bushes stand at the
+  library's left corner, left side and the site's scaffold foot; the tower plinth's right edge breaks into leafy clumps
+  (no even steps). Sheets refreshed: work/out/library_20261112/trees/library_before_after_2x.png,
+  tower_before_after_2x.png.
+- **Built: g11_test (2026-11-14, the second build of the day with the fixed looks):** g3_build (--evo-item-test --maps
+  --text --egg-chance 100 --mega-cup-daily): problems 0, the five library variants listed with "trigger N and 217";
+  work/patches/g11_test.diff carries the picker's `also` field and test; native_build: 0 failed, 0 warnings (the
+  first build of the day: 1 warning, not shown by the tool), imports KERNEL32 / msvcrt / SDL3 / USER32. Logs:
+  work/out/library_20261112/g3_build_g11_test_library2.log, native_build_g11_test_library2.log.
+- **Hidden runs [V, copies of the g11_test card; screenshots work/out/library_20261112/tests_phase3/]:**
+  (a) without Gabumon (217 cleared): at 75 the plain look 1 (trees in the top-left corner, no building), at 65 the
+  plain look 0 with WaruMonzaemon only, no Gabumon record placed (a_no_gabumon_75_65.png); (b) 217 at 65: look 0L,
+  the scaffolded site, Gabumon (type 139, (-890, 1744)) outside; talking: "I'm working on a library! It's going to be
+  amazing.", the first time "Every book in it will be about digivolution. Until it opens, ask me anything!", then
+  "Today's digivolution: Drimogemon! / Drimogemon grows from Gabumon, Patamon or Gazimon. / It wants good Offense, a
+  sturdy body and a few care mistakes." (b_site_gabumon_lines.png); walking onto the door from arrival 4: "It isn't
+  finished yet." and the step back (b_door_not_finished.png); (c) 217 at 75 + 717: look 1L, the finished library,
+  its door -> screen 244 at (-600, 500) with Gabumon inside; the back door (press X, 82) -> 239 at arrival 4
+  (-1530, 1578), rotation 3812 (c_in_and_out.png); (d) the tower in game with the bushes over its plinth's end, and
+  look 4L (798 + 217) with the library in the charred meadow (d_tower_and_look4L.png); after the fixes once more:
+  final_ingame.png (the plain meadow, the site with Gabumon, the finished library's clean entrance, inside, the tower).
+- **HD [V packed and merged; not looked at in game]:** hd_looks.py prep (the library drawn as make.py does) -> the GPU
+  upscale (RealESRGAN_x4plus, tile 128 / pad 16) -> the game's 1x pictures of the ten look files from g11_test's G9
+  container (a scratch driver around hd_tiles.extract_map: added files are not on the retail disc) -> compose -> pack
+  (20 tiles a look) -> merged into work/out/hd/pack: 200 new tiles (index 15,082 -> 15,282 lines; backup
+  work/out/hd/pack_index_backup_20261114.txt; the first pass's merge was undone by restoring it first). Work folder
+  work/out/hd/fcs_hd_20261114 (composed, extract, pack; the upscale's input / output pruned).
+- **Not done / open:** the HD pictures in game (DW1_HD_DEBUG run); dusk not looked at (its palette is fitted as the
+  others); PS1 untested; g11_play not rebuilt (it would take every library change above with it).
+
+### 30.106 The library room of its own, Gabumon at a librarian's desk (2026-11-14) [agent]
+
+- **The user (2026-11-14):** "modify the inside of the library to be unique, but still based on the current one. Also,
+  Figure out a better place for Gabumon, not just middle of the room." The coordinator's design: keep screen 64's
+  shape, shelves, back door and camera; 3D props drawn through the room's own camera, palette-fitted, collision
+  updated; a librarian's desk in the middle, a little toward the back, Gabumon behind it (fixed), a big round rug;
+  a few props that read at 320 x 240; two layout variants first; HD tiles as for the meadow.
+- The test pictures made before the entrance fix moved to work/out/library_20261112/tests_phase3/old_before_fix/
+  (a_no_gabumon_75_65, b_site_gabumon_lines, b_door_not_finished, c_in_and_out, d_tower_and_look4L); final_ingame.png
+  is after the fix.
+- **The room: work/tools/fcs_looks/library_room.py (new) [V].** Reads screen 64 YAKA24 decoded by dw1_map.py
+  (work/out/library_room/s64) and draws the props through its own camera (common.camera, the meadow's Frag renderer,
+  crater.light with a light from above the camera), with contact shadows under them, warm pools under the lamps, and the
+  wallpaper tinted green (see the wall tint below). The picture is fitted to one 256-colour palette (fit.py with the one palette as
+  day, dusk and night: the room is indoors). Props: the librarian's desk (wood, a brass-shaded lamp, a ledger, book
+  stacks, a bell), a round deep-red rug with a gold border under it, a reading table with two chairs, a book and two
+  candles (front left), a rolling ladder on the left shelves, a globe on a stand and a potted plant (front right), a
+  second plant at the back left, a framed evolution chart (boxes joined by lines) on the back wall.
+- **Two layouts, the sheet work/out/library_20261112/room/layouts_2x.png [V]** (2x, red = blocked, green = the shelves'
+  press-X, outlines = Gabumon 260 high and the Tamer 300 high where they talk):
+  - A: the desk across the room facing the camera, on the rug's centre (x -280, z -250, 720 long), Gabumon at its
+    open right end (x -320, z 255, rotation 3072: facing the camera; he now turns to watch the Tamer, below).
+  - B: the desk end-on (along x) in the middle, Gabumon behind it with a one-cell talk slot through the desk.
+  - **Picked A.** The desk reads as a counter from this camera (B's reads as a narrow bench); the backgrounds have no
+    depth, so a character always draws over the picture unless a map object covers him: Gabumon standing behind a
+    desk would be drawn in front of it. At the open end he stands beside it, never over it, and nothing lies between
+    him and the Tamer, so a plain walk-up talks (the game's talk needs the two to touch, after the wall test: B's
+    desk needs a talk slot cut through it). He also stands close to where the Tamer comes in (the back door's arrival
+    x -600, z 500), facing the room.
+- **Collision [V]:** the props' footprints and every walkable cell whose centre a prop hides (the "upright" parts:
+  the rug does not count) are blocked, and Gabumon's own cell. The shelves' press-X (0x51) moves from screen 64's
+  floor cells (the hidden trap book) to the two rows of walkable cells along the left and right shelves (51 cells;
+  see the shelf fix below); the back door's 0x52 cells stay. Walkable cells 531 -> 442 (shelf cells 35 -> 51). Of the room's five map objects, two stay
+  (the door frame, the front book piles); the floor hatch, the trap book and one our props cover are dropped.
+- **The kept map objects copy the background [V].** Screen 64's door object (144 x 120 at 368, 120) is the
+  background round the back door with the doorway as 0x8000 texels (black with the semi-transparency bit, so what is
+  behind shows); the front book piles' object the same. With the wall turned green they would have drawn the old
+  beige wall back over it, so library_room.match_objects redraws their texels from the new picture (CLUT 17 / VRAM row
+  485 rebuilt: 0x8000 kept, 114 colours from the picture); composited over the background they differ from it in 0
+  pixels. gpu_hd.c's overlay_cutout compares colours, so in HD the tile under them is drawn.
+- **Wall tint [V, by eye at 2x]:** screen 64's wallpaper has saturation 0.34-0.40 (median), so the first
+  per-pixel test (< 0.38) left the door wall and the right wall beige or blotchy. Now: on a lightly blurred copy,
+  wallpaper-coloured (saturation 0.18-0.5, hue 22-55) large areas above the shelves' tops, and on the back door's wall
+  down to the chairs; the three wooden pillars, the shelves below their tops (lines read off screen 64), the door
+  frame, the doorway, the chairs and the lamp are left out. The final picture:
+  work/out/library_room/LIBRARY/day.png (214 colours, mean fit error 0.61, after the slot-0 fix below).
+- **Paths, static [V]:** a 4-neighbour flood fill over the room's non-blocked cells from the back door's arrival cell
+  (44, 44) reaches all 442 walkable cells (376 floor, 51 shelf press-X, 15 door); over the cells the Tamer's centre
+  can be in (walkable, no blocked 4-neighbour: 289 cells) it reaches all 289, among them 8 shelf and 10 door cells; 21 reachable cells lie within
+  touching distance of Gabumon's spot (the nearest 70 units). The space behind the desk (between it and the back-left
+  shelves) is blocked: the desk, the ladder and the plant hide those cells from the camera.
+- **Slot 0 [V]:** fit.py keeps palette slot 0 see-through (0x0000) for the base's slot-0 pixels, as on the meadow;
+  screen 64's slot 0 is a colour (0x0C84, dark brown: 127 pixels in the chairs' backs and the like), so the first
+  fit left those pixels see-through (black in game; in HD, with DW1_HD_DEBUG, the door object's texels over them showed
+  as magenta "not the tile's art" dots). library_room.py now keeps no pixel see-through when the base's slot 0 is a
+  colour: 0 slot-0 pixels, 214 colours, mean error 0.61.
+- **Gabumon watches the Tamer (the user, 2026-11-14: "still see gabumon in the middle, not even looking at the
+  player"; that was the phase-3 room) [V code, overworld.c]:** his record's follow mode 2 with tracking_range 1600
+  (registry "set"; library_dws.py's fragment the same): overworld.c's case 2 turns him towards the Tamer (0x71 per
+  frame) while the Tamer is inside the square +-1600 round his place (NPCEntityIsInTrackingRect: x -1920..1280,
+  z -1345..1855, nearly the whole room), idle animation, no walking; outside it he goes back to his waypoint AI (his
+  one waypoint is his own place). The retail record from room 209 had follow mode 1, range 0. He also turns to the
+  Tamer when talked to (seen in the first run: rotation 3072 -> 1485).
+- **Shelf press-X fix [V].** The first hidden run's seek to a shelf cell stopped at z 968, short of the 0x51 row
+  (z 1000-1100), and nothing happened: tamer.c's checkMapInteraction reads the value under the Tamer's centre
+  (getTileTrigger), and map_collision.c keeps his centre a radius (DIGIMON_DATA radius, 100 or more) from any blocked
+  cell, so a row right against the shelves can never be stood on (retail's door cells are three columns deep for the
+  same reason; only the inner two can be stood on). The press-X cells are now the two rows along each shelf wall:
+  z 900 .. 1100 (x > -300) on the right, z -1400 .. -1200 on the left; 51 cells. The picture is unchanged (same
+  background.png bytes), so the HD tiles stay.
+- **Wiring [V].** Registry (work/maps/file_city_south.json) screen 244: "copy": 64 with its "exits" / "entry" rows
+  replaced by "map": "work/out/library_room/LIBRARY" (the folder carries exit 0 -> 239 exit 4, as LIBRARY.dws's
+  WARP_TO does, and entry npcs on); Gabumon's npc spec: pos (-320, 255), rotation 3072, set script 5, follow_mode 2,
+  tracking_range 1600. The coordinator's screen-243 "coll_cells" block (23:07) kept. library_dws.py: its registry
+  fragment the same, LIBRARY.dws's header comments (the scripts' code is byte-identical). Interaction spots: talk 5
+  unchanged; 0x51 / 0x52 as above. Backups: work/out/library_20261112/backup_20261114_room/ (file_city_south.json,
+  library_dws.py, hd_pack_index.txt).
+- **Built [V]:** g11_test (g3_build --evo-item-test --maps --text --egg-chance 100 --mega-cup-daily; log
+  work/out/library_20261112/g3_build_g11_test_room.log): problems 0, "screen 244: LIBRARY (208898 + 393832 B)";
+  native_build (native_build_g11_test_room.log): 0 failed, 0 warnings. Final build at 23:20 (disc 23:17-23:20, exe
+  23:20:44), carrying the coordinator's screen-243 registry block and DATAARENA.dws as it was on disk at 23:17.
+- **HD [V]:** the built container's LIBRARY picture (hd_tiles extract via a driver for added files: screen 244 ->
+  MAP17_LIBRARY) equals day.png pixel for pixel; RealESRGAN_x4plus (wsl_upscale.sh, cuda, tile 128 / pad 16), grain
+  0.7 / restore 1.5, hd_tiles pack (24 tiles), merged into work/out/hd/pack (index 15282 -> 15306 lines, folder
+  MAP17_LIBRARY). Work folder work/out/hd/library_hd_20261114 (extract, x4_grain, pack). The shelf fix afterwards left
+  the tiles' hashes unchanged (checked against the final build). The kept door / book-pile objects have no HD pieces of
+  their own; they match the background, so gpu_hd.c's cut-out draws the tile's HD art under them. In game at 2x
+  (--hd 2, the pack): the room's tiles drawn from the pack, no load failures.
+- **Hidden runs on copies of the g11_test card (final build) [V]:**
+  - Meadow -> library: 217 + 717, prosperity 75, warp 239:4, seek the door (54): screen 244 at the back door's
+    arrival (-600, 500), the "Library" name card; Gabumon already turned to the arrival (rotation 1494).
+  - Walk to the desk and talk (634 cleared): the seek stops at (-565, 464), 322 from him, and talks: "Welcome to the
+    library! It's finally finished!", "Every book here is about digivolution...", "Today's digivolution:
+    Drimogemon!", its line, its needs, "Want to look something up?", Read the shelves / Not now -> the shelf menu ->
+    Fresh and In-Training -> Botamon / Dodomon / Poyomon / More -> Dodomon's page; Triangle closes the menu (the
+    game's cancel: SELECT goes on after itself, END_SECTION).
+  - Gabumon watching: the Tamer walked down, left, up and right round the room; Gabumon's rotation followed him at
+    every step and matches the bearing to the Tamer exactly (e.g. Tamer at (-600, 500) -> 1494, at (750, 487) ->
+    2932, at (713, -463) -> 3468); 2x shot with the Tamer off to his right and Gabumon turned to him.
+  - Shelves: from the arrival the seek reaches the right shelves' press-X at (-282, 918): "Shelves full of
+    books|about digivolution." then the shelf menu; Triangle out. From the room's middle the left shelves' row at
+    (-52, -1231): the same.
+  - Back door: seek 0x52 -> screen 239 at (-1530, 1578), rotation 3812 (the library door's arrival 4).
+  - Paths: the walk reached the front right (750, 487), the front left (713, -463), in front of the desk (-87, -463),
+    and both shelf rows; no crash or assert lines in any run.
+  - Seek artefacts (not the game): a long --seek keeps steering and tapping, so it can move a SELECT's cursor and pick
+    "Not now", or run on into the menus; the runs above use short seeks and explicit presses.
+- **Pictures:** work/out/library_20261112/room/: layouts_2x.png (the two layouts), final_room_2x.png (the room's
+  picture at 2x), ingame_hd2x_gabumon_watching.png (in game at 2x with the HD pack: the Tamer to his right, Gabumon
+  turned to him), ingame_hd2x_arrival.png, ingame_talk_and_menus.png, ingame_gabumon_watching_walk.png,
+  ingame_shelf_cancel_backdoor.png, ingame_left_shelf.png.
+- **Not done / open:** Gabumon's own HD art and the partner's size are as before; the plants are simple low-poly
+  leaves (read as plants at 1x). The room's name card stays "Library" (name 74). [I] Outside the +-1600 square he
+  would go back to his waypoint AI; the square covers the floor the Tamer's centre can reach but for a thin strip
+  at the very front edge (x > 1280; the floor ends at 1400, his centre stays a radius short of it).
+
+### 30.107 Small changes 2026-11-14: Diaboromon waits at the back of the Data Arena; Gabumon watches the Tamer [me]
+
+- **The user:** "I think diaboromon should be at the back of the room, then we see him walk to the middle before the
+  fight".
+- **Changed (DATAARENA.dws; backups work/out/final_area/arena_walk_20261114/backup/):**
+  - Section 0xFE, every visit by the gate's script warp: Diaboromon is moved to the far end (0, 1430) in one tick and
+    turned to the Tamer. The camera goes to him (40 ticks), holds 20 and comes back to the Tamer (30).
+  - New section 60, a step-on band across the whole floor at z -1200 .. -1000, 500 in front of the arrival. It comes
+    from the registry's coll_cells on screen 243, cells [[34, 60, 32, 2]] (the floor is tx 34-65); the Tamer cannot
+    reach the far end without crossing it. The camera goes to him, he walks to (50, 550) with the camera along, turns
+    to the Tamer, then `JUMP_TO @fight`: the old talk body, i.e. camera (0, 0), his line, the partner to (50, -450),
+    the Tamer to (-950, -850), the set party, the battle. Guard: !789. No pstat is needed, because the scene always
+    ends in the battle.
+  - Section 5 (talking to him): jumps to the same walk-in.
+  - Trigger 779 (the old first-visit walk) is no longer used.
+- **Checked [V], hidden runs on g11_test (the 23:20 build, which carries it), copies of the g11_test card:** 789 cleared,
+  765 set, warp to 242:1, then CHAMBER section 0x3E (the gate) -> 243.
+  - Arrival: he stands at (0, 1430) facing the Tamer; the pan goes to him and back
+    (arena_walk_20261114/ingame_1_arrival_current_build.png).
+  - `--seek-tile` onto 60 at (-50, -1150): the camera goes to him, he walks 1430 -> 598, turns, says his line (Cross),
+    the Tamer goes to (-906, -865) and the partner in front of him, game state 3 -> 1, the battle
+    (ingame_2_walk_and_fight_current_build.png).
+  - Not run: a loss and the return visit (the same path [I]), PS1.
+- **Gabumon in the library** watches the Tamer (follow mode 2, range 1600; the agent's §30.106).

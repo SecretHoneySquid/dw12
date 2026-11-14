@@ -1,5 +1,10 @@
 # Run a generated tech EFE block through a Python port of DW1's EFE script VM (fake caster + target) and render every drawTMDYXZ call to a side-view contact sheet PNG; prints spawns, sounds and hits.
-#   python efe_sim.py <block.efe> <out.png> [--type N] [--distance D] [--ticks N] [--every K]
+#   python efe_sim.py <block.efe> <out.png> [--type N] [--distance D] [--side X] [--radius R] [--height H] [--ticks N] [--every K]
+#                     [--move-x VX] [--move-z VZ] [--path K] [--stop-main N]
+# (the target stands D ahead and X to the side, DIGIMON_DATA radius R / height H, and moves VX / VZ per tick; a
+# projectile hits as findAABBHitEntity tests it: its box against the target's, centred half its height up, half its
+# radius wide; --path K prints every K ticks each drawn object's position and its distance to the target's middle;
+# --stop-main N stops the start script's spawn at tick N, as a hit on the caster does)
 import math
 import struct
 import sys
@@ -46,7 +51,9 @@ class VM:
         self.subs = subs
         self.src_type = src_type
         self.caster = {"pos": [0, 0, 0], "ry": 0}                  # faces -z (DW1 forward)
-        self.target = {"pos": [0, 0, -distance], "radius": 100, "height": 400, "hit": False}
+        self.target = {"pos": [0, 0, -distance], "radius": 100, "height": 400, "hit": False, "move": [0, 0, 0]}
+        self.target_path = [None]             # target position per tick (index = tick number)
+        self.stop_main, self.main_ctx = 0, 0  # --stop-main: the tick a hit on the caster stops the start script's spawn
         self.ctx0 = HEAD + self.h["subEffects"]
         self.tmd = HEAD + self.h["tmdStart"]
         self.cur = self.prev = 0
@@ -253,6 +260,10 @@ class VM:
         for k in range(3):
             self.w32(out + 4 * k, self.target["pos"][k])
 
+    def BTL_getVectorLength(self):   # getDistance: the vector's length
+        v, out = self.pop(), self.pop()
+        self.w32(out, math.isqrt(sum(self.r32(v + 4 * k) ** 2 for k in range(3))))
+
     def BTL_getTargetDigimonSize(self):
         out = self.pop()
         for k, v in enumerate((self.target["radius"], self.target["height"], self.target["radius"])):
@@ -276,7 +287,9 @@ class VM:
         pos = [self.r32(self.cur + 4 + 4 * k) for k in range(3)]
         e = [self.r32(ext + 4 * k) for k in range(3)]
         t = self.target
-        if not t["hit"] and abs(pos[0] - t["pos"][0]) < e[0] + t["radius"] and abs(pos[2] - t["pos"][2]) < e[2] + t["radius"]:
+        half = t["height"] // 2
+        if not t["hit"] and abs(pos[0] - t["pos"][0]) <= e[0] + t["radius"] // 2 \
+                and abs(pos[1] - (t["pos"][1] - half)) <= e[1] + half and abs(pos[2] - t["pos"][2]) <= e[2] + t["radius"] // 2:
             t["hit"] = True
             self.w32(out, 1)
             self.log.append(f"t{self.tick_no}: HIT (projectile at {pos})")
@@ -313,6 +326,14 @@ class VM:
 
     def frame(self):
         self.tick_no += 1
+        if self.tick_no == self.stop_main and self.main_ctx:      # BTL_stopEFESubEffect on the start script's spawn
+            self.ctx = self.main_ctx
+            self.w32(self.cget(2), -1)
+            self.cset(0, 0)
+            self.log.append(f"t{self.tick_no}: main script stopped (the caster was hit)")
+        for k in (0, 2):
+            self.target["pos"][k] += self.target["move"][k]
+        self.target_path.append(list(self.target["pos"]))
         for c in self.contexts():
             self.ctx = c
             if self.cget(0):
@@ -423,6 +444,10 @@ def main():
     h = E.header(block)
     types = [struct.unpack_from("<h", block, 0)[0]]
     vm = VM(block, 0, opt.get("--distance", 900), E.sub_names(dw1))
+    vm.target["pos"][0] = opt.get("--side", 0)
+    vm.target["radius"] = opt.get("--radius", vm.target["radius"])
+    vm.target["height"] = opt.get("--height", vm.target["height"])
+    vm.target["move"] = [opt.get("--move-x", 0), 0, opt.get("--move-z", 0)]
     comp = E.compat_list(block)
     vm.src_type = opt.get("--type", comp[0][0] if comp else 0)
     vm.cur = vm.prev = 0
@@ -430,11 +455,19 @@ def main():
     vm.run(HEAD + h["initScript"])                 # loader state 0x16
     vm.cur, vm.ctx, vm.active_section = 0, vm.ctx0, -1
     vm.run(HEAD + h["startScript"])                # BTL_startEFE
+    vm.main_ctx = next((c for c in vm.contexts() if vm.r32(c)), 0)
+    vm.stop_main = opt.get("--stop-main", 0)
     for _ in range(opt.get("--ticks", 90)):
         vm.frame()
     print("\n".join(vm.log))
     drawn = sorted({d[0] for d in vm.draws})
     print(f"{len(vm.draws)} draws over ticks {drawn[0] if drawn else '-'}..{drawn[-1] if drawn else '-'}")
+    if opt.get("--path"):                          # every K ticks: each drawn object's position and its distance to the target's middle
+        for t in range(drawn[0] if drawn else 1, (drawn[-1] if drawn else 0) + 1, opt["--path"]):
+            tp = vm.target_path[t]
+            mid = [tp[0], tp[1] - vm.target["height"] // 2, tp[2]]
+            row = [f"obj {o} ({p[0]:6d} {p[1]:6d} {p[2]:6d}) {math.dist(p[:3], mid):6.0f}" for d_t, o, p, _, _ in vm.draws if d_t == t]
+            print(f"t{t:3d} target ({tp[0]:6d} {tp[2]:6d})  " + "  ".join(row))
     if drawn:
         every = opt.get("--every", 2)
         ticks = list(range(drawn[0], drawn[-1] + 1, every))

@@ -3,6 +3,8 @@
 # works out the crater's collision and writes the look's art folder, which the disc build reads
 # (map_kitbash.py: a look recipe's "look": {"art": <folder>} over its base recipe's screen).
 #   python -P -E work/tools/fcs_looks/make.py [1 2 3 4]      (default: all four; numpy, scipy, PIL)
+#   ... make.py 0L 1L 2L 3L 4L: the library's copies of the looks (recipes fc_south_look<n>L.json, "library": true:
+#   library.py draws it in; picked in the game only with Gabumon, the registry's "also": 217)
 # For look n it reads work/maps/fc_south_look<n>.json (its "extends" base recipe and "look": {"art", "stage", "zoom"})
 # and writes, in the art folder (work/out: game art, never in git):
 #   screen.json / background.png / collision.png   a dw1_map folder of the look (for map_view.py / map_paint.py)
@@ -32,6 +34,7 @@ import common as C  # noqa: E402
 import fit as F  # noqa: E402
 import stages  # noqa: E402
 import tower  # noqa: E402
+import library  # noqa: E402
 
 TOOLS = C.TOOLS
 ROOT = C.ROOT
@@ -191,6 +194,11 @@ def make(n, base_cache={}):   # noqa: B006 (the base is built once per run)
     # look 0 (stage 0): under construction, the building site's warm lamps
     stage = look.get("stage", n)
     st, tw = tower.add(st, "work" if stage == 0 else "purple" if stage == 4 else "green")
+    # the library (library.py, the user's C+, 2026-11-14) in the library's own looks (recipes fc_south_look<n>L.json,
+    # "library": true; picked only with Gabumon, the registry's "also": 217): built from look 1 on, its site in look 0
+    lb = library.add(st, finished=stage > 0) if look.get("library") else None
+    if lb:
+        st, lb = lb
     pals = F.palettes_rgb(base_screen["tfs"]["palettes"])
     idx = st["idx"]
     T = F.targets(st["rgb"], st["emissive"], st["changed"], idx, pals, regrade=st.get("regrade"))
@@ -204,27 +212,47 @@ def make(n, base_cache={}):   # noqa: B006 (the base is built once per run)
     door = [i for i in tw["door"] if coll[i] == 0]
     for i in door:
         coll[i] = 53                    # FCS01.dws section 53: into the tower
+    lib_blocked, lib_door = [], []
+    if lb:
+        lib_blocked = [i for i in lb["blocked"] if coll[i] in (0, 60, 90)]
+        for i in lib_blocked:
+            coll[i] = BLOCKED
+        lib_door = [i for i in lb["door"] if coll[i] == 0]
+        for i in lib_door:
+            coll[i] = library.DOOR_VALUE    # FCS01.dws section 54: the library's door
     # the crater's bands keep clear of the tower's exit: coming out of the door must not start a vision
     ax, az, rot = tw["arrival"]
     acx, acz = M.cell_at(ax, az)
     clear = {tz * M.GRID + tx for tz in range(acz - 3, acz + 4) for tx in range(acx - 3, acx + 4)}
     clear |= {i + d for i in door for d in (-M.GRID - 1, -M.GRID, -M.GRID + 1, -1, 1, M.GRID - 1, M.GRID, M.GRID + 1)}
+    if lb:                              # and of the library's door and its arrival
+        lx, lz, _ = lb["arrival"]
+        lcx, lcz = M.cell_at(lx, lz)
+        clear |= {tz * M.GRID + tx for tz in range(lcz - 3, lcz + 4) for tx in range(lcx - 3, lcx + 4)}
+        clear |= {i + d for i in lib_door for d in (-M.GRID - 1, -M.GRID, -M.GRID + 1, -1, 1, M.GRID - 1, M.GRID,
+                                                    M.GRID + 1)}
     for i in clear:
         if coll[i] in (60, 90):
             coll[i] = 0
     rim = [i for i in rim if i not in clear]
     ring = [i for i in ring if i not in clear]
     coll = bytes(coll)
-    blocked = sorted(set(blocked) | set(tower_blocked))
+    blocked = sorted(set(blocked) | set(tower_blocked) | set(lib_blocked))
     screen = json.loads(json.dumps(base_screen))
     ax, az, rot = tw["arrival"]         # arrival 2: out of the tower, in front of its door
     screen["entities"]["exits"][2].update(spawn_x=ax, spawn_y=0, spawn_z=az, rotation=rot)
+    arrivals = {"2": [ax, az, rot]}
+    if lb:                              # arrival 4: out of the library (its back door, LIBRARY.dws 0x52)
+        screen["entities"]["exits"][library.ARRIVAL_EXIT].update(spawn_x=lb["arrival"][0], spawn_y=0,
+                                                                 spawn_z=lb["arrival"][1], rotation=lb["arrival"][2])
+        arrivals[str(library.ARRIVAL_EXIT)] = list(lb["arrival"])
     screen["tfs"]["palettes"] = words
     M.write_dir(out, screen, {}, (W, H, pic.astype(np.uint8).tobytes()), coll)
     info = {"note": f"File City South look {n} (stage {look.get('stage', n)}): made by python -P -E "
                     f"work/tools/fcs_looks/make.py {n} from {recipe_path}",
             "base": base_hash, "zoom": look.get("zoom", 1.0), "rim_value": 90, "blocked": blocked, "rim": rim,
-            "ring_value": 60, "ring": ring, "cells": {"53": door}, "arrivals": {"2": [ax, az, rot]},
+            "ring_value": 60, "ring": ring, "cells": {"53": door} | ({str(library.DOOR_VALUE): lib_door} if lb else {}),
+            "arrivals": arrivals,
             "fit": rep}
     (out / "look.json").write_text(json.dumps(info) + "\n", encoding="utf-8")
     for t, name in enumerate(["day", "dusk", "night"]):
@@ -252,11 +280,12 @@ def make(n, base_cache={}):   # noqa: B006 (the base is built once per run)
           f"{' / '.join(f'{e:.2f}' for e in rep['err_mean'])} (new surfaces "
           f"{' / '.join(f'{e:.2f}' for e in rep['err_changed'])}), {rep['dithered']} pixels dithered; "
           f"{len(blocked)} cells blocked ({len(tower_blocked)} the tower's), {len(rim)} rim cells, {len(ring)} ring "
-          f"cells, {len(door)} door cells")
+          f"cells, {len(door)} door cells" + (f"; the library: {len(lib_blocked)} cells blocked, {len(lib_door)} door "
+                                               f"cells, arrival {lb['arrival']}" if lb else ""))
 
 
 def main():
-    looks = [int(a) for a in sys.argv[1:]] or [0, 1, 2, 3, 4]
+    looks = [a if a.endswith("L") else int(a) for a in sys.argv[1:]] or [0, 1, 2, 3, 4]   # "1L": look 1's library copy
     for n in looks:
         make(n)
 

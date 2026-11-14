@@ -24,6 +24,7 @@ New types in **bold**. Existing paths are unchanged; only targets are added.
 | Digimon | Level | Evolves from | Evolves to |
 |---|---|---|---|
 | **Dorimon** | In-Training | **Dodomon** | **Candlemon**, **Veemon**, **Gazimon** |
+| **Tsumemon** | In-Training | **Kuramon** | **Keramon** |
 | Tanemon | In-Training | Yuramon | Palmon, Betamon, **Floramon**, **Mushroomon** |
 | Tokomon | In-Training | Poyomon | Patamon, Biyomon, **DemiDevimon** |
 | Tsunomon | In-Training | Punimon | Elecmon, Penguinmon, **Gomamon**, **Tapirmon**, **Gizamon**, **Crabmon** |
@@ -34,6 +35,7 @@ New types in **bold**. Existing paths are unchanged; only targets are added.
 | **Gazimon** | Rookie | **Dorimon** | **Apemon**, Garurumon, Ogremon, Drimogemon, Centarumon |
 | **Gizamon** | Rookie | Tsunomon | **Dolphmon**, Seadramon, Coelamon, Whamon |
 | **Gomamon** | Rookie | Tsunomon | **Dolphmon**, Whamon, Shellmon |
+| **Keramon** | Rookie | **Tsumemon** | **Infermon** |
 | **Mushroomon** | Rookie | Tanemon | Vegiemon, **Kiwimon**, Bakemon |
 | **Tapirmon** | Rookie | Tsunomon | **Apemon**, Bakemon, Unimon |
 | **Veemon** | Rookie | **Dorimon** | **Veedramon**, **Flamedramon**, **Raidramon**, Greymon |
@@ -61,6 +63,8 @@ New types in **bold**. Existing paths are unchanged; only targets are added.
 | Unimon | Champion | Patamon, Biyomon, **Tapirmon** | Giromon, Phoenixmon |
 | Vegiemon | Champion | Kunemon, Palmon, **Floramon**, **Mushroomon** | Piximon |
 | Whamon | Champion | Betamon, Palmon, Penguinmon, **Gizamon**, **Gomamon**, **Floramon**, **Crabmon** | MegaSeadramon, Mamemon |
+| **Diaboromon** | Ultimate | **Infermon** | - |
+| **Infermon** | Ultimate | **Keramon** | **Diaboromon** |
 | **SaberLeomon** | Ultimate | Garurumon, Leomon, **Raidramon**, **Apemon** | - |
 | **Triceramon** | Ultimate | Drimogemon, Monochromon, **Apemon** | - |
 | **WarGreymon** | Ultimate | Greymon, **Flamedramon** | - |
@@ -120,35 +124,6 @@ Which Rookie each In-Training becomes, by the partner's highest stat (rows) and 
 | Spd | **Floramon** | Palmon | Palmon | Palmon | Palmon | Palmon |
 | Brn | **Floramon** | Palmon | Palmon | Palmon | Palmon | Palmon |
 
-## Balance: evolution odds (simulated)
-
-Share of 20,000 random partners (stats, care mistakes, weight, discipline, happiness, battles, techs drawn from wide ranges; `work/tools/g4_evo_sim.py`) that become each target, run on the real DW1 rules. The absolute numbers depend on those made-up ranges, so compare rows against each other: original DW1 Rookies stall ("none") 18–42 % of the time and Champions 75–99 %. Original Agumon -> Greymon is 1.5 %, so DW1 has rare outcomes on purpose.
-
-| Evolving Digimon | Before (DW1) | After |
-|---|---|---|
-| Betamon | none 34.8%, Whamon 25.7%, Shellmon 14.9%, Seadramon 13.9%, Coelamon 10.8% | none 32.5%, Whamon 24.7%, Shellmon 14.6%, Seadramon 13.8%, Coelamon 10.5%, Veedramon 4.1% |
-| Greymon | none 82.1%, MetalGreymon 13.2%, SkullGreymon 4.7% | none 78.0%, MetalGreymon 12.9%, SkullGreymon 4.7%, WarGreymon 4.4% |
-| Garurumon | none 90.0%, MegaSeadramon 5.5%, SkullGreymon 4.6% | none 87.0%, SaberLeomon 5.0%, SkullGreymon 4.4%, MegaSeadramon 3.7% |
-| Drimogemon | none 86.7%, MetalGreymon 13.3% | none 81.0%, MetalGreymon 9.9%, Triceramon 9.1% |
-| Monochromon | none 74.7%, MetalGreymon 13.1%, MetalMamemon 12.2% | none 69.3%, MetalMamemon 11.7%, MetalGreymon 10.5%, Triceramon 8.5% |
-| Leomon | none 83.5%, Andromon 13.3%, Mamemon 3.1% | none 79.0%, Andromon 12.5%, SaberLeomon 5.4%, Mamemon 3.1% |
-| **Veedramon** | (new) | none 75.3%, MetalGreymon 13.4%, Megadramon 11.2% |
-| **Veemon** | (new) | none 44.6%, Veedramon 24.4%, Flamedramon 21.9%, Raidramon 7.8%, Greymon 1.4% |
-| **Gazimon** | (new) | none 31.2%, Centarumon 22.7%, Drimogemon 22.2%, Garurumon 9.8%, Apemon 7.9%, Ogremon 6.3% |
-| **Gizamon** | (new) | none 30.3%, Whamon 24.9%, Dolphmon 21.1%, Seadramon 12.9%, Coelamon 10.9% |
-| **Flamedramon** | (new) | none 71.6%, MetalGreymon 13.3%, Andromon 11.4%, WarGreymon 3.7% |
-| **Raidramon** | (new) | none 82.1%, Andromon 12.3%, SaberLeomon 5.7% |
-| **Gomamon** | (new) | none 42.9%, Whamon 29.1%, Dolphmon 22.5%, Shellmon 5.4% |
-| **Candlemon** | (new) | none 36.3%, Bakemon 22.5%, Flamedramon 22.2%, Meramon 19.1% |
-| **Floramon** | (new) | Whamon 28.2%, none 27.2%, Vegiemon 20.0%, Kiwimon 15.7%, Ninjamon 8.9% |
-| **Crabmon** | (new) | none 33.2%, Whamon 27.1%, Dolphmon 20.0%, Coelamon 15.5%, Shellmon 4.3% |
-| **Kiwimon** | (new) | none 93.6%, Phoenixmon 3.4%, Piximon 3.0% |
-| **Tapirmon** | (new) | none 33.9%, Bakemon 29.6%, Unimon 27.6%, Apemon 8.9% |
-| **Apemon** | (new) | none 83.8%, Triceramon 10.8%, SaberLeomon 5.4% |
-| **Dolphmon** | (new) | none 91.5%, MegaSeadramon 5.7%, Mamemon 2.9% |
-| **DemiDevimon** | (new) | none 44.2%, Bakemon 24.6%, Devimon 14.6%, Kokatorimon 11.2%, Ogremon 5.3% |
-| **Mushroomon** | (new) | none 44.6%, Vegiemon 24.8%, Kiwimon 16.3%, Bakemon 14.3% |
-
 ## New Rookies: requirements
 
 | Digimon | Stats | Care mistakes | Weight | Bonus (any one) | For comparison: a DW1 row of this level |
@@ -163,6 +138,7 @@ Share of 20,000 random partners (stats, care mistakes, weight, discipline, happi
 | **Tapirmon** | highest: Off/Spd/Brn | min 0 | 5 (1–10) | from Tsunomon | Elecmon: highest: HP/Off/Spd; min 0; 15 (10–20); from Tsunomon |
 | **DemiDevimon** | highest: Off/Spd/Brn | min 0 | 5 (1–10) | from Tokomon | Patamon: highest: HP/Off/Brn; min 0; 15 (10–20); from Tokomon |
 | **Mushroomon** | highest: HP/Off/Def | min 0 | 5 (1–10) | from Tanemon | Palmon: highest: MP/Spd/Brn; min 0; 15 (10–20); from Tanemon |
+| **Keramon** | highest: HP/MP/Off/Def/Spd/Brn | min 0 | 10 (5–15) | from Tsumemon | Patamon: highest: HP/Off/Brn; min 0; 15 (10–20); from Tokomon |
 
 ## New Rookies: specialties, techs and stat gains
 
@@ -178,6 +154,7 @@ Share of 20,000 random partners (stats, care mistakes, weight, discipline, happi
 | **Tapirmon** | Air/Battle | Dynamite Kick ✓, Counter ✓, Muscle Charge ✓, Static Elect ✓, Megalo Spark ✓, Electric Cloud ✓, Wind Cutter ✓ | Super Thunder Strike ✓ | HP +500, MP +500, Off +100, Def +50, Spd +100, Brn +50 (as Elecmon) |
 | **DemiDevimon** | Air/Battle | Sonic Jab ✓, Dynamite Kick ✓, Buster Dive ✓, War Cry ✓, Wind Cutter ✓, Spinning Shot ✓, Confused Storm ✓, Demi Dart ~ | Boom Bubble ✓ | HP +500, MP +500, Off +100, Def +50, Spd +50, Brn +100 (as Patamon) |
 | **Mushroomon** | Earth/Ice | Poison Claw ✓, Charm Perfume ✓, Mass Morph ✓, Poison Powder ✓, Tear Drop ✓, Water Blit ✓, Aqua Magic ✓ | Poison Ivy ✓ | HP +500, MP +1000, Off +50, Def +50, Spd +50, Brn +100 (as Palmon) |
+| **Keramon** | Battle/Air | Sonic Jab ✓, Dynamite Kick ✓, Buster Dive ✓, War Cry ✓, Wind Cutter ✓, Spinning Shot ✓, Confused Storm ✓ | Boom Bubble ✓ | HP +500, MP +500, Off +100, Def +50, Spd +50, Brn +100 (as Patamon) |
 
 ## New Champions: requirements
 
@@ -208,6 +185,8 @@ Share of 20,000 random partners (stats, care mistakes, weight, discipline, happi
 | **Triceramon** | HP 5000, Off 400, Def 500 | max 5 | 60 (55–65) | 40 battles or 35 techs | MetalGreymon: HP 4000, MP 3000, Off 500, Def 500, Spd 300, Brn 300; max 10; 65 (60–70); discipline 95 or 30 battles or 30 techs |
 | **SaberLeomon** | HP 3000, MP 3000, Off 500, Spd 500, Brn 300 | max 3 | 30 (25–35) | discipline 95 or 50 battles or 40 techs | MetalGreymon: HP 4000, MP 3000, Off 500, Def 500, Spd 300, Brn 300; max 10; 65 (60–70); discipline 95 or 30 battles or 30 techs |
 | **WarGreymon** | HP 5000, Off 600, Spd 500 | max 3 | 50 (45–55) | discipline 95 or 50 battles | MetalGreymon: HP 4000, MP 3000, Off 500, Def 500, Spd 300, Brn 300; max 10; 65 (60–70); discipline 95 or 30 battles or 30 techs |
+| **Infermon** | MP 2000, Def 300 | max 2 | 60 (55–65) | discipline 95 (all four needed) | MetalGreymon: HP 4000, MP 3000, Off 500, Def 500, Spd 300, Brn 300; max 10; 65 (60–70); discipline 95 or 30 battles or 30 techs |
+| **Diaboromon** | HP 4000, Off 400, Def 400, Brn 400 | - | - | happiness below 0 (checked once a day: the stats and this, both needed; no care or weight condition) | SkullGreymon: HP 4000, MP 6000, Off 400, Def 400, Spd 200, Brn 500; min 10; 30 (25–35); 40 battles or 45 techs |
 
 ## New Ultimates: specialties, techs and stat gains
 
@@ -215,7 +194,9 @@ Share of 20,000 random partners (stats, care mistakes, weight, discipline, happi
 |---|---|---|---|---|
 | **Triceramon** | Earth/Fire/Battle | Tremar ✓, Green Trap ✓, Insect Plague ✓, Mass Morph ✓, Megaton Punch ✓, Counter ✓, Spit Fire ✓, Prominence Beam ✓, Heat Laser ✓, Red Inferno ✓, Meltdown ✓ | Volcanic Strike ✓ | HP +6000, MP +3000, Off +500, Def +600, Spd +300, Brn +500 |
 | **SaberLeomon** | Battle/Ice/Air | Megaton Punch ✓, Buster Dive ✓, War Cry ✓, Giga Freeze ✓, Ice Statue ✓, Winter Blast ✓, Ice Needle ✓, Aqua Magic ✓, Fire Tower ✓, Magma Bomb ✓, Spit Fire ✓, Howling Crusher ~ | Howling Blaster ✓ | HP +4000, MP +4000, Off +600, Def +400, Spd +600, Brn +400 |
-| **WarGreymon** | Fire/Battle | Heat Laser ✓, Inifinity Burn ✓, Meltdown ✓, Megaton Punch ✓, Buster Dive ✓, Tremar ✓, Power Crane ✓, Pulse Laser ✓ | Giga Scissor Claw ✓ | HP +5000, MP +4000, Off +700, Def +500, Spd +600, Brn +400 |
+| **WarGreymon** | Fire/Battle | Heat Laser ✓, Inifinity Burn ✓, Meltdown ✓, Megaton Punch ✓, Buster Dive ✓, Tremar ✓, Terra Force ~, Pulse Laser ✓ | Terra Force ~ | HP +5000, MP +4000, Off +700, Def +500, Spd +600, Brn +400 |
+| **Infermon** | Earth/Battle/Air | Sonic Jab ✓, Muscle Charge ✓, Wind Cutter ✓, Spinning Shot ✓, Poison Claw ✓, Danger Sting ✓, Green Trap ✓, Charm Perfume ✓, Poison Powder ✓, Mass Morph ✓ | Scissor Claw ✓ | HP +4000, MP +4000, Off +400, Def +500, Spd +400, Brn +400 |
+| **Diaboromon** | Battle/Ice/Mech | Sonic Jab ✓, Dynamite Kick ✓, Megaton Punch ✓, Counter ✓, Buster Dive ✓, Tremar ✓, War Cry ✓, Muscle Charge ✓, Giga Freeze ✓, Ice Statue ✓, Winter Blast ✓, Pulse Laser ✓, All Range Beam ✓ | Dark Shot ✓ | HP +5000, MP +4000, Off +600, Def +600, Spd +500, Brn +600 |
 
 ## Changes to original Digimon
 

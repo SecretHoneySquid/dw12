@@ -1,5 +1,6 @@
 ; File City south: a meadow below the market (TWNB), built by map_kitbash.py from work/maps/fc_south.json.
-; After the final boss (trigger 50) Jijimon lives here and talks about expanding the city.
+; Jijimon no longer moves here after the final boss (the user, 2026-10-28: "jijimon shouldnt be here at all"): he
+; stays in his house as in retail. fc_south.json keeps his NPC record (slot 0, unplaced) so WaruMonzaemon stays record 1.
 ; $SCRIPT and $SCREEN are filled in by g9_maps.py.
 
 section 0x100                       ; map head (runMapHeadScript sends the screen here)
@@ -13,15 +14,43 @@ section 0x100                       ; map head (runMapHeadScript sends the scree
     SET_SCRIPT $SCRIPT $SCREEN      ; load the screen's files, events from this script
     SET_PSTAT 0xF5 0                ; as the market's map head
     SET_BGM 0x1C                    ; File City's music
-    IF trigger(50) else @head_waru  ; TRIGGER_BEATEN_GAME_ONCE: Jijimon has moved here (his house leaves him out)
-    LOAD_DIGIMON 0x75               ; Jijimon (type 117), NPC slot 0 of this screen (talk section 5)
-    SET_DIGIMON 0x75 0 0
-@head_waru:
 ; WaruMonzaemon (record 1, talk 6) by his tower from 60 prosperity until it opens (717; not in saves with a floor won)
     IF pstat[0x01] >= 60 and !trigger(717) and !trigger(790) else @head_end
     LOAD_DIGIMON 0x46
     SET_DIGIMON 0x46 1 0
 @head_end:
+; Gabumon (record 2, talk 7, his Treasure Hunt NPC type 0x8B) outside his library while it is being built: 60-69,
+; once he has joined (217). From 70 (or 717 / 790) the library is finished and he is inside it (LIBRARY.dws). The
+; library itself is in the meadow's pictures only with him: the registry's look rows FCSOUTHL, FCSOUTH1L-4L ("also":
+; 217; the user, 2026-11-14: "only library if recruit gabumon"); without him every look is the plain one, no door.
+    IF trigger(217) else @gabu_end
+    IF pstat[0x01] >= 70 or trigger(717) or trigger(790) then @gabu_end
+    IF pstat[0x01] >= 60 else @gabu_end
+    LOAD_DIGIMON 0x8B
+    SET_DIGIMON 0x8B 2 0
+@gabu_end:
+    END_SECTION
+
+section 7                           ; Gabumon by the library's building site (60-69); then today's Champion (GABUDAY)
+    SET_DIALOG_OWNER 0x07
+    TEXT "I'm working on a library!|It's going to be amazing."
+    IF trigger(635) then @site_known
+    SET_TRIGGER 635
+    TEXT "Every book in it will be|about digivolution. Until|it opens, ask me anything!"
+@site_known:
+    SET_PSTAT 0xEA 0x02             ; GABUDAY: he speaks as talk 7 (the meadow)
+    JUMP_TO_FILE $ID_GABUDAY 0x100
+
+section 54                          ; the library's door (step-on; its cells are only in the library looks, made by
+                                    ; fcs_looks/library.py): in once it is finished, else boarded up
+    IF pstat[0x01] >= 70 or trigger(717) or trigger(790) else @lib_shut
+    WARP_TO 0xF4 0 0xFF             ; the library (screen 244), arrival 0 by its back door
+    END_SECTION
+@lib_shut:                          ; a step-on fires every frame the Tamer stands on it: step him back off
+    SET_DIALOG_OWNER 0xFD
+    TEXT "It isn't finished yet."
+    BYTES 4e fd f2 f9 0e 06 00 00   ; ENTITY_WALK_TO Tamer (-1550, 1550): arrival 4's cell, in front of the steps
+    WAIT_FOR_ENTITY 0xFD
     END_SECTION
 
 section 0xFE                        ; on entry: at 70 he runs up to the Tamer, greets him and goes into his tower
@@ -45,49 +74,25 @@ section 51                          ; the path at the top: back up to the market
 #sub /BYTES 4e fd fa 00 78 ec 00 00.*/BYTES 4e fd ab ff 88 13 00 00   ; ENTITY_WALK_TO Tamer (-85, 5000): north/
 #sub /WARP_TO (0x\w+) 0x01 0xFF/WARP_TO \1 7 0xFF/
 
-section 5                           ; talking to Jijimon
-; His house's talk (script 178 section 5) as it is: the post-game story (Analogman's return, Machinedramon, the
-; Chained Melon) still starts here. Where it would go on to his usual talk (the label before 'IF trigger(203)',
-; matched by shape: the dialogue rewrite moves offsets), he first speaks about the city: the
-; whole speech once (trigger 770, unused by the game), a short line after that.
-#lift 178 0x5 jj
-#sub ~(@jj_L_\w+:\n)(    IF trigger\(203\) else @jj_L_\w+\n    JUMP_TO_FILE 210 51)~\1    JUMP_TO @city_talk\n@jj_usual:\n\2~
-@city_talk:
-    IF !trigger(770) else @city_again
-    SET_DIALOG_OWNER 0x05
-    TEXT "Now that peace is back,|Digimon from all over|want to live in File City."
-    TEXT "There is no more room up|there, so the city will|grow right here."
-    TEXT "New homes, new shops...|this meadow will be|the heart of the new city!"
-    SET_DIALOG_OWNER 0xFD
-    TEXT "That sounds great!"
-    SET_DIALOG_OWNER 0x05
-    TEXT "Keep bringing Digimon|to the city, {0106}{0500}{0101}!"
-    SET_TRIGGER 770
-    END_SECTION
-@city_again:
-    SET_DIALOG_OWNER 0x05
-    TEXT "Someday this meadow will be|full of homes and shops."
-    JUMP_TO @jj_usual
-
-section 6                           ; WaruMonzaemon (talk 6): 60-69 by the unfinished tower; from 70 (reached
+section 6                          ; WaruMonzaemon (talk 6): 60-69 by the unfinished tower; from 70 (reached
 ; when the entry scene did not play: a game loaded here) his greeting
     IF pstat[0x01] >= 70 then @w70
     SET_DIALOG_OWNER 0x06
-    TEXT "Almost there, almost|there! Just a few more|floors to put on top."
-    TEXT "Come back when the city|is a little bigger.|Hahaha!"
+    TEXT "Nearly done. The last|floors go up at night,|while the city sleeps."
+    TEXT "Come back when the city|is a little bigger.|Don't worry. I'll know."
     END_SECTION
 @w70:
     BYTES 4c 00 fd 06               ; ENTITY_LOOK_AT_ENTITY: the Tamer at him
     BYTES 4c 00 fc 06               ; the partner
     BYTES 4c 00 06 fd               ; and he at the Tamer
-    BYTES 56 00 06 30               ; PLAY_ANIMATION slot 0x30: his laugh
-    BYTES 67 00 0a 00               ; DELAY 10
+    BYTES 67 00 14 00               ; DELAY 20: he just looks at the Tamer (no laugh: the user, 2026-11-10, "a bit
+                                    ; more unsettling"; his laugh was slot 0x30)
     SET_DIALOG_OWNER 0x06
-    TEXT "It's finished! Behold,|my Battle Tower!"
-    TEXT "Strong Digimon, big prizes,|and a crowd that never|gets tired of a good fight."
+    TEXT "There you are. It's done.|My Battle Tower."
+    TEXT "Strong Digimon, big prizes,|and every fight is felt|all the way down."
     TEXT "Win enough, and you'll see|things nobody on this|island has ever seen."
-    TEXT "Something old is down|there, you know. It just|loves to watch. Hahaha!"
-    TEXT "Don't keep it waiting,|Tamer!"
+    TEXT "Put your hand on the|grass. Warm, isn't it?|It never used to be."
+    TEXT "I'll be inside. Take your|time. Everyone comes in|eventually."
     BYTES 27 00                     ; FADEOUT_HUD 0
     BYTES 67 00 05 00               ; DELAY 5
     BYTES 4e 06 52 03 5e 01 01 00   ; ENTITY_WALK_TO the ramp's foot (850, 350), running
@@ -145,10 +150,12 @@ section 60                          ; the touch cells (step-on: runs every frame
 ; seen they do nothing, and X on them runs section 90 (a tamer.c patch, g11_vision_patch_sources.py).
     JUMP_AND_LINK @count
     JUMP_AND_LINK @tier
+    IF pstat[0xDA] == 0 then @ring_end  ; no tower win yet: no vision (the cracks only; X on the rim gives its text)
     IF pstat[0xDA] == 1 and trigger(780) then @ring_end
     IF pstat[0xDA] == 2 and trigger(781) then @ring_end
     IF pstat[0xDA] == 3 and trigger(782) then @ring_end
-    IF pstat[0xDA] == 4 and trigger(783) then @ring_end
+    IF pstat[0xDA] == 4 and trigger(769) then @ring_end
+    IF pstat[0xDA] == 5 and trigger(783) then @ring_end
     JUMP_TO @crater
 @ring_end:
     END_SECTION
@@ -181,7 +188,7 @@ section 90                          ; the rim (press X)
     END_SECTION
 @rim:
     SET_DIALOG_OWNER 0xFF
-    IF trigger(798) else @rim3          ; 9 wins: look 4 (with the Diaboromon vision), no way in yet
+    IF trigger(798) else @rim3          ; 9 wins: look 4 (the Diaboromon vision comes at 10), no way in yet
     TEXT "The rift is wide open.|Purple light pours out of|the deep."
     END_SECTION
 @rim3:
@@ -199,20 +206,26 @@ section 90                          ; the rim (press X)
 @vision:
 ; The crater's evolution vision (G11, Digimon routine 11: DW1's real evolution scene on a stand-in, the partner put
 ; back exactly; NOTES §30.11). Before the crater's text and before "Enter?" at 10 wins. Tier by pstat 0xD9 (floors
-; cleared) into pstat 0xDA: 0-3 wins egg (DigiEgg 205) -> Tsumemon, 4-6 Tsumemon -> Keramon, 7-8 Keramon -> Infermon,
-; 9-10 Infermon -> Diaboromon (the user, 2026-10-20: the Diaboromon vision and the purple at 9 wins, "Enter?" at
-; 10). Each tier plays by itself the first time (triggers 780-783 remember it); later it asks before replaying (it
-; takes about 25 s; tier 4 about the purple light: the user, 2026-10-20, "if you rewatch the evolution of infermon ->
-; diaboromon you get the cutscene again as well"), then the rim's text (and "Enter?" at 10 wins). Whenever tier 4 plays,
-; first time or again, it clears 788 and 767, so Diaboromon is back on Jijimon's roof in the plaza and his reveal (the
-; camera on him) plays again on the next entry from the market or the Green Gym (it still needs 9 wins, 798, and not
-; 789; plaza.dws: 788 = he has vanished, 767 = the reveal shown).
+; cleared) into pstat 0xDA, five visions since the line's restage (the user, 2026-11-12: "crater vision should not
+; remove anything but make egg->kuramon the first one. So we should probably make it battletower 1, 3, 5, 7, 10"):
+; 1-2 wins egg (DigiEgg 205) -> Kuramon (210), 3-4 Kuramon -> Tsumemon, 5-6 Tsumemon -> Keramon, 7-9 Keramon ->
+; Infermon, 10 Infermon -> Diaboromon; 0 wins: none (tier 0). Was 0-3 / 4-6 / 7-8 / 9-10 with egg -> Tsumemon first.
+; Each tier plays by itself the first time (triggers 780, 781, 782, 769, 783 remember it (769: free in retail
+; and the mod, as 765-768 around it); 783 stays the Diaboromon
+; vision's, which plaza.dws and the roof records test); later it asks before replaying (it takes about 25 s; tier 5
+; about the purple light: the user, 2026-10-20, "if you rewatch the evolution of infermon -> diaboromon you get the
+; cutscene again as well"), then the rim's text (and "Enter?" at 10 wins). Whenever tier 5 plays, first time or again,
+; it clears 788 and 767, so Diaboromon is back on Jijimon's roof in the plaza and his reveal (the camera on him) plays
+; again on the next entry from the market or the Green Gym (it still needs 9 wins, 798, and not 789; plaza.dws: 788 =
+; he has vanished, 767 = the reveal shown).
     JUMP_AND_LINK @tier
 @vision_tier:
+    IF pstat[0xDA] == 0 then @vision_end
     IF pstat[0xDA] == 1 and trigger(780) then @vision_again
     IF pstat[0xDA] == 2 and trigger(781) then @vision_again
     IF pstat[0xDA] == 3 and trigger(782) then @vision_again
-    IF pstat[0xDA] == 4 and trigger(783) then @vision_again4
+    IF pstat[0xDA] == 4 and trigger(769) then @vision_again
+    IF pstat[0xDA] == 5 and trigger(783) then @vision_again5
     IF pstat[0xDA] == 1 else @vision_m2
     SET_TRIGGER 780
 @vision_m2:
@@ -222,19 +235,22 @@ section 90                          ; the rim (press X)
     IF pstat[0xDA] == 3 else @vision_m4
     SET_TRIGGER 782
 @vision_m4:
-    IF pstat[0xDA] == 4 else @vision_play
+    IF pstat[0xDA] == 4 else @vision_m5
+    SET_TRIGGER 769
+@vision_m5:
+    IF pstat[0xDA] == 5 else @vision_play
     SET_TRIGGER 783
     JUMP_TO @vision_play
 @vision_again:
     SET_DIALOG_OWNER 0xFF
     TEXT "Look into the green|light again?"
     SELECT @vision_play @vision_end "Yes|No"
-@vision_again4:
+@vision_again5:
     SET_DIALOG_OWNER 0xFF
     TEXT "Look into the purple|light again?"
     SELECT @vision_play @vision_end "Yes|No"
 @vision_play:
-    IF pstat[0xDA] == 4 else @vision_hold
+    IF pstat[0xDA] == 5 else @vision_hold
     UNSET_TRIGGER 788               ; the Diaboromon vision: he is back on the plaza's roof (788: vanished)
     UNSET_TRIGGER 767               ; and his reveal plays again (767: shown)
 @vision_hold:
@@ -246,12 +262,14 @@ section 90                          ; the rim (press X)
     BYTES 67 00 0C 00               ; DELAY 12: all white
     SET_PSTAT 0xF7 0xFF             ; the stand-in appears where the partner stands
     SET_PSTAT 0xF8 0xFF
-    SET_PSTAT 0xFE 201
-    IF pstat[0xDA] == 1 then @vision_go
-    SET_PSTAT 0xFE 202
+    SET_PSTAT 0xFE 210              ; the evolution's "to" type (species.json order: 210 Kuramon, 201 Tsumemon, 202
+    IF pstat[0xDA] == 1 then @vision_go   ; Keramon, 203 Infermon, 204 Diaboromon); the "from" is the vision table's
+    SET_PSTAT 0xFE 201              ; (g11_vision_patch_sources.py)
     IF pstat[0xDA] == 2 then @vision_go
-    SET_PSTAT 0xFE 203
+    SET_PSTAT 0xFE 202
     IF pstat[0xDA] == 3 then @vision_go
+    SET_PSTAT 0xFE 203
+    IF pstat[0xDA] == 4 then @vision_go
     SET_PSTAT 0xFE 204
 @vision_go:
     CALL_DIGIMON_ROUTINE 0x0B       ; the white stays up until the 3D scene begins (the scene fades it then)
@@ -259,14 +277,18 @@ section 90                          ; the rim (press X)
 @vision_end:
     JUMP_RETURN
 
-@tier:                              ; pstat 0xDA = the vision tier by pstat 0xD9 (floors cleared)
+@tier:                              ; pstat 0xDA = the vision tier by pstat 0xD9 (floors cleared): 10 -> 5, 7-9 -> 4,
+    SET_PSTAT 0xDA 5                ; 5-6 -> 3, 3-4 -> 2, 1-2 -> 1, 0 -> 0 (none)
+    IF pstat[0xD9] < 10 else @tier_end
     SET_PSTAT 0xDA 4
-    IF pstat[0xD9] < 9 else @tier_end
-    SET_PSTAT 0xDA 3
     IF pstat[0xD9] < 7 else @tier_end
+    SET_PSTAT 0xDA 3
+    IF pstat[0xD9] < 5 else @tier_end
     SET_PSTAT 0xDA 2
-    IF pstat[0xD9] < 4 else @tier_end
+    IF pstat[0xD9] < 3 else @tier_end
     SET_PSTAT 0xDA 1
+    IF pstat[0xD9] < 1 else @tier_end
+    SET_PSTAT 0xDA 0
 @tier_end:
     JUMP_RETURN
 

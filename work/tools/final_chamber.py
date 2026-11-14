@@ -632,12 +632,13 @@ def collision_view(setup, pic, coll, arrivals, scale=2):
     return Image.alpha_composite(img, over).convert("RGB")
 
 
-def window(pic, setup, x, z, w=320, h=240):
-    """The part of the picture the game shows with the Tamer at (x, z): centred on him, kept inside the picture."""
+def window(pic, setup, x, z, w=320, h=240, lift=20):
+    """The part of the picture the game shows with the Tamer at (x, z): centred on him, kept inside the picture
+    (lift 0: centred on the ground point itself, as a script's MOVE_CAMERA_TO does)."""
     p = M.camera(setup)((x, 0, z))
     H, W = pic.shape[:2]
     x0 = int(min(max(p[0] - w / 2, 0), W - w))
-    y0 = int(min(max(p[1] - h / 2 - 20, 0), H - h))
+    y0 = int(min(max(p[1] - h / 2 - lift, 0), H - h))
     return pic[y0:y0 + h, x0:x0 + w]
 
 
@@ -681,7 +682,9 @@ def checks(L, looks, words):
         Image.fromarray(np.clip(pic, 0, 255).astype(np.uint8)).resize((pic.shape[1] * 2, pic.shape[0] * 2),
                                                                       Image.NEAREST).save(CHECKS / f"{vname}_game_2x.png")
         collision_view(r["setup"], pal_rgb(words)[idx], coll, L["arrivals"]).save(CHECKS / f"{vname}_collision.png")
-        wins = [window(pic, r["setup"], a["x"], a["z"]) for a in L["arrivals"]]
+        # an arrival's 'view' [x, z]: the camera its script sets on arrival (the jump's landing, 2026-11-12)
+        wins = [window(pic, r["setup"], *a["view"], lift=0) if "view" in a else window(pic, r["setup"], a["x"], a["z"])
+                for a in L["arrivals"]]
         sheet = Image.new("RGB", (len(wins) * 652, 480 + 22), (14, 10, 20))
         for i, wv in enumerate(wins):
             sheet.paste(Image.fromarray(np.clip(wv, 0, 255).astype(np.uint8)).resize((640, 480), Image.NEAREST),

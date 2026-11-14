@@ -2,7 +2,8 @@
 # one per tower look: stage(n) -> dict(rgb (H, W, 3) 0..255 floats, emissive (the light the art gives off: stays lit
 # at night), hole (0..1 per pixel: the crater / slabs, not walkable), changed (0..1: new surfaces, not the screen's
 # own ground), blocked (world x, z -> True inside the hole or the slabs), rim (the 90-cells: "around" N cells of the
-# blocked cells and of the listed "cells", and / or a "disc" around the crater's centre), idx / scr (the base screen)).
+# blocked cells and of the listed "cells", and / or a "disc" around the crater's centre), idx / scr (the base screen),
+# marks (0..1: the cracks drawn on the ground; only hd_looks.py reads it, to keep them sharp)).
 #   1 win  (look 1): real canyon cracks in the green grass (Great Canyon screens 41 / 38 through both cameras)
 #   4 wins (look 2): the turf buckles into slabs where the cracks meet, faint green below; yellower grass
 #   7 wins (look 3): a crater (r ~650) with Mt. Infinity's circuit floor glowing softly; dry grass
@@ -107,7 +108,7 @@ def stage1():
     changed = np.clip(np.maximum(gap * 2, np.abs(rel - 1) * 8), 0, 1)
     # the press-X rim: along all the cracks (the user: the area to talk to the crack "should be bigger")
     return dict(rgb=out, emissive=np.zeros_like(out), hole=np.zeros((H, W)), changed=changed, idx=idx, scr=scr,
-                blocked=None, rim=dict(cells=crack_cells(cam, changed), around=1.5, disc=400.0),
+                marks=changed, blocked=None, rim=dict(cells=crack_cells(cam, changed), around=1.5, disc=400.0),
                 touch=crack_cells(cam, gap, 0.5))   # the cracks themselves: stepping on them plays the vision
 
 
@@ -144,10 +145,11 @@ def stage2():
     rs = r / (R0 * shape(t))
     keep = C.smoothstep(0.9, 1.08, rs)                      # the slabs' tops stay clean turf
     img = K.apply(img, 1 + (rel - 1) * keep, gap * keep)
+    marks = np.clip(np.maximum(gap * keep * 2, np.abs(rel - 1) * keep * 8), 0, 1)
     out, E, info = plates.render(img, scr, r0=R0, glow=1.5, gap=11.0, shape=shape, inner=(26, 34, 5.0),
                                  tilt=0.85)
     return dict(rgb=out, emissive=info["emissive"], hole=info["hole"], changed=info["changed"], idx=idx, scr=scr,
-                blocked=lambda x, z: np.hypot(x - C.CX, z - C.CZ) <
+                marks=marks, blocked=lambda x, z: np.hypot(x - C.CX, z - C.CZ) <
                 R0 * shape(np.arctan2(z - C.CZ, x - C.CX)) + far_margin(x, z, MARGIN[2]),
                 rim=dict(around=4.0), touch=crack_cells(cam, gap * keep, 0.5))
 
@@ -157,10 +159,11 @@ def stage3():
     cam = C.camera(scr)
     R = 650.0
     # the cracks out from the rim: about 55% of their first length (the user: they "go out a bit much")
-    img = rim_cracks(img, cam, R, [12, 75, 140, 200, 255, 320], [0.23, 0.19, 0.22, 0.25, 0.17, 0.21])
+    marks = []
+    img = rim_cracks(img, cam, R, [12, 75, 140, 200, 255, 320], [0.23, 0.19, 0.22, 0.25, 0.17, 0.21], marks=marks)
     out, E, info = crater.render(img, scr, R=R, depth=250, glow=0.75, floor=0.48, tile=600.0)
     return dict(rgb=out, emissive=info["emissive"], hole=info["hole"], changed=info["changed"], idx=idx, scr=scr,
-                blocked=crater_inside(R, MARGIN[3]), rim=dict(around=4.0))
+                marks=marks[0], blocked=crater_inside(R, MARGIN[3]), rim=dict(around=4.0))
 
 
 PURPLE = (150, 50, 235)      # stage 4's circuit tracks
@@ -188,14 +191,14 @@ def stage4():
     img = img * (1 - 0.45 * np.clip(sc, 0, 1))[..., None]
     img = rim_cracks(img, cam, R, [5, 50, 100, 150, 195, 235, 285, 330],
                      [0.28, 0.22, 0.20, 0.28, 0.30, 0.23, 0.22, 0.28],   # about 55% of their first length
-                     soil=(70, 60, 52))
+                     soil=(70, 60, 52), marks=(marks := []))
     # the rift glows deep purple at the last stage (the user, 2026-10-18), green before
     out, E, info = crater.render(img, scr, R=R, depth=310, glow=0.95, floor=0.55, tile=600.0,
                                  rim_soil=(52, 46, 40), earth=(0.42, 0.37, 0.33), bloom=1.0, torn_w=0.12,
                                  green=PURPLE, board=(14, 4, 24), bounce_rgb=(95.0, 35.0, 140.0),
                                  rim=0.21 * R)          # a higher lip (the user: the lips "look a bit weak")
     return dict(rgb=out, emissive=info["emissive"], hole=info["hole"], changed=info["changed"], idx=idx, scr=scr,
-                blocked=crater_inside(R, MARGIN[4]), rim=dict(around=4.0), regrade=(stone, paving))
+                marks=marks[0], blocked=crater_inside(R, MARGIN[4]), rim=dict(around=4.0), regrade=(stone, paving))
 
 
 STAGES = {0: stage0, 1: stage1, 2: stage2, 3: stage3, 4: stage4}

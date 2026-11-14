@@ -1,0 +1,14 @@
+{
+ "note": "File City South, look 1 with the library (the user's C+, 2026-11-14; finished), picked only once Gabumon has joined (the registry's variant row with \"also\": 217; the user: \"only library if recruit gabumon\"). Made beforehand by `python -P -E work/tools/fcs_looks/make.py 1L` into work/out/fcs_looks/look1L: look 1's stage, the tower, and the library (fcs_looks/library.py: its door step-on 54, FCS01.dws section 54; arrival 4 in front of its steps), the border trees kept in front of both buildings (foliage.py).",
+ "extends": "work/maps/fc_south.json",
+ "look": {
+  "art": "work/out/fcs_looks/look1L",
+  "stage": 1,
+  "zoom": 0.75,
+  "tiles": [
+   5,
+   4
+  ],
+  "library": true
+ }
+}

@@ -15,6 +15,7 @@ import numpy as np  # noqa: E402
 import common as C  # noqa: E402
 import crater as K  # noqa: E402
 import circuit as Q  # noqa: E402
+import foliage as FO  # noqa: E402
 import tower_drafts as TD  # noqa: E402
 
 SPOT = (470.1, 128.0)          # the footprint centre: a picture point of the zoomed look (draft H stood at 492:
@@ -262,19 +263,27 @@ def add(st, colour="green"):
     gl[near] = np.minimum(K.light(g[near], np.tile(UPV, (int(near.sum()), 1)), Pw, tris, cam, L, nsky=24)[0], 1.0)
     gl = gl.reshape(H, W)
     out = img * (0.35 + 0.65 * gl)[..., None]
+    ground = out.copy()                 # the picture with the shadow, before the tower: for the trees in front
     x0, y0, x1, y1 = box
     a = reg[..., 3:4]
     out[y0:y1, x0:x1] = reg[..., :3] + out[y0:y1, x0:x1] * (1 - a)
     glow = np.zeros_like(img)
     glow[y0:y1, x0:x1] = reg[..., 4:7]
-    bloom = 0.35 * C.blur(glow, 2.0) + 0.2 * C.blur(glow, 6.0)
-    out = np.clip(out + bloom, 0, 255)
     cover = np.zeros((H, W))
     cover[y0:y1, x0:x1] = a[..., 0]
+    # 2026-11-14 (the user: the trees "should be a bit infront"): the border foliage nearer the camera than the tower
+    # (its plinth, side, spikes, scaffold) put back over it along its leaves (foliage.py)
+    pal0 = np.array([C.D.ps1_rgb(w) for w in scr["tfs"]["palettes"][0]], np.float64)
+    fa = FO.front(cam, st["idx"], pal0, F, box, cover)
+    out = out * (1 - fa[..., None]) + ground * fa[..., None]
+    glow = glow * (1 - fa[..., None])
+    bloom = 0.35 * C.blur(glow, 2.0) + 0.2 * C.blur(glow, 6.0)
+    out = np.clip(out + bloom, 0, 255)
     E = st["emissive"].copy()
     E = E * (1 - cover[..., None]) + glow + bloom
-    changed = np.maximum(st["changed"], np.clip(cover + (1 - gl) * 2, 0, 1))
-    st = dict(st, rgb=out, emissive=E, changed=changed)
+    seen = cover * (1 - fa)
+    changed = np.maximum(st["changed"], np.clip(seen + (1 - gl) * 2, 0, 1))
+    st = dict(st, rgb=out, emissive=E, changed=changed, tower_front=fa)
     return st, cells(cam, c, e, n_, cover)
 
 

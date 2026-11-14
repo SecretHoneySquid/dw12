@@ -1,5 +1,6 @@
 # Play a native DW1 build in a window (Windows python): picks the build's disc, keeps its saves in %APPDATA%\DW1-Native\saves\<build>, and can import a PCSX-Redux memory card first.
 #   python work/tools/native_play.py [--name g3_wipe] [--import-card work/vendor/pcsx-redux-data/memcard1.mcd] [--disc PATH] [-- <more dw1 options>]
+#   --no-import: a build's first run starts with a new, empty card (for a fresh New Game) instead of the PCSX-Redux card
 import os
 import shutil
 import subprocess
@@ -22,11 +23,18 @@ def main():
     disc = Path(opt("--disc", str(default_disc)))
     if not disc.exists():
         sys.exit(f"disc image {disc} is missing: pass --disc PATH (a .cue with its .bin)")
+    # not while this build is rebuilt (its disc, then its exe): the exe has its disc's layout compiled in, so an exe
+    # older than its disc reads the wrong files (2026-10-28: a game started mid-rebuild, no door worked)
+    lock = ROOT / "work/out/.g3_build.lock/owner.txt"   # g3_build.py writes "<disc name> pid ..." while it builds
+    owner = lock.read_text(encoding="utf-8", errors="replace") if lock.exists() else ""
+    if "--disc" not in ours and (owner.split(" ")[0] == name or disc.with_suffix(".bin").stat().st_mtime > exe.stat().st_mtime):
+        sys.exit(f"{name} is being rebuilt right now (its disc is being built, or its exe is older than its disc): "
+                 "try again in a few minutes")
     saves = Path(os.environ["APPDATA"]) / "DW1-Native/saves" / name
     saves.mkdir(parents=True, exist_ok=True)
     card = opt("--import-card")
     redux_card = ROOT / "work/vendor/pcsx-redux-data/memcard1.mcd"
-    if not card and not (saves / "card1.mcd").exists() and redux_card.exists():
+    if not card and "--no-import" not in ours and not (saves / "card1.mcd").exists() and redux_card.exists():
         card = str(redux_card)   # first run of this build: start from the emulator's card (never overwrites)
         print("no card yet for this build: importing your PCSX-Redux memory card", flush=True)
     if card:

@@ -53,7 +53,14 @@ else:
     EGG = 205 if last >= 205 else None
 if EGG is not None and not (TSUM < EGG <= last):
     sys.exit(f"egg stand-in type {EGG} is not one of the mod's types (181..{last})")
-VISIONS = [(KERA, TSUM), (INFE, KERA), (DIAB, INFE)] + ([(TSUM, EGG)] if EGG is not None else [])   # (to, from)
+# (to, from). The line's restage (the user, 2026-11-12: "make egg->kuramon the first one"): with Kuramon in
+# species.json five visions, egg -> Kuramon -> Tsumemon -> Keramon -> Infermon -> Diaboromon (FCS01.dws picks the tier)
+KURA = 181 + stems.index("KURA") if "KURA" in stems else None
+VISIONS = [(KERA, TSUM), (INFE, KERA), (DIAB, INFE)]
+if KURA is not None:
+    VISIONS += [(TSUM, KURA)] + ([(KURA, EGG)] if EGG is not None else [])
+elif EGG is not None:
+    VISIONS += [(TSUM, EGG)]
 ROUTINE = 11
 HOLD = 12
 

@@ -1,54 +1,58 @@
 ; Data arena (DATAARENA): DW2's green data-grid battle stage (model D77) rebuilt about twice the size (2026-10-21: the
 ; user's pick, option A of work/out/final_area/redesign/arena) as a DW1 screen, made by
-;   dw2_room.py arena work/out/final_area/DATAARENA --file DATAARENA --boss 206 --boss-stats max --exit 0=242:1
-;     --floor 16,22,4 --tiles 6,5 --dist 7000 --proj 1066 --boss-z 0 --streaks none --rim --abyss 2600,0.10 --dim 0.75
-; (a 16 x 22-tile floor, 3200 x 4400 units, in a 768 x 640 picture; a longer lens keeps the far boss as big as before;
+;   dw2_room.py arena work/out/final_area/DATAARENA --file DATAARENA --boss 206
+;     --boss-stats 15000,9999,999,999,999,999,9999 --boss-moves 46,47,48,255 --boss-prios 25,45,30,0 --exit 0=242:1
+;     --floor 16,22,4 --tiles 6,5 --pitch 52 --dist 8000 --proj 820 --boss-z 500 --streaks none --rim --abyss 2600,0.10
+;     --dim 0.75
+; (a 16 x 22-tile floor, 3200 x 4400 units, in a 768 x 640 picture; 2026-10-26: the camera higher and further back,
+; pitch 52, the user: "camera a bit higher up so we can see more" (characters 0.8x of before in the middle);
 ; the falling data is drawn by game code: work/tools/g11_arena_patch_sources.py; --dim 0.75: the user, 2026-10-21,
-; "a little bit darker").
+; "a little bit darker"); 2026-11-10: --proj 952 -> 820, the user: "Maybe we can zoom out the camera a little bit?"
+; (everything 14 % smaller; collision, positions and the falling data, which reads VIEWPORT_DISTANCE, unchanged);
+; --boss-z 0 -> 500 (the user, 2026-11-11: "diaboromon should be a little further back"): his spot is (0, 500).
 ; The final boss Diaboromon is type 206 (DIAX: the mod's Diaboromon built at 1.5x, its own DIGIMON_DATA radius /
-; height; the partner Diaboromon is 204 and stays 1x); his record at the caps (2026-10-21: HP / MP 9999, Off / Def /
-; Spd / Brn 999, 9999 Bits; techniques 46-49). NPC slot 0 (talk section 5): his record's home is the middle of the
-; floor (0, 0). The first time the Tamer comes in by a script's warp (the gate), the after-warp section puts him at the
-; far end (0, 1430), the camera goes up to him, he walks to the middle with the camera along, it holds and comes back
-; to the Tamer (the user, 2026-10-21: "make diaboromon walk up to the middle of the room during the scene"); trigger
-; 779 then marks the scene seen, and later he stands in the middle from the start (the camera only looks at him and
-; comes back). Talking to him moves the camera onto him (his head stays in view; the battle keeps this view), his
-; line, then the battle (no running away). Exit 0 (the near middle of the floor) leads back; arrival 0 is at
-; (0, -1750).
+; height; the partner Diaboromon is 204 and stays 1x); his record (2026-10-27, the user: "Or we give him 15000 HP",
+; "Diaboromon should use ice statue, buster dive and poison claw", "win with about 5 items"): HP 15000, MP 9999, Off /
+; Def / Spd / Brn 999, 9999 Bits; techniques 46-48 only (his own list, species.json DIAX "techs": Ice Statue, Buster
+; Dive, Poison Claw; slot 3 empty) at weights 25 / 45 / 30; G11 balance (g11_balance_patch_sources.py): he deals x1.20,
+; takes x0.90, Poison Claw works for him (no row of its own), his HP shows in 5 digits (NOTES §30.65). NPC slot 0 (talk section 5): his record's home is (0, 500),
+; a little behind the floor's middle. Each time the Tamer comes in by a script's warp (the gate), the after-warp section puts him at the
+; far end (0, 1430) and the camera looks at him there and comes back (2026-11-14). When the Tamer steps on the band
+; across the floor (step-on 60, z -1200 .. -1000), the camera goes up to him and he walks to the middle (50, 550) with
+; the camera along (the user, 2026-10-21: "make diaboromon walk up to the middle of the room during the scene";
+; 2026-11-14: "at the back of the room, then we see him walk to the middle before the fight"); then the camera moves
+; to the point 500 in front of him, (0, 0) (the battle keeps this view), his line,
+; the partner walks in front of him (50, -450) and the Tamer to the near left corner (-950, -850) (2026-11-10/11), then the battle (a set party, pstat 0xFA, cleared after it and in the map head; no running away). His drop: a
+; Chain melon always (species.json DIAX "drop"), banked after the win. Exit 0 (the near middle of the floor) leads
+; back; arrival 0 is at (0, -1750).
 ; Trigger 789 (the final-area block 780-789): Diaboromon (the final boss) beaten; he is gone after that.
-; Trigger 779: his walk to the middle seen (was free: no use in work/maps, work/tools, work/native, the decomp).
+; Trigger 779: was "his walk to the middle seen" (2026-10-21 .. 2026-11-14); no longer used (old saves may have it set:
+; harmless).
 ; $SCRIPT and $SCREEN are filled in by g9_maps.py.
 
 section 0x100                       ; map head
     SET_SCRIPT $SCRIPT $SCREEN
     SET_PSTAT 0xF5 0x01             ; as Mt. Infinity's heads
     SET_BGM 0x1B                    ; Mt. Infinity's music
+    SET_PSTAT 0xFA 0x00             ; no set party left over from an earlier story battle (it made him flee: 2026-10-26)
     IF !trigger(789) else @head_end
     LOAD_DIGIMON 0xCE               ; the final boss Diaboromon (type 206, DIAX: 1.5x)
     SET_DIGIMON 0xCE 0x00 0x00      ; NPC slot 0, no auto-talk
 @head_end:
     END_SECTION
 
+; (The user, 2026-11-14: "diaboromon should be at the back of the room, then we see him walk to the middle before the
+; fight".) Every visit he waits at the far end (0, 1430), the camera shows him there and comes back; the walk to the
+; middle comes right before the fight, when the Tamer steps on the band across the floor (step-on 60, z -1200 ..
+; -1000, the registry's coll_cells; he cannot get past it to the far end without it). Was (2026-10-21): the walk once
+; on the first visit (trigger 779, no longer used), then he stood in the middle and the fight began by talking to him.
 section 0xFE                        ; after a script's warp in (the gate)
     IF !trigger(789) else @fe_end
-    IF !trigger(779) else @fe_look      ; seen before: he already stands in the middle
-    BYTES 6c 05 00 00 96 05 01 00       ; ENTITY_MOVE_TO talk 0x05 (0, 1430) in 1 tick: to the far end (out of view)
+    BYTES 6c 05 00 00 96 05 01 00       ; ENTITY_MOVE_TO talk 0x05 (0, 1430) in 1 tick: he waits at the far end
+    WAIT_FOR_ENTITY 0x05
+    BYTES 4c 00 05 fd                   ; ENTITY_LOOK_AT_ENTITY talk 0x05 -> the Tamer: facing the way in
     WAIT_FOR_ENTITY 0x05
     BYTES 67 00 0a 00                   ; DELAY 10 (the screen has faded in)
-    BYTES 50 00 05 28                   ; MOVE_CAMERA_TO_ENTITY talk 0x05 (Diaboromon), 40 ticks
-    WAIT_FOR_ENTITY 0xC8
-    BYTES 67 00 0a 00                   ; DELAY 10
-    BYTES 52 05 00 00 00 00 00 00       ; ENTITY_WALK_TO_WITH_CAMERA talk 0x05 (0, 0): to the middle, the camera along
-    WAIT_FOR_ENTITY 0x05
-    BYTES 4c 00 05 fd                   ; ENTITY_LOOK_AT_ENTITY talk 0x05 -> the Tamer: he turns to face him
-    WAIT_FOR_ENTITY 0x05
-    BYTES 67 00 14 00                   ; DELAY 20
-    BYTES 50 00 fd 1e                   ; MOVE_CAMERA_TO_ENTITY the Tamer, 30 ticks
-    WAIT_FOR_ENTITY 0xC8
-    SET_TRIGGER 779
-    END_SECTION
-@fe_look:
-    BYTES 67 00 0a 00                   ; DELAY 10
     BYTES 50 00 05 28                   ; MOVE_CAMERA_TO_ENTITY talk 0x05 (Diaboromon), 40 ticks
     WAIT_FOR_ENTITY 0xC8
     BYTES 67 00 14 00                   ; DELAY 20
@@ -57,17 +61,54 @@ section 0xFE                        ; after a script's warp in (the gate)
 @fe_end:
     END_SECTION
 
-section 5                           ; talking to Diaboromon
-    IF !trigger(789) else @done
-    BYTES 50 00 05 28               ; MOVE_CAMERA_TO_ENTITY talk 0x05 (Diaboromon), 40 ticks: his feet to the view's centre
+section 60                          ; the band across the floor (step-on: every frame the Tamer stands on it)
+    IF !trigger(789) else @band_end     ; beaten: nothing (he is gone)
+@walk_in:
+    BYTES 50 00 05 28                   ; MOVE_CAMERA_TO_ENTITY talk 0x05 (Diaboromon at the far end), 40 ticks
     WAIT_FOR_ENTITY 0xC8
+    BYTES 67 00 0a 00                   ; DELAY 10
+    BYTES 52 05 32 00 26 02 00 00       ; ENTITY_WALK_TO_WITH_CAMERA talk 0x05 (50, 550): to the middle (a square's middle), the camera along
+    WAIT_FOR_ENTITY 0x05
+    BYTES 4c 00 05 fd                   ; ENTITY_LOOK_AT_ENTITY talk 0x05 -> the Tamer: he turns to face him
+    WAIT_FOR_ENTITY 0x05
+    BYTES 67 00 14 00                   ; DELAY 20
+    JUMP_TO @fight
+@band_end:
+    END_SECTION
+
+section 5                           ; talking to Diaboromon (the band stands in the way; if reached anyway: the same walk)
+    IF !trigger(789) else @done
+    JUMP_TO @walk_in
+@fight:                             ; the fight (after his walk to the middle)
+    BYTES 4f 28 00 00 00 00         ; MOVE_CAMERA_TO 40 ticks (0, 0): the view's centre between him and the partner
+    WAIT_FOR_ENTITY 0xC8            ;   (the battle keeps this view)
     SET_DIALOG_OWNER 0x05
     TEXT "Data... more data...|I will eat this whole island!"
+    BYTES 27 00                     ; FADEOUT_HUD: close the box
+; The partner straight in front of him, the Tamer off to the near left corner (the user, 2026-11-10), both at once.
+; Collision boxes are squares (map.c entityIsInEntity: |dx| and |dz| both under the two radii): his is 444, WarGreymon's
+; 147, so a spot needs |dx| or |dz| of 591 or more from his (0, 500). The old spot (-500, -500) was inside: the partner walked in place
+; there forever and the fight never started (the user's playthrough with WarGreymon).
+; Walk targets sit in the middle of a 100-unit floor square (tamer.c tickEntityWalkTo ends a walk once the walker
+; is in the target's square; a target on a corner of four squares let the Tamer hop across it for ever: 2026-11-11).
+    BYTES 4e fc 32 00 3e fe 00 00   ; ENTITY_WALK_TO partner (50, -450): in front of him, ready to fight
+    BYTES 4e fd 4a fc ae fc 00 00   ; ENTITY_WALK_TO Tamer (-950, -850): out of the way, the near left corner
+    WAIT_FOR_ENTITY 0xFC
+    WAIT_FOR_ENTITY 0xFD
+    BYTES 4c 00 fd 05               ; ENTITY_LOOK_AT_ENTITY Tamer -> Diaboromon
+    WAIT_FOR_ENTITY 0xFD
+    BYTES 4c 00 fc 05               ; ENTITY_LOOK_AT_ENTITY partner -> Diaboromon
+    WAIT_FOR_ENTITY 0xFC
+    SET_PSTAT 0xFA 0x01             ; a set party: Diaboromon alone (as the tower's floors and the chamber)
+    SET_PSTAT 0xFB 0x05             ; his talk id (START_BATTLE turns it into his entity id)
+    SET_PSTAT 0xFC 0xFF
+    SET_PSTAT 0xFD 0xFF
     SET_TRIGGER 1                   ; no running away
     BYTES 27 00                     ; FADEOUT_HUD
     BYTES 67 00 01 00               ; DELAY 1
-    BYTES 66 00                     ; START_BATTLE (this NPC; a loss ends the script: the lost-life scene)
+    BYTES 66 00                     ; START_BATTLE (a loss ends the script: the lost-life scene; it clears 0xFA itself, G9)
     UNSET_TRIGGER 1
+    SET_PSTAT 0xFA 0x00             ; the set party done (as retail's story fights, e.g. script 2 section 6)
     SET_TRIGGER 789
     SET_DIALOG_OWNER 0xFF
     TEXT "Diaboromon's data breaks|apart and sinks into the grid."

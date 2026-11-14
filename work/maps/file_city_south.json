@@ -1,5 +1,5 @@
 {
- "note": "File City south: Jijimon's house -> File City main (TWNA) -> the market (TWNB, 24 versions by which shops are built) -> down to the new meadow, through a dirt path cut in the hedge at the market's bottom middle (2026-10-18; work/tools/market_gate.py makes the 24 edited pictures into work/out/market_gate first, the link's 'art'; exit 7 is the path's last two rows, collision cells 36-48 of rows 85-86: 86 lies below the picture, open so the Tamer can reach 85). After the final boss Jijimon lives there (his house leaves him out). Built by g3_build.py --maps work/maps/file_city_south.json The workshop shed that stood in its top-right corner (out for now, 2026-10-19) was Triceramon's shop (TRISHOP, a copy of Monochromon's in Great Canyon; the screen stays, unreachable) with his customers' scripts (TRICUST1-4); pstat 0xD0 counts days for its once-a-day job. The Battle Tower (BTOWER, screen 241: File City's tournament arena drawn as a field screen by work/tools/tower_arena.py, host WaruMonzaemon, 1v1 / 1v2 / 1v3 floors; script TOWER.dws) is reached through the dark tower in the top-right corner (its door, step-on 53, comes with the look art: fcs_looks/tower.py): ten floors, wins in triggers 790-799. The meadow has four looks by tower wins, all with the crater (work/tools/fcs_looks, recipes work/maps/fc_south_look*.json, zoomed out to 0.75): look 1 (the cracks) is the screen's own map file FCSOUTH from the start (2026-10-18, the user: the crack should be there from the beginning), variants FCSOUTH2-4 at 4 / 7 / 9 wins (in step with the visions: Tsumemon -> Keramon at 4, Keramon -> Infermon at 7, Infermon -> Diaboromon at 9; the user moved look 4 and the purple to 9 wins on 2026-10-20, 'Enter?' stays at 10), picked when the screen loads; the crater's rim (press X, 90) runs FCS01.dws section 90, the touch cells on the crack and against the crater wall (step-on, 60) section 60 (the vision plays by itself the first time). Final area (2026-10-18, redone 2026-10-21): 242 CHAMBER, WaruMonzaemon's Rift Chamber (the crater's Enter? jumps down to its landing, arrival 0; built by python -P -E work/tools/final_chamber.py from work/maps/final_chamber.json and Quaternius's Modular Sci-Fi MegaKit, CC0, work/vendor; its way-back pad, exit 0, leads to File City South's arrival 3 at the crater's near rim; WaruMonzaemon, Toy Town's record with the last guard's stats, in front of the throne gate; beaten, trigger 765 picks the open look CHAMBERO, whose gate's foot warps by script to 243:0; script CHAMBER.dws) and 243 DATAARENA (the final boss Diaboromon: type 206, DIAX, the partner's model built at 1.5x; trigger 789 when beaten); the crater's Enter? -> 242:0. Rebuild their map folders: python -P -E work/tools/final_chamber.py ; python -P -E work/tools/dw2_room.py arena work/out/final_area/DATAARENA --file DATAARENA --boss 206 --boss-stats max --exit 0=242:1 --floor 16,22,4 --tiles 6,5 --dist 7000 --proj 1066 --boss-z 0 --streaks none --rim --abyss 2600,0.10 --dim 0.75 (2026-10-21: about twice the floor, 16 x 22 tiles in a 6 x 5 picture, a longer lens for the 1.5x boss at the far end; its falling data is drawn by game code, g11_arena_patch_sources.py, from the folder's arena.json; the boss at the caps: HP / MP 9999, Off / Def / Spd / Brn 999, 9999 Bits; darker, --dim 0.75, and his home in the floor's middle: the first visit's scene has him walk there from the far end, trigger 779, 2026-10-21). Crater looks: python -P -E work/tools/fcs_looks/make.py first.",
+ "note": "File City south: Jijimon's house -> File City main (TWNA) -> the market (TWNB, 24 versions by which shops are built) -> down to the new meadow, through a dirt path cut in the hedge at the market's bottom middle (2026-10-18; work/tools/market_gate.py makes the 24 edited pictures into work/out/market_gate first, the link's 'art'; exit 7 is the path's last two rows, collision cells 36-48 of rows 85-86: 86 lies below the picture, open so the Tamer can reach 85). After the final boss Jijimon lives there (his house leaves him out). Built by g3_build.py --maps work/maps/file_city_south.json The workshop shed that stood in its top-right corner (out for now, 2026-10-19) was Triceramon's shop (TRISHOP, a copy of Monochromon's in Great Canyon; the screen stays, unreachable) with his customers' scripts (TRICUST1-4); pstat 0xD0 counts days for its once-a-day job. The Battle Tower (BTOWER, screen 241: File City's tournament arena drawn as a field screen by work/tools/tower_arena.py, host WaruMonzaemon, 1v1 / 1v2 / 1v3 floors; script TOWER.dws) is reached through the dark tower in the top-right corner (its door, step-on 53, comes with the look art: fcs_looks/tower.py): ten floors, wins in triggers 790-799. The meadow has four looks by tower wins, all with the crater (work/tools/fcs_looks, recipes work/maps/fc_south_look*.json, zoomed out to 0.75): look 1 (the cracks) is the screen's own map file FCSOUTH from the start (2026-10-18, the user: the crack should be there from the beginning), variants FCSOUTH2-4 at 4 / 7 / 9 wins (in step with the visions: Tsumemon -> Keramon at 4, Keramon -> Infermon at 7, Infermon -> Diaboromon at 9; the user moved look 4 and the purple to 9 wins on 2026-10-20, 'Enter?' stays at 10), picked when the screen loads; the crater's rim (press X, 90) runs FCS01.dws section 90, the touch cells on the crack and against the crater wall (step-on, 60) section 60 (the vision plays by itself the first time). Final area (2026-10-18, redone 2026-10-21): 242 CHAMBER, WaruMonzaemon's Rift Chamber (the crater's Enter? jumps down to its landing, arrival 0; built by python -P -E work/tools/final_chamber.py from work/maps/final_chamber.json and Quaternius's Modular Sci-Fi MegaKit, CC0, work/vendor; its way-back pad, exit 0, leads to File City South's arrival 3 at the crater's near rim; WaruMonzaemon, Toy Town's record at the caps (2026-10-27: HP / MP 9999, Off / Def / Spd / Brn 999; weights 15 / 35 / 5 / 45 for Megaton Punch / Buster Dive / Muscle Charge / Thunder Justice; G11 balance: he deals 55 % on this screen, NOTES 30.65), in front of the throne gate; beaten, trigger 765 picks the open look CHAMBERO, whose gate's foot warps by script to 243:0; script CHAMBER.dws) and 243 DATAARENA (the final boss Diaboromon: type 206, DIAX, the partner's model built at 1.5x; trigger 789 when beaten); the crater's Enter? -> 242:0. Rebuild their map folders: python -P -E work/tools/final_chamber.py ; python -P -E work/tools/dw2_room.py arena work/out/final_area/DATAARENA --file DATAARENA --boss 206 --boss-stats 15000,9999,999,999,999,999,9999 --boss-moves 46,47,48,255 --boss-prios 25,45,30,0 --exit 0=242:1 --floor 16,22,4 --tiles 6,5 --pitch 52 --dist 8000 --proj 952 --boss-z 0 --streaks none --rim --abyss 2600,0.10 --dim 0.75 (2026-10-21: about twice the floor, 16 x 22 tiles in a 6 x 5 picture, a longer lens for the 1.5x boss at the far end; its falling data is drawn by game code, g11_arena_patch_sources.py, from the folder's arena.json; the boss at the caps: HP / MP 9999, Off / Def / Spd / Brn 999, 9999 Bits; 2026-10-27: HP 15000, Ice Statue / Buster Dive / Poison Claw at weights 25 / 45 / 30, the user: 'win with about 5 items', NOTES 30.65; darker, --dim 0.75, and his home in the floor's middle: the first visit's scene has him walk there from the far end, trigger 779, 2026-10-21; 2026-10-26: the camera higher and further back, pitch 52, 8000 / 952, the user: 'camera a bit higher up so we can see more'). Crater looks: python -P -E work/tools/fcs_looks/make.py first.",
  "first_script": 222,
  "screens": [
   {
@@ -11,8 +11,20 @@
    "variants": [
     {
      "trigger": 798,
+     "also": 217,
+     "file": "FCSOUTH4L",
+     "recipe": "work/maps/fc_south_look4L.json"
+    },
+    {
+     "trigger": 798,
      "file": "FCSOUTH4",
      "recipe": "work/maps/fc_south_look4.json"
+    },
+    {
+     "trigger": 796,
+     "also": 217,
+     "file": "FCSOUTH3L",
+     "recipe": "work/maps/fc_south_look3L.json"
     },
     {
      "trigger": 796,
@@ -21,13 +33,30 @@
     },
     {
      "trigger": 793,
+     "also": 217,
+     "file": "FCSOUTH2L",
+     "recipe": "work/maps/fc_south_look2L.json"
+    },
+    {
+     "trigger": 793,
      "file": "FCSOUTH2",
      "recipe": "work/maps/fc_south_look2.json"
     },
     {
      "trigger": 628,
+     "also": 217,
+     "file": "FCSOUTH1L",
+     "recipe": "work/maps/fc_south_look1L.json"
+    },
+    {
+     "trigger": 628,
      "file": "FCSOUTH1",
      "recipe": "work/maps/fc_south_look1.json"
+    },
+    {
+     "trigger": 217,
+     "file": "FCSOUTHL",
+     "recipe": "work/maps/fc_south_look0L.json"
     }
    ]
   },
@@ -369,7 +398,7 @@
       },
       {
        "from": 168,
-       "slot": 4,
+       "slot": 5,
        "pos": [
         -500,
         400
@@ -400,7 +429,7 @@
        }
       },
       {
-       "from": 95,
+       "from": 117,
        "slot": 0,
        "pos": [
         500,
@@ -433,7 +462,7 @@
       },
       {
        "from": 168,
-       "slot": 5,
+       "slot": 4,
        "pos": [
         -500,
         400
@@ -464,7 +493,7 @@
        }
       },
       {
-       "from": 117,
+       "from": 95,
        "slot": 0,
        "pos": [
         500,
@@ -536,7 +565,7 @@
       },
       {
        "from": 168,
-       "slot": 4,
+       "slot": 5,
        "pos": [
         -500,
         400
@@ -567,7 +596,7 @@
        }
       },
       {
-       "from": 95,
+       "from": 117,
        "slot": 0,
        "pos": [
         500,
@@ -600,7 +629,7 @@
       },
       {
        "from": 168,
-       "slot": 5,
+       "slot": 4,
        "pos": [
         -500,
         400
@@ -631,7 +660,7 @@
        }
       },
       {
-       "from": 117,
+       "from": 95,
        "slot": 0,
        "pos": [
         500,
@@ -702,6 +731,78 @@
        }
       },
       {
+       "from": 221,
+       "slot": 0,
+       "pos": [
+        0,
+        450
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 6,
+        "hp": 6380,
+        "current_hp": 6380,
+        "mp": 5280,
+        "current_mp": 5280,
+        "offense": 715,
+        "defense": 374,
+        "speed": 418,
+        "brain": 165
+       }
+      },
+      {
+       "from": 3,
+       "slot": 0,
+       "pos": [
+        0,
+        450
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 7
+       }
+      },
+      {
        "from": 143,
        "slot": 0,
        "pos": [
@@ -730,7 +831,7 @@
           0
          ]
         ],
-        "script": 6
+        "script": 8
        }
       },
       {
@@ -762,7 +863,7 @@
           0
          ]
         ],
-        "script": 7
+        "script": 9
        }
       },
       {
@@ -794,112 +895,7 @@
           0
          ]
         ],
-        "script": 8
-       }
-      },
-      {
-       "from": 247,
-       "slot": 5,
-       "pos": [
-        -600,
-        250
-       ],
-       "rotation": 0,
-       "stay": false,
-       "set": {
-        "follow_mode": 1,
-        "tracking_range": 0,
-        "ai_sections": [
-         0,
-         -1,
-         -1,
-         -1,
-         -1,
-         -1,
-         -1,
-         -1
-        ],
-        "waypoints": [
-         [
-          40,
-          0,
-          0
-         ]
-        ],
-        "script": 9
-       }
-      },
-      {
-       "from": 31,
-       "slot": 0,
-       "pos": [
-        0,
-        600
-       ],
-       "rotation": 0,
-       "stay": false,
-       "set": {
-        "follow_mode": 1,
-        "tracking_range": 0,
-        "ai_sections": [
-         0,
-         -1,
-         -1,
-         -1,
-         -1,
-         -1,
-         -1,
-         -1
-        ],
-        "waypoints": [
-         [
-          40,
-          0,
-          0
-         ]
-        ],
-        "script": 10,
-        "hp": 4000,
-        "current_hp": 4000,
-        "mp": 3500,
-        "current_mp": 3500,
-        "offense": 520,
-        "defense": 280,
-        "speed": 260,
-        "brain": 250,
-        "bits": 2400
-       }
-      },
-      {
-       "from": 129,
-       "slot": 0,
-       "pos": [
-        600,
-        250
-       ],
-       "rotation": 0,
-       "stay": false,
-       "set": {
-        "follow_mode": 1,
-        "tracking_range": 0,
-        "ai_sections": [
-         0,
-         -1,
-         -1,
-         -1,
-         -1,
-         -1,
-         -1,
-         -1
-        ],
-        "waypoints": [
-         [
-          40,
-          0,
-          0
-         ]
-        ],
-        "script": 11
+        "script": 10
        }
       }
      ]
@@ -942,6 +938,78 @@
        }
       },
       {
+       "from": 221,
+       "slot": 0,
+       "pos": [
+        0,
+        450
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 6,
+        "hp": 6380,
+        "current_hp": 6380,
+        "mp": 5280,
+        "current_mp": 5280,
+        "offense": 715,
+        "defense": 374,
+        "speed": 418,
+        "brain": 165
+       }
+      },
+      {
+       "from": 3,
+       "slot": 0,
+       "pos": [
+        0,
+        450
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 7
+       }
+      },
+      {
        "from": 143,
        "slot": 0,
        "pos": [
@@ -970,7 +1038,7 @@
           0
          ]
         ],
-        "script": 6
+        "script": 8
        }
       },
       {
@@ -1002,7 +1070,7 @@
           0
          ]
         ],
-        "script": 7
+        "script": 9
        }
       },
       {
@@ -1034,112 +1102,7 @@
           0
          ]
         ],
-        "script": 8
-       }
-      },
-      {
-       "from": 247,
-       "slot": 5,
-       "pos": [
-        -600,
-        250
-       ],
-       "rotation": 0,
-       "stay": false,
-       "set": {
-        "follow_mode": 1,
-        "tracking_range": 0,
-        "ai_sections": [
-         0,
-         -1,
-         -1,
-         -1,
-         -1,
-         -1,
-         -1,
-         -1
-        ],
-        "waypoints": [
-         [
-          40,
-          0,
-          0
-         ]
-        ],
-        "script": 9
-       }
-      },
-      {
-       "from": 31,
-       "slot": 0,
-       "pos": [
-        0,
-        600
-       ],
-       "rotation": 0,
-       "stay": false,
-       "set": {
-        "follow_mode": 1,
-        "tracking_range": 0,
-        "ai_sections": [
-         0,
-         -1,
-         -1,
-         -1,
-         -1,
-         -1,
-         -1,
-         -1
-        ],
-        "waypoints": [
-         [
-          40,
-          0,
-          0
-         ]
-        ],
-        "script": 10,
-        "hp": 4000,
-        "current_hp": 4000,
-        "mp": 3500,
-        "current_mp": 3500,
-        "offense": 520,
-        "defense": 280,
-        "speed": 260,
-        "brain": 250,
-        "bits": 2400
-       }
-      },
-      {
-       "from": 129,
-       "slot": 0,
-       "pos": [
-        600,
-        250
-       ],
-       "rotation": 0,
-       "stay": false,
-       "set": {
-        "follow_mode": 1,
-        "tracking_range": 0,
-        "ai_sections": [
-         0,
-         -1,
-         -1,
-         -1,
-         -1,
-         -1,
-         -1,
-         -1
-        ],
-        "waypoints": [
-         [
-          40,
-          0,
-          0
-         ]
-        ],
-        "script": 11
+        "script": 10
        }
       }
      ]
@@ -1182,11 +1145,11 @@
        }
       },
       {
-       "from": 221,
-       "slot": 0,
+       "from": 247,
+       "slot": 5,
        "pos": [
-        0,
-        450
+        -600,
+        250
        ],
        "rotation": 0,
        "stay": false,
@@ -1214,11 +1177,11 @@
        }
       },
       {
-       "from": 3,
+       "from": 31,
        "slot": 0,
        "pos": [
         0,
-        450
+        600
        ],
        "rotation": 0,
        "stay": false,
@@ -1242,7 +1205,48 @@
           0
          ]
         ],
-        "script": 7
+        "script": 7,
+        "hp": 4000,
+        "current_hp": 4000,
+        "mp": 3500,
+        "current_mp": 3500,
+        "offense": 520,
+        "defense": 280,
+        "speed": 260,
+        "brain": 250,
+        "bits": 2400
+       }
+      },
+      {
+       "from": 129,
+       "slot": 0,
+       "pos": [
+        600,
+        250
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 8
        }
       },
       {
@@ -1274,12 +1278,12 @@
           0
          ]
         ],
-        "script": 8
+        "script": 9
        }
       },
       {
-       "from": 153,
-       "slot": 4,
+       "from": 19,
+       "slot": 0,
        "pos": [
         500,
         400
@@ -1306,12 +1310,12 @@
           0
          ]
         ],
-        "script": 9
+        "script": 10
        }
       },
       {
-       "from": 19,
-       "slot": 0,
+       "from": 153,
+       "slot": 4,
        "pos": [
         -500,
         400
@@ -1338,7 +1342,7 @@
           0
          ]
         ],
-        "script": 10
+        "script": 11
        }
       },
       {
@@ -1370,7 +1374,7 @@
           0
          ]
         ],
-        "script": 11
+        "script": 12
        }
       }
      ]
@@ -1413,11 +1417,11 @@
        }
       },
       {
-       "from": 221,
-       "slot": 0,
+       "from": 247,
+       "slot": 5,
        "pos": [
-        0,
-        450
+        -600,
+        250
        ],
        "rotation": 0,
        "stay": false,
@@ -1445,11 +1449,11 @@
        }
       },
       {
-       "from": 3,
+       "from": 31,
        "slot": 0,
        "pos": [
         0,
-        450
+        600
        ],
        "rotation": 0,
        "stay": false,
@@ -1473,7 +1477,48 @@
           0
          ]
         ],
-        "script": 7
+        "script": 7,
+        "hp": 4000,
+        "current_hp": 4000,
+        "mp": 3500,
+        "current_mp": 3500,
+        "offense": 520,
+        "defense": 280,
+        "speed": 260,
+        "brain": 250,
+        "bits": 2400
+       }
+      },
+      {
+       "from": 129,
+       "slot": 0,
+       "pos": [
+        600,
+        250
+       ],
+       "rotation": 0,
+       "stay": false,
+       "set": {
+        "follow_mode": 1,
+        "tracking_range": 0,
+        "ai_sections": [
+         0,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1,
+         -1
+        ],
+        "waypoints": [
+         [
+          40,
+          0,
+          0
+         ]
+        ],
+        "script": 8
        }
       },
       {
@@ -1505,12 +1550,12 @@
           0
          ]
         ],
-        "script": 8
+        "script": 9
        }
       },
       {
-       "from": 153,
-       "slot": 4,
+       "from": 19,
+       "slot": 0,
        "pos": [
         500,
         400
@@ -1537,12 +1582,12 @@
           0
          ]
         ],
-        "script": 9
+        "script": 10
        }
       },
       {
-       "from": 19,
-       "slot": 0,
+       "from": 153,
+       "slot": 4,
        "pos": [
         -500,
         400
@@ -1569,7 +1614,7 @@
           0
          ]
         ],
-        "script": 10
+        "script": 11
        }
       },
       {
@@ -1601,7 +1646,7 @@
           0
          ]
         ],
-        "script": 11
+        "script": 12
        }
       }
      ]
@@ -2166,13 +2211,17 @@
       "script": 5,
       "hp": 9999,
       "current_hp": 9999,
-      "mp": 8000,
-      "current_mp": 8000,
-      "offense": 950,
-      "defense": 850,
-      "speed": 800,
-      "brain": 850,
-      "bits": 6000
+      "mp": 9999,
+      "current_mp": 9999,
+      "offense": 999,
+      "defense": 999,
+      "speed": 999,
+      "brain": 999,
+      "bits": 6000,
+      "prio0": 15,
+      "prio1": 35,
+      "prio2": 5,
+      "prio3": 45
      }
     }
    ],
@@ -2214,13 +2263,17 @@
         "script": 5,
         "hp": 9999,
         "current_hp": 9999,
-        "mp": 8000,
-        "current_mp": 8000,
-        "offense": 950,
-        "defense": 850,
-        "speed": 800,
-        "brain": 850,
-        "bits": 6000
+        "mp": 9999,
+        "current_mp": 9999,
+        "offense": 999,
+        "defense": 999,
+        "speed": 999,
+        "brain": 999,
+        "bits": 6000,
+        "prio0": 15,
+        "prio1": 35,
+        "prio2": 5,
+        "prio3": 45
        }
       }
      ]
@@ -2232,7 +2285,37 @@
    "file": "DATAARENA",
    "map": "work/out/final_area/DATAARENA",
    "script": "work/maps/DATAARENA.dws",
-   "name": "Data Arena"
+   "name": "Data Arena",
+   "coll_cells": [
+    {
+     "value": 60,
+     "note": "a band across the floor 500 in front of the arrival (z -1200 .. -1000): Diaboromon waits at the back; stepping on it he walks to the middle and the fight starts (DATAARENA.dws section 60; the user, 2026-11-14)",
+     "cells": [[34, 60, 32, 2]]
+    }
+   ]
+  },
+  {
+   "screen": 244,
+   "file": "LIBRARY",
+   "map": "work/out/library_room/LIBRARY",
+   "name": "Library",
+   "script": "work/out/library_20261112/scripts/LIBRARY.dws",
+   "npcs": [
+    {
+     "from": 209,
+     "slot": 1,
+     "pos": [
+      -320,
+      255
+     ],
+     "rotation": 3072,
+     "set": {
+      "script": 5,
+      "follow_mode": 2,
+      "tracking_range": 1600
+     }
+    }
+   ]
   }
  ],
  "links": [
@@ -2514,6 +2597,14 @@
   {
    "screen": 216,
    "script": "work/maps/item_shop.dws"
+  },
+  {
+   "screen": 223,
+   "script": "work/maps/greymon_house.dws"
+  },
+  {
+   "screen": 209,
+   "script": "work/out/library_20261112/scripts/gabumon_room.dws"
   }
  ],
  "npc_overlays": [
@@ -2693,7 +2784,7 @@
    }
   },
   {
-   "note": "Diaboromon on Jijimon's roof (crate house, plaza 168-173) from 9 Battle Tower wins (798; the user, 2026-10-20) until he vanishes (788: the Tamer pressed X by the house's right side, plaza.dws section 0x54; FCS01.dws's Diaboromon vision and the test menu's floors setter clear it) or is beaten (789), on any entrance (the user, 2026-10-21): record 1 (Sukamon, a night visitor) becomes Diaboromon (type 204), facing the camera, swaying in a loop (animation slot 0x06); talk 15 (no talk: current HP 0 keeps him out of the collision tests, so his box over the house never blocks the way to the dog house's door); pstat 0xDB says whether he is there (plaza.dws's head places him and skips Sukamon then)",
+   "note": "Diaboromon on Jijimon's roof (crate house, plaza 168-173) from 9 Battle Tower wins (798; the user, 2026-10-20) until he vanishes (788: the Tamer pressed X by the house's right side, plaza.dws section 0x54; FCS01.dws's Diaboromon vision and the test menu's floors setter clear it) or is beaten (789), on any entrance (the user, 2026-10-21): record 1 (Sukamon, a night visitor) becomes Diaboromon (type 204), facing the camera, swaying in a loop (animation slot 0x06); talk 15 (no talk: current HP 0 keeps him out of the collision tests, so his box over the house never blocks the way to the dog house's door); pstat 0xDB says whether he is there (plaza.dws's head places him and skips Sukamon then) From 9 wins whether or not the Infermon -> Diaboromon vision has been seen (it waited for it, 783, from 2026-11-10: 'The player is able to see diaboromon before the evolution scene'; the vision moved to 10 wins on 2026-11-12 and the user said '9 is fine').",
    "screens": [
     168,
     173
@@ -2744,7 +2835,7 @@
    }
   },
   {
-   "note": "the same on the dog house (plaza 174-179), on its ridge, higher up",
+   "note": "the same on the dog house (plaza 174-179), on its ridge, higher up From 9 wins whether or not the Infermon -> Diaboromon vision has been seen (it waited for it, 783, from 2026-11-10: 'The player is able to see diaboromon before the evolution scene'; the vision moved to 10 wins on 2026-11-12 and the user said '9 is fine').",
    "screens": [
     174,
     179
@@ -2795,7 +2886,7 @@
    }
   },
   {
-   "note": "his reveal on the crate house: the same record when he is there and the Tamer comes in from the Green Gym (112) or the market (180-203) and the reveal has not been shown in this appearance (767; set with 788 when he vanishes, cleared with it): pstat 0xDC = 1 makes plaza.dws's section 0xFE move the camera to him while he plays his victory animation (0x0B)",
+   "note": "his reveal on the crate house: the same record when he is there and the Tamer comes in from the Green Gym (112) or the market (180-203) and the reveal has not been shown in this appearance (767; set with 788 when he vanishes, cleared with it): pstat 0xDC = 1 makes plaza.dws's section 0xFE move the camera to him while he plays his victory animation (0x0B) From 9 wins whether or not the Infermon -> Diaboromon vision has been seen (it waited for it, 783, from 2026-11-10: 'The player is able to see diaboromon before the evolution scene'; the vision moved to 10 wins on 2026-11-12 and the user said '9 is fine').",
    "screens": [
     168,
     173
@@ -2853,7 +2944,7 @@
    ]
   },
   {
-   "note": "his reveal on the dog house: the same record when he is there and the Tamer comes in from the Green Gym (112) or the market (180-203) and the reveal has not been shown in this appearance (767; set with 788 when he vanishes, cleared with it): pstat 0xDC = 1 makes plaza.dws's section 0xFE move the camera to him while he plays his victory animation (0x0B)",
+   "note": "his reveal on the dog house: the same record when he is there and the Tamer comes in from the Green Gym (112) or the market (180-203) and the reveal has not been shown in this appearance (767; set with 788 when he vanishes, cleared with it): pstat 0xDC = 1 makes plaza.dws's section 0xFE move the camera to him while he plays his victory animation (0x0B) From 9 wins whether or not the Infermon -> Diaboromon vision has been seen (it waited for it, 783, from 2026-11-10: 'The player is able to see diaboromon before the evolution scene'; the vision moved to 10 wins on 2026-11-12 and the user said '9 is fine').",
    "screens": [
     174,
     179
@@ -3025,6 +3116,41 @@
    "params": {
     "RETAIL": 202
    }
+  },
+  {
+   "name": "LIBFRESH",
+   "script": "work/out/library_20261112/scripts/LIBFRESH.dws"
+  },
+  {
+   "name": "LIBROOKIE",
+   "script": "work/out/library_20261112/scripts/LIBROOKIE.dws"
+  },
+  {
+   "name": "LIBCHAMPA",
+   "script": "work/out/library_20261112/scripts/LIBCHAMPA.dws"
+  },
+  {
+   "name": "LIBCHAMPB",
+   "script": "work/out/library_20261112/scripts/LIBCHAMPB.dws"
+  },
+  {
+   "name": "LIBULT",
+   "script": "work/out/library_20261112/scripts/LIBULT.dws"
+  },
+  {
+   "name": "LIBMEGA",
+   "script": "work/out/library_20261112/scripts/LIBMEGA.dws"
+  },
+  {
+   "name": "GABUDAY",
+   "script": "work/out/library_20261112/scripts/GABUDAY.dws"
+  }
+ ],
+ "replace": [
+  {
+   "id": 214,
+   "script": "work/maps/arena_prizes.dws",
+   "_": "the arena's prize giver with the Mega Cup's prizes (G12)"
   }
  ],
  "daily_pstats": [

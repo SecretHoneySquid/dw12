@@ -1,32 +1,32 @@
-; Jijimon's house (screen 218) with Jijimon moved to File City south after the final boss (trigger 50,
-; TRIGGER_BEATEN_GAME_ONCE). g9 sends the screen's map head here instead of MAPHEAD.SCN section 0xDA, and the house's
-; events run from this copy of its script (178): the two places where Jijimon speaks without being talked to
-; (the save machine's first use, section 0x55; "You woke up...", section 0x14) leave him out once he has moved.
+; Jijimon's house (screen 218). g9 sends the screen's map head here instead of MAPHEAD.SCN section 0xDA, and the
+; house's events run from this copy of its script (178) with the residents' Battle Tower lines below. Jijimon stays
+; here after the final boss as in retail (the user, 2026-10-28: the meadow move of 2026-10-16 is undone, with its two
+; edits that left him out of the save machine's first use, 0x55, and "You woke up...", 0x14).
 ; $SCRIPT and $SCREEN are filled in by g9_maps.py.
+; Jijimon through the tower story (the user, 2026-10-28, "yes" 2026-11-09): his own lines once each at 1 / 3 / 7 wins
+; (triggers 630-632 seen) and when he is back (633); away from 8 wins (797) until Diaboromon is beaten (789). Away
+; only when the house is entered by its door: the lost-life and rescue scenes arrive at exit 1 (DOOA / MURD
+; setDeathMap) and need him (sections 0x47-0x49 in script 212), so pstat 0xD1 (the arrival exit, written by G9's
+; runMapHeadScript) == 1 keeps him there. The same in his bigger house (jijimon_house2.dws).
 
 section 0x100                       ; map head, as MAPHEAD.SCN section 0xDA
     SET_SCRIPT $SCRIPT $SCREEN
     SET_PSTAT 0xF5 0
     SET_BGM 0x1C
-    IF trigger(50) then @moved
+    IF trigger(797) and !trigger(789) and pstat[0xD1] != 1 then @jiji_away_load
     LOAD_DIGIMON 0x75               ; Jijimon
+@jiji_away_load:
     LOAD_DIGIMON 0x1E
     LOAD_DIGIMON 0x01
+    IF trigger(797) and !trigger(789) and pstat[0xD1] != 1 then @jiji_away_set
     SET_DIGIMON 0x75 0 0
-    SET_DIGIMON 0x1E 1 0
-    SET_DIGIMON 0x01 2 0
-    END_SECTION
-@moved:
-    LOAD_DIGIMON 0x1E
-    LOAD_DIGIMON 0x01
+@jiji_away_set:
     SET_DIGIMON 0x1E 1 0
     SET_DIGIMON 0x01 2 0
     END_SECTION
 
 ; (the edits below match by shape, not by English or offsets: the dialogue rewrite changes both)
 #lift-script 178 h
-#sub ~IF !trigger\(94\) else (@h_L_\w+)~IF !trigger(94) and !trigger(50) else \1~
-#sub ~(    UNSET_TRIGGER 1\n)(    BYTES 56 00 05 1d[^\n]*\n(?:    [^\n]*\n)*?    BYTES 56 00 05 00[^\n]*\n)~\1    IF trigger(50) then @h_woke_end\n\2@h_woke_end:\n~
 ; Tokomon (talk 6): Keramon from 4 wins, once his first gift is given (56; retail gives it when !56, !96 and
 ; pstat 0x12 < 10)
 #sub ~(section 0x6\n)~\1    IF !trigger(793) or trigger(789) then @toko_old\n    IF !trigger(56) and !trigger(96) and pstat[0x12] < 10 then @toko_old\n    SET_DIALOG_OWNER 0x06\n    TEXT "A day has twenty-four|hours. I used to count|them all."\n    TEXT "Now I only count the|ones until he wakes."\n    END_SECTION 0x00\n@toko_old:\n~
@@ -34,6 +34,13 @@ section 0x100                       ; map head, as MAPHEAD.SCN section 0xDA
 #sub ~(section 0x7\n)~\1    IF !trigger(790) or trigger(789) then @bota_old\n    IF !trigger(54) then @bota_old\n    SET_DIALOG_OWNER 0x07\n    TEXT "Tsunomon and Yuramon|are waiting for him too."\n    TEXT "We never even met him.|We miss him anyway."\n    END_SECTION 0x00\n@bota_old:\n~
 ; WaruMonzaemon's hint (the user, 2026-10-22; at 55 since 2026-10-26: 'Put Jijimon's hint at 55'): from 55
 ; prosperity, when WaruMonzaemon stands by the market's fountain, until his greeting there (720), once (719),
-; Jijimon mentions the stranger before his usual talk (the label before 'IF trigger(203)', where the meadow's copy,
-; FCS01.dws section 5, puts its city speech)
-#sub ~(@h_L_\w+:\n)(    IF trigger\(203\) else @h_L_\w+\n    JUMP_TO_FILE 210 51)~\1    IF pstat[0x01] >= 55 and !trigger(720) and !trigger(719) else @h_bear_no\n    SET_DIALOG_OWNER 0x05\n    TEXT "Oh, and a stranger in a|big bear suit came by,|asking all about you."\n    TEXT "He laughed the whole time.|Hmm... I didn't care for|that laugh one bit."\n    SET_TRIGGER 719\n@h_bear_no:\n\2~
+; Jijimon mentions the stranger before his usual talk (the label before 'IF trigger(203)')
+#sub ~(@h_L_\w+:\n)(    IF trigger\(203\) else @h_L_\w+\n    JUMP_TO_FILE 210 51)~\1    IF pstat[0x01] >= 55 and !trigger(720) and !trigger(719) else @h_bear_no\n    SET_DIALOG_OWNER 0x05\n    TEXT "Oh, and a stranger in a|big bear suit came by,|asking all about you."\n    TEXT "He knew your name before|I said it. Hmm... I didn't|care for that one bit."\n    SET_TRIGGER 719\n@h_bear_no:\n\2~
+; Jijimon's tower lines (after the hint, before his usual talk), each once, the highest stage first; each ends the talk
+#sub ~(@h_bear_no:\n)~\1    IF trigger(789) and !trigger(633) then @h_tw_back\n    IF trigger(796) and !trigger(632) then @h_tw_7\n    IF trigger(792) and !trigger(796) and !trigger(631) then @h_tw_3\n    IF trigger(790) and !trigger(792) and !trigger(630) then @h_tw_1\n    JUMP_TO @h_tw_end\n@h_tw_1:\n    SET_DIALOG_OWNER 0x05\n    TEXT "Have you seen the little|ones in town lately? The|baby Digimon, I mean."\n    TEXT "Their eyes have gone dark,|and they don't play anymore.|They just stare to the south."\n    TEXT "Hmm... It's probably nothing.|An old man worries too much."\n    SET_TRIGGER 630\n    END_SECTION 0x00\n@h_tw_3:\n    SET_DIALOG_OWNER 0x05\n    TEXT "I can't sleep these nights.|The ground hums, and the|whole city feels... wrong."\n    TEXT "Every time you climb that|tower, something out there|grows stronger. I'm sure of it."\n    TEXT "Please be careful."\n    SET_TRIGGER 631\n    END_SECTION 0x00\n@h_tw_7:\n    SET_DIALOG_OWNER 0x05\n    TEXT "I've lived in File City|longer than anyone, but I|can't stay here anymore."\n    TEXT "It's become too dangerous.|I'm going away for a while,|far from that crater."\n    TEXT "Look after the city for me.|And please... come back|in one piece."\n    SET_TRIGGER 632\n    END_SECTION 0x00\n@h_tw_back:\n    SET_DIALOG_OWNER 0x05\n    TEXT "I'm home! I heard what you|did down in that crater."\n    TEXT "The air feels clean again.|Thank you, truly. File City|owes you everything."\n    SET_TRIGGER 633\n    END_SECTION 0x00\n@h_tw_end:\n~
+; while he is away (see the head): "You woke up..." (0x14) keeps its recovery and skips his gesture and line; the save
+; machine's first use (0x55) skips his explanation (straight to its question)
+#sub ~(section 0x14\n(?:.*\n)*?    UNSET_TRIGGER 1\n)((?:.*\n)*?    END_SECTION 0x00\n)~\1    IF trigger(797) and !trigger(789) and pstat[0xD1] != 1 then @h_wake_away\n\2@h_wake_away:\n    END_SECTION 0x00\n~
+#sub ~(section 0x55\n)(    IF !trigger\(94\) else (@h_L_\w+)\n)~\1    IF trigger(797) and !trigger(789) and pstat[0xD1] != 1 then \3\n\2~
+; Tokomon / Keramon while Jijimon is away (before the lines above, which match the same section start)
+#sub ~(section 0x6\n)~\1    IF trigger(797) and !trigger(789) else @toko_away_no\n    IF !trigger(56) and !trigger(96) and pstat[0x12] < 10 then @toko_away_no\n    SET_DIALOG_OWNER 0x06\n    TEXT "Jijimon is gone. He packed|his things and ran."\n    TEXT "He knew what was coming.|The old ones always know."\n    END_SECTION 0x00\n@toko_away_no:\n~

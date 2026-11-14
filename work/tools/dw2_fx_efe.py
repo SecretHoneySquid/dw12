@@ -143,7 +143,11 @@ class Part:
         travel = spec.get("strip_travel")   # bone whose translation is removed (the carrier moves instead)
         self.rate = RATE * spec.get("speed", 1.0)      # DW2 frames per DW1 tick
         self.size = spec.get("size", 1.0)              # extra scale on the whole part
-        self.ticks = max(1, int(len(frames) / self.rate))
+        # skip: DW2 frames left out at the start (Terra Force's thrown ball starts formed, not gathering again);
+        # ticks: at most this many DW1 ticks (the ball gathering over his head ends when he throws it)
+        self.skip = spec.get("skip", 0)
+        self.ticks = max(1, int((len(frames) - self.skip) / self.rate))
+        self.ticks = min(self.ticks, spec.get("ticks", self.ticks))
         self.tracks = []
         keep = spec.get("bones")                       # optional subset of the model's bones (block size)
         for b, bone in enumerate(self.model.bones):
@@ -151,7 +155,7 @@ class Part:
                 continue
             series = []
             for t in range(self.ticks):
-                f = min(len(frames) - 1, int(round(t * self.rate)))
+                f = min(len(frames) - 1, int(round(self.skip + t * self.rate)))
                 r, p = world[f][b]
                 if travel is not None:
                     p = [a - c + c0 for a, c, c0 in zip(p, world[f][travel][1], world[0][travel][1])]
@@ -195,7 +199,7 @@ class Part:
 
     def state_at(self, t):
         """{entry id: flipbook frame} at DW1 tick t of the part (DW2's timer starts when the model is attached)."""
-        f = int(round((t + self.delay) * self.rate))
+        f = int(round(self.skip + (t + self.delay) * self.rate))
         return {e["id"]: (f // e["step"]) % len(e["frames"]) for e in self.texanim}
 
     def poly_source(self, p, state):
@@ -590,6 +594,15 @@ def gen_script(a, tech, parts, uvanims):
     a.ret()
     # --- controller
     a.label("ctrl_tick")
+    for f in sorted(f for f in by_frame if f < fire):   # parts before the fire frame (a charge: Terra Force's aura
+        a.ld_imm(f)                                     # and the ball gathering over his head); none in older techs,
+        a.br("ne", L, f"ctrl_pre_{f}")                  # whose script stays byte for byte the same
+        # a part copies the controller's transform, which ctrl_fire sets at the anchor; before that it was unset,
+        # and the ball gathered at the same spot whatever the anchor said (in game, 2026-10-31)
+        a.sub("BTL_initializeEFETransform")
+        for i in by_frame[f]:
+            a.call(f"spawn_part{i}")
+        a.label(f"ctrl_pre_{f}")
     a.ld_imm(fire)
     a.br("ge", L, "ctrl_fire")
     a.sub("BTL_faceTargetEntity")
@@ -603,7 +616,7 @@ def gen_script(a, tech, parts, uvanims):
     a.push_imm(sounds.get("fire", -1))
     a.sub("BTL_playEFESound")
     a.label("ctrl_events")
-    for f in sorted(by_frame):
+    for f in sorted(f for f in by_frame if f >= fire):
         a.ld_imm(f)
         a.br("ne", L, f"ctrl_after_{f}")
         for i in by_frame[f]:
@@ -643,6 +656,17 @@ def gen_script(a, tech, parts, uvanims):
     a.label("ctrl_draw")
     a.ret()
     # --- shared track routines (instance: 0x34 table base, 0x38 length, 0x3C TMD object, 0x40 table index)
+    if any(p.spec.get("hold_last") for p in parts):
+        # hold_last: a projectile's tracks that run to the end of its animation keep their last frame until it dies
+        # (Terra Force's ball ended 26 ticks after the throw, while it flies for up to 50)
+        a.label("trk_tick_hold")
+        a.ld_imm(0)
+        a.br("ne", ("g", "g_kill"), "trk_die")
+        a.ld(("l", 0x38))
+        a.br("le", L, "trk_hold_ret")
+        a.op("set", L)
+        a.label("trk_hold_ret")
+        a.ret()
     a.label("trk_tick_proj")               # tracks of a projectile die with it
     a.ld_imm(0)
     a.br("ne", ("g", "g_kill"), "trk_die")
@@ -720,7 +744,10 @@ def gen_script(a, tech, parts, uvanims):
         a.sub("BTL_initializeSubEffectInstructions")
         a.ret()
         a.label(f"part{i}_tick")
-        a.ld_imm(part.ticks + 1 if at != "projectile" else tech.get("timeout", 50))
+        # a projectile spawned before the fire frame waits at the anchor until then (Terra Force's ball gathers over
+        # his head and is thrown: one part, its model stored once)
+        hold = max(0, fire - (fire + part.spec.get("frame", 0) + part.delay)) if at == "projectile" else 0
+        a.ld_imm(part.ticks + 1 if at != "projectile" else tech.get("timeout", 50) + hold)
         a.br("gt", L, f"part{i}_die")
         for k, tr in enumerate(part.tracks):
             base = len(tables[0])
@@ -728,13 +755,61 @@ def gen_script(a, tech, parts, uvanims):
                 tables[c] += [tr["rows"][0][c]] + [r[c] for r in tr["rows"]]
             a.ld_imm(tr["start"] + 1)
             a.br("ne", L, f"part{i}_t{k}_skip")
+            keep_last = at == "projectile" and part.spec.get("hold_last") and tr["start"] + len(tr["rows"]) == part.ticks
             for obj in tr["objs"]:
                 a.call(f"spawn_o{obj}")
-                spawns.append((obj, base, len(tr["rows"]), at == "projectile"))
+                spawns.append((obj, base, len(tr["rows"]), "hold" if keep_last else at == "projectile"))
             a.label(f"part{i}_t{k}_skip")
         if at == "projectile":
+            if hold:
+                # held: a hit on the caster stops only the controller (BTL_removeMoveEffect: the sub-effect
+                # BTL_startEFE returned), so a ball not yet thrown goes with it; once thrown it flies on (2026-11-05,
+                # the user: "make it so it can be interrupted if the ball hasnt been fired yet")
+                a.ld_imm(hold)
+                a.br("ge", L, f"part{i}_thrown")
+                a.ld_imm(0)
+                a.br("lt", ("g", "inst_ctrl"), f"part{i}_die")
+                a.jmp(f"part{i}_ret")
+                a.label(f"part{i}_thrown")
             a.push_addr(("g", "g_tgt"))
             a.sub("BTL_copyTargetEntityPosition")
+            if tech.get("aim_middle"):
+                # also steer the height, toward the middle of the target's body, reached as it arrives:
+                # BTL_steerTransformTowardPoint turns it about y only, so Terra Force's ball, thrown from over his
+                # head, flew level over the target. dy = (middle - ball y) * speed / horizontal distance per tick
+                speed = tech.get("speed", 40)
+                a.push_addr(("g", "g_size"))
+                a.sub("BTL_getTargetDigimonSize")
+                a.ld(("g", "g_size1"))
+                a.op("set", ("g", "g_dy"))
+                a.set_imm(("g", "g_tmp"), -2)
+                a.ld(("g", "g_tmp"))
+                a.op("div", ("g", "g_dy"))          # -height / 2 (DW1 y is down)
+                a.ld(("g", "g_tgt1"))
+                a.op("add", ("g", "g_dy"))          # the middle's y
+                a.ld(("l", 0x08))
+                a.op("sub", ("g", "g_dy"))          # minus the ball's y
+                a.ld(("g", "g_tgt"))
+                a.op("set", ("g", "g_dv"))
+                a.ld(("l", 0x04))
+                a.op("sub", ("g", "g_dv"))
+                a.set_imm(("g", "g_dv1"), 0)
+                a.ld(("g", "g_tgt2"))
+                a.op("set", ("g", "g_dv2"))
+                a.ld(("l", 0x0C))
+                a.op("sub", ("g", "g_dv2"))
+                a.push_addr(("g", "g_len"))
+                a.push_addr(("g", "g_dv"))
+                a.sub("BTL_getVectorLength")
+                a.ld_imm(speed)
+                a.br("le", ("g", "g_len"), f"part{i}_aimed")   # within one tick of it: straight to the middle
+                a.ld_imm(speed)
+                a.op("mul", ("g", "g_dy"))
+                a.ld(("g", "g_len"))
+                a.op("div", ("g", "g_dy"))
+                a.label(f"part{i}_aimed")
+                a.ld(("g", "g_dy"))
+                a.op("add", ("l", 0x08))
             a.push_addr(("g", "g_tgt"))
             a.push_imm(tech.get("speed", 40))
             a.push_imm(tech.get("turn", 0x80))
@@ -762,7 +837,7 @@ def gen_script(a, tech, parts, uvanims):
         a.set_imm(("l", 0x34), base)
         a.set_imm(("l", 0x38), length)
         a.set_imm(("l", 0x3C), obj)
-        a.push_addr(("g", "trk_tick_proj" if proj else "trk_tick"))
+        a.push_addr(("g", "trk_tick_hold" if proj == "hold" else "trk_tick_proj" if proj else "trk_tick"))
         a.push_addr(("g", "trk_draw"))
         a.sub("BTL_initializeSubEffectInstructions")
         a.ret()
@@ -804,7 +879,8 @@ def build_block(xdir, dw1, techs_json, tech_id, no_limit=False):
     free = struct.pack("<i", -1) + bytes(INST_STRIDE - 4)
     a.dat("compat", compat_entries(dw1, tech["anchors"]))
     for name in ["g_ext", "g_ext1", "g_ext2", "g_line", "g_line1", "g_line2", "g_hit", "g_kill", "g_tmp",
-                 "g_size", "g_size1", "g_size2", "g_tgt", "g_tgt1", "g_tgt2"]:
+                 "g_size", "g_size1", "g_size2", "g_tgt", "g_tgt1", "g_tgt2"] \
+            + (["g_dy", "g_dv", "g_dv1", "g_dv2", "g_len"] if tech.get("aim_middle") else []):
         a.dat(name, bytes(4))
     a.dat("inst_init", free)
     a.dat("inst_ctrl", free)

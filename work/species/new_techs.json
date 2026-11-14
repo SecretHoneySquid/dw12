@@ -1,5 +1,12 @@
 {
-  "_comment": "dw12 new techs (ids 122-127, free bits of the 128-bit learned-tech field). Visuals are DW2 skill effect models converted by tools/dw2_fx_efe.py; parts: fx = DW2 fxFiles slot (cast0-2, hit0-2), at = caster | projectile | target, on = hit (spawned where the projectile hits), frame = ticks after fire_frame, speed = DW2 playback speed, size = extra scale, bones = subset of the model's bones (block size), merge_cluts = store a static texture once with the most used palette, strip_travel = DW2 bone whose movement the carrier takes over. anchors = EfeTechBoneOffset rows per template type (copied from a DW1 tech of that template). stats = MOVE_DATA row.",
+  "_comment": "dw12 new techs (ids 122-127, free bits of the 128-bit learned-tech field). Visuals are DW2 skill effect models converted by tools/dw2_fx_efe.py; parts: fx = DW2 fxFiles slot (cast0-2, hit0-2), at = caster | projectile | target, on = hit (spawned where the projectile hits), frame = ticks after fire_frame, speed = DW2 playback speed, size = extra scale, bones = subset of the model's bones (block size), merge_cluts = store a static texture once with the most used palette, strip_travel = DW2 bone whose movement the carrier takes over, hold_last = a projectile's tracks that run to the end of its animation keep their last frame until it hits or times out. anchors = EfeTechBoneOffset rows per template type (copied from a DW1 tech of that template). stats = MOVE_DATA row.",
+  "retail_changes": [
+    {"id": 39, "name": "Green Trap", "status": 3, "statusChance": 30, "retail": 55},
+    {"id": 17, "name": "Ice Statue", "status": 3, "statusChance": 25, "retail": 38},
+    {"id": 8, "name": "Thunder Justice", "status": 3, "statusChance": 20, "retail": 32},
+    {"id": 11, "name": "Megalo Spark", "status": 3, "statusChance": 20, "retail": 23}
+  ],
+  "_retail_changes": "2026-11-04, the user: 'While playing the game I have gotten double paralyzed 3-4 times, and triple once. That is just too much. We need to nerf it. Green Trap 30%, Ice statue, 25%, thunder justice 20%, megalospark 20%' (status 3 = stun, battle_main.c BTL_applyMoveStatus: 200-240 ticks; applied by g6_patch_sources.py in MOVE_DATA, so battles, the arena and Battle Mode all use them)",
   "techs": [
     {
       "id": 122,
@@ -325,6 +332,131 @@
           "on": "hit",
           "speed": 1.5,
           "merge_cluts": true
+        }
+      ]
+    },
+    {
+      "id": 112,
+      "name": "Terra Force",
+      "ja": "ガイアフォース",
+      "owner": "WarGreymon",
+      "dw2": 56,
+      "_note": "2026-10-31, the user: \"Replace powercrane with a really good move ... a new custom move like the others\". Takes over retail id 112 (High Electro Shocker: in no Digimon's list; ids 122-127 are all taken, more would change the save's learned-tech field). WarGreymon's own signature attack in DW2 (power 120, its strongest single-target attack). His animation (dw1_warg_anims.py terra_force, slot 0x34) raises the ball over his head and throws it at frame 26 (fire_frame). Parts: the ball as a projectile spawned at frame 3, held at the anchor over his head until the throw (dw2_fx_efe.py: a projectile spawned before the fire frame waits): DW2's gathering sparks, then the ball forming by frame ~20 and growing; a burst on the target. DW2's green aura at the caster's feet left out: the block (0x5000) has no room for it (ball + burst 0x4ea8). Sounds as Meltdown's charge, Heat Laser's shot and the fire techs' hit. In game (2026-10-31, tower floor 1): at size 2.2 the gathering spark sphere was wider than he is tall and the burst (size 4) filled a third of the screen: ball 1.6, burst 2.5, the anchor 850 up (the ball grows from the anchor while his hands stay about 680 up).",
+      "stats": {
+        "distance": 490000,
+        "power": 400,
+        "mp": 80,
+        "iframes": 1,
+        "range": 2,
+        "special": "Fire",
+        "status": 0,
+        "accuracy": 85,
+        "statusChance": 0
+      },
+      "anchors": [
+        {
+          "type": 12,
+          "bone": 0,
+          "offset": [
+            0,
+            -850,
+            -60
+          ],
+          "from": "over his head (MetalGreymon's type: the lookup key for WarGreymon)"
+        }
+      ],
+      "fire_frame": 26,
+      "speed": 30,
+      "timeout": 50,
+      "aim_middle": true,
+      "hit_box": [250, 700, 250],
+      "_hit_box": "2026-11-05, with the ball drawn on its carrier (_tracking): the ball is 339 across from its middle (size 0.8) and the default box 100, so it covered the target for ~28 VBlanks before the hit (in game, tower floor 1); the ball grows from about half size at the throw to full size 13 ticks later, so the box reaches its edge by the time it usually arrives (300 hit an enemy next to him as soon as it was thrown)",
+      "_interrupt_until_percent": "2026-11-04, the user: \"terra force needs to be cancelled if interrupted within 1/4th of the animation. So if 26% of the animation has been played, it's not interrupted\". 2026-11-05, after an armour (no hit reaction past 25 %): \"in the original, the ball is an entity that isnt cancelled at some point ... Take thunder justice\": a hit always knocks him back and stops the effect's main script as in retail (the ball, spawned at tick 3, flies on); hit within the first 25 % of the animation (10 of its 41 ticks) the whole effect stops, the ball too: g14_battle_patch_sources.py dw12CancelEarlyTech 2026-11-05: \"make it so it can be interrupted if the ball hasnt been fired yet. Seems like it still cant be cancelled\": no more percent; a hit stops the controller (retail) and the ball, while still held over his head, goes with it (dw2_fx_efe.py); once thrown it flies on. dw12CancelEarlyTech removed.",
+      "_aim_middle": "2026-11-04, the user: \"terra force doesnt go towards the enemy but above them\": the projectile steering turns the ball about y only, so from 850 up it flew level over the target; dw2_fx_efe.py now also steers its height toward the target's middle (Terra Force only: the other projectiles start at chest height)",
+      "sounds": {
+        "start": 22,
+        "fire": 17,
+        "hit": 16
+      },
+      "_size": "2026-11-04, the user (on making Terra Force his finisher): \"Let's make Terra Force the normal attack, and make the ball 50% smaller. Then make the ulti normal size.\": the ball 1.6 -> 0.8 (the finisher, id 110, keeps 1.6); the burst unchanged; 2026-11-05, the user: \"normal terra force should be smaller than the ult\": the burst on the target 1.8 -> 0.9 as well (the finisher keeps 1.8). Size scales only the look (the hit test is BTL_checkCollisionWithDefaultPower's own radius).",
+      "_tracking": "2026-11-05, the user: \"if the opponent is moving while terra force is used, it will spill fly out to the crowd while the attack still does damage. We need the ball to track to the enemy\": DW2's ball model flies forward by itself 14 ticks after the throw (1384 units by the end of its animation, times size: 2768 for the finisher), drawn ahead of the carrier along its facing; the carrier steers toward the target, so a turn swung the drawn ball out sideways while the unseen carrier hit (efe_sim.py --move-x). strip_travel 0: the carrier is the ball; hold_last: the ball keeps its last frame until the hit (its animation ended 26 ticks after the throw, the carrier flies up to 50).",
+      "parts": [
+        {
+          "fx": "cast1",
+          "at": "projectile",
+          "frame": -23,
+          "size": 0.8,
+          "speed": 0.8,
+          "strip_travel": 0,
+          "hold_last": true
+        },
+        {
+          "fx": "hit1",
+          "at": "target",
+          "on": "hit",
+          "size": 0.9
+        }
+      ]
+    },
+    {
+      "id": 110,
+      "name": "Terra Force",
+      "ja": "ガイアフォース",
+      "owner": "WarGreymon",
+      "dw2": 56,
+      "finisher": true,
+      "_note": "2026-11-04, the user, after his finisher (MetalGreymon's Giga Destroyer, 0x4F) got its launchers fixed: \"Maybe terra force should be his finisher then\", then \"Let's make Terra Force the normal attack, and make the ball 50% smaller. Then make the ulti normal size.\" His finisher (last in his list, slot 0x36, which plays the same animation as Terra Force's 0x34: species.json slot_same) on the last free retail id, 110 (Glacial Blast, an all-zero row), as a finisher (g6_patch_sources.py: stays in the finishers' range, never learned or on the tech chart): Terra Force (112) as it was before the smaller ball. Stats: Giga Destroyer's finisher row (power 215, MP 40, accuracy 100: the finisher formula, offense + power, defense ignored, times the charge) with Terra Force's distance and specialty (Fire).",
+      "stats": {
+        "distance": 490000,
+        "power": 215,
+        "mp": 40,
+        "iframes": 1,
+        "range": 2,
+        "special": "Fire",
+        "status": 0,
+        "accuracy": 100,
+        "statusChance": 0
+      },
+      "anchors": [
+        {
+          "type": 12,
+          "bone": 0,
+          "offset": [
+            0,
+            -850,
+            -60
+          ],
+          "from": "over his head (MetalGreymon's type: the lookup key for WarGreymon)"
+        }
+      ],
+      "fire_frame": 26,
+      "speed": 30,
+      "timeout": 50,
+      "aim_middle": true,
+      "hit_box": [500, 700, 500],
+      "_hit_box": "as Terra Force (112): the ball is 680 from its middle at size 1.6, the box twice 112's",
+      "_interrupt_until_percent": "as Terra Force (112): the finisher's charge (the aura, before the animation runs) is cancelled by a hit as every finisher's is; then a hit before the throw cancels the ball, a later one leaves it flying",
+      "_tracking": "as Terra Force (112): strip_travel 0 and hold_last, so the drawn ball is the carrier that steers to the target",
+      "sounds": {
+        "start": 22,
+        "fire": 17,
+        "hit": 16
+      },
+      "parts": [
+        {
+          "fx": "cast1",
+          "at": "projectile",
+          "frame": -23,
+          "size": 1.6,
+          "speed": 0.8,
+          "strip_travel": 0,
+          "hold_last": true
+        },
+        {
+          "fx": "hit1",
+          "at": "target",
+          "on": "hit",
+          "size": 1.8
         }
       ]
     }

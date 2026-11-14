@@ -20,6 +20,16 @@ Natural, grammatical, friendly English that reads like a well-localised late-90s
 - **Keep the tone.** Light, warm, a bit silly where the game is silly. No modern slang, no swearing, no memes.
 - **Leave good lines alone.** Only include boxes you actually change. A box that is already fine is not an edit.
 
+## Second pass: context first (2026-10-27)
+
+The first pass fixed grammar line by line and left lines that are grammatical but make no sense in their scene; the
+user, playing it: "Keep what they say, just make it make sense." So every box is read as part of its scene: who is
+speaking (the annotated copies `work/out/text/scripts_ctx/NNN.txt`, made by `work/tools/dw1_speakers.py`, name the
+Digimon behind each speaker id), to whom, what just happened (battles, warps, walks, menus and their jumps) and what
+comes next. A line has to answer what was said before it, use the right people (me / us / you, one or several) and
+match what the script does. Good lines stay as they are. Each batch's changes are logged with the reason in
+`work/out/text/review_v2/`.
+
 ## Names
 
 `work/out/text/glossary.txt` lists the Digimon, techniques, items, places and tournament cups. Digimon, technique,

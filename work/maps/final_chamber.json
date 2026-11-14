@@ -1,9 +1,9 @@
 {
- "note": "WaruMonzaemon's Rift Chamber (screen 242), built by work/tools/final_chamber.py from Quaternius's Modular Sci-Fi MegaKit (CC0, work/vendor/web_quaternius_scifi_megakit_oga). The user's pick of 2026-10-21 (the chamber mock-up): jump down the crater, land at the front, WaruMonzaemon guards the throne gate on the dais at the back; beaten, the gate opens to the Data Arena (243). Pieces: model metres (glTF: y up, -z = away from the camera), 'at' [x, z], 'y' height, 'yaw' degrees about +y, 's' scale (one number or [sx, sy, sz], applied before the turn); world = (x, -y, -z) * scale. 'tag' front: drawn again in front of characters (an overlay piece); 'variants': only in these looks. Cells, arrivals and the effects are in DW1 world units. 2026-10-21 v2 (the user: the way into the arena 'shouldn't be on the stairs but further up'): DW1 has no floor heights (characters walk at y = 0 over the picture), so the dais is a low platform (0.12 m: a character on it is drawn about 2 px low; at 1 m it was 19 of his 29 px) with a shallow ribbed ramp of steps; in the open look the ramp and the dais are walkable (its other edges blocked) and the warp to the arena (step-on 62) is in the gate's opening; arrival 1 (back from the arena) stands on the dais in front of the gate, arrival 2 (after the win) at the plate's far edge facing the gate. The sealed look blocks the ramp and the dais (WaruMonzaemon at the ramp's foot, the sealed text there).",
+ "note": "WaruMonzaemon's Rift Chamber (screen 242), built by work/tools/final_chamber.py from Quaternius's Modular Sci-Fi MegaKit (CC0, work/vendor/web_quaternius_scifi_megakit_oga). The user's pick of 2026-10-21 (the chamber mock-up): jump down the crater, land at the front, WaruMonzaemon guards the throne gate on the dais at the back; beaten, the gate opens to the Data Arena (243). Pieces: model metres (glTF: y up, -z = away from the camera), 'at' [x, z], 'y' height, 'yaw' degrees about +y, 's' scale (one number or [sx, sy, sz], applied before the turn); world = (x, -y, -z) * scale. 'tag' front: drawn again in front of characters (an overlay piece); 'variants': only in these looks. Cells, arrivals and the effects are in DW1 world units. 2026-10-21 v2 (the user: the way into the arena 'shouldn't be on the stairs but further up'): DW1 has no floor heights (characters walk at y = 0 over the picture), so the dais is a low platform (0.12 m: a character on it is drawn about 2 px low; at 1 m it was 19 of his 29 px) with a shallow ribbed ramp of steps; in the open look the ramp and the dais are walkable (its other edges blocked) and the warp to the arena (step-on 62) is in the gate's opening; arrival 1 (back from the arena) stands on the dais in front of the gate, arrival 2 (after the win) at the plate's far edge facing the gate. The sealed look blocks the ramp and the dais (WaruMonzaemon at the ramp's foot, the sealed text there). 2026-11-11 (the user: the fight's view showed the dark below the room and felt cramped): camera projection 1150 -> 1000 (about 13 % smaller), look [0, 520] -> [0, 420] (the room's near edge near the picture's bottom); CHAMBER.dws's fight centres the view between WaruMonzaemon and the partner. 2026-11-12 (the user: the landing still showed the dark below the room): the game centres the camera on the Tamer and stops it at the picture's edges, and the room's near edge is at picture row 424 of 512, so any view centred on a Tamer nearer than z -300 shows the void (at the old landing, z -1450, 88 of 240 rows); arrival 0 moved 200 further in, (0, -1450) -> (0, -1250) (still before the entrance band, z -1200, so the first meeting starts one step forward), and CHAMBER.dws's jump (section 0xFE) puts the camera on (0, -250) before the room fades in (the view's rows 181-420: the room's near edge just inside) and drops the partner beside the Tamer at (400, -1250) (the game puts him 200 behind, at the view's bottom edge); 'view' below is that camera, for the check pictures.",
  "kits": {"mega": "work/vendor/web_quaternius_scifi_megakit_oga/extracted/glTF"},
  "textures": "work/vendor/web_quaternius_scifi_megakit_oga/extracted/Textures",
  "scale": 220,
- "camera": {"pitch": 40, "dist": 10000, "projection": 1150, "width": 6, "height": 4, "look": [0, 520]},
+ "camera": {"pitch": 40, "dist": 10000, "projection": 1000, "width": 6, "height": 4, "look": [0, 420]},
  "lights_from": 98,
  "sound_bank": 17,
  "variants": {
@@ -136,14 +136,14 @@
   {"name": "open gate (step-on 62 in the gate's opening, from its frame's front: a script warp to 243:0, the arena's scene plays)", "value": 62, "rect": [-300, 1600, 300, 1800], "variants": ["open"], "force": true}
  ],
  "arrivals": [
-  {"name": "landing (from the crater's jump)", "x": 0, "z": -1450, "rotation": 2048, "target": [239, 3]},
+  {"name": "landing (from the crater's jump)", "x": 0, "z": -1250, "rotation": 2048, "target": [239, 3], "view": [0, -250]},
   {"name": "on the dais in front of the gate (back from the arena: DATAARENA's exit 0 -> 242:1)", "x": 0, "z": 1250, "rotation": 0, "target": [-1, -1]},
   {"name": "the plate's far edge facing the gate (after the win: CHAMBER.dws warps here)", "x": 0, "z": 220, "rotation": 2048, "target": [-1, -1]}
  ],
  "check": {
   "chars": [
-   {"name": "Tamer", "type": 0, "x": 0, "z": -1450, "rotation": 2048},
-   {"name": "partner (MetalGreymon; the game puts him 200 behind the Tamer, here moved aside to show both)", "type": 12, "x": -330, "z": -1650, "rotation": 2048},
+   {"name": "Tamer", "type": 0, "x": 0, "z": -1250, "rotation": 2048},
+   {"name": "partner (MetalGreymon; the game puts him 200 behind the Tamer, CHAMBER.dws's jump drops him beside him since 2026-11-12)", "type": 12, "x": 400, "z": -1250, "rotation": 2048},
    {"name": "WaruMonzaemon", "type": 70, "x": 0, "z": 330, "rotation": 0, "recolour": "waru_purple", "variants": ["sealed"]}
   ],
   "behind_column": {"type": 0, "x": -1870, "z": -240, "rotation": 1024},

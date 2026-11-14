@@ -40,6 +40,10 @@ section 0xFE                        ; after a script's warp into this room: a fi
     JUMP_AND_LINK @clear_versions
     JUMP_TO @fe_party
 @fe_fight:
+    BYTES 4d fc 00 08               ; ENTITY_SET_ROTATION partner 2048: facing the ring's far side, where the opponents
+    BYTES 4d fd 00 08               ; stand, and the Tamer too (the user, 2026-11-10: the partner faced away from them;
+    WAIT_FOR_ENTITY 0xFC            ; the warp's arrival turns only the Tamer; exit 1 is (0, -900) at rotation 2048)
+    WAIT_FOR_ENTITY 0xFD
     SET_DIALOG_OWNER 0x05
     TEXT "Floor {04D8}! Fight!"
     SET_TRIGGER 1                   ; a story battle: no fleeing
@@ -78,7 +82,7 @@ section 55                          ; the ring around the middle (step-on): the 
 section 5                           ; the host: floors cleared, then the floor menu
     JUMP_AND_LINK @count
     SET_DIALOG_OWNER 0x05
-    TEXT "Hahaha! Welcome to my|Battle Tower! Ten floors,|and they only get harder."
+    TEXT "Welcome to my Battle|Tower. Ten floors, and|they only get harder."
     IF pstat[0xD9] == 10 else @not_all
     TEXT "You cleared all ten floors!|Fight on any floor you like."
     JUMP_TO @pick
@@ -105,7 +109,7 @@ section 5                           ; the host: floors cleared, then the floor m
     SELECT @f10 @page1 @bye "Floor 10|Floors 1 to 3|Leave"
 @bye:
     SET_DIALOG_OWNER 0x05
-    TEXT "Come back any time.|Hahaha!"
+    TEXT "Come back any time.|I'll be here."
     END_SECTION
 
 ; a floor: open when the one below is cleared
@@ -165,57 +169,69 @@ section 5                           ; the host: floors cleared, then the floor m
     TEXT "Then step into the ring!"
     JUMP_TO @go                     ; the floor's arena version, then the warp (generated)
 @won:
-; a win: the floor's trigger and a first-time bonus of 100 Bits a floor
+; a win: the floor's trigger and a first-time bonus: 5,000 Bits on floor 1, 2,000 more on each floor after it
+; (floor 10: 23,000; the user, 2026-10-28: "should be 5k and increasing by 2k each floor"; was 100 a floor);
+; pstat 0xD6 holds it in thousands for the message
     SWITCH 0xD8 @w1 @w1 @w2 @w3 @w4 @w5 @w6 @w7 @w8 @w9 @w10
 @w1:
     IF trigger(790) then @again
     SET_TRIGGER 790
-    BYTES 2a 00 64 00 00 00         ; ADD_MONEY 100
+    BYTES 2a 00 88 13 00 00         ; ADD_MONEY 5000
+    SET_PSTAT 0xD6 5
     JUMP_TO @cleared
 @w2:
     IF trigger(791) then @again
     SET_TRIGGER 791
-    BYTES 2a 00 c8 00 00 00         ; ADD_MONEY 200
+    BYTES 2a 00 58 1b 00 00         ; ADD_MONEY 7000
+    SET_PSTAT 0xD6 7
     JUMP_TO @cleared
 @w3:
     IF trigger(792) then @again
     SET_TRIGGER 792
-    BYTES 2a 00 2c 01 00 00         ; ADD_MONEY 300
+    BYTES 2a 00 28 23 00 00         ; ADD_MONEY 9000
+    SET_PSTAT 0xD6 9
     JUMP_TO @cleared
 @w4:
     IF trigger(793) then @again
     SET_TRIGGER 793
-    BYTES 2a 00 90 01 00 00         ; ADD_MONEY 400
+    BYTES 2a 00 f8 2a 00 00         ; ADD_MONEY 11000
+    SET_PSTAT 0xD6 11
     JUMP_TO @cleared
 @w5:
     IF trigger(794) then @again
     SET_TRIGGER 794
-    BYTES 2a 00 f4 01 00 00         ; ADD_MONEY 500
+    BYTES 2a 00 c8 32 00 00         ; ADD_MONEY 13000
+    SET_PSTAT 0xD6 13
     JUMP_TO @cleared
 @w6:
     IF trigger(795) then @again
     SET_TRIGGER 795
-    BYTES 2a 00 58 02 00 00         ; ADD_MONEY 600
+    BYTES 2a 00 98 3a 00 00         ; ADD_MONEY 15000
+    SET_PSTAT 0xD6 15
     JUMP_TO @cleared
 @w7:
     IF trigger(796) then @again
     SET_TRIGGER 796
-    BYTES 2a 00 bc 02 00 00         ; ADD_MONEY 700
+    BYTES 2a 00 68 42 00 00         ; ADD_MONEY 17000
+    SET_PSTAT 0xD6 17
     JUMP_TO @cleared
 @w8:
     IF trigger(797) then @again
     SET_TRIGGER 797
-    BYTES 2a 00 20 03 00 00         ; ADD_MONEY 800
+    BYTES 2a 00 38 4a 00 00         ; ADD_MONEY 19000
+    SET_PSTAT 0xD6 19
     JUMP_TO @cleared
 @w9:
     IF trigger(798) then @again
     SET_TRIGGER 798
-    BYTES 2a 00 84 03 00 00         ; ADD_MONEY 900
+    BYTES 2a 00 08 52 00 00         ; ADD_MONEY 21000
+    SET_PSTAT 0xD6 21
     JUMP_TO @cleared
 @w10:
     IF trigger(799) then @again
     SET_TRIGGER 799
-    BYTES 2a 00 e8 03 00 00         ; ADD_MONEY 1000
+    BYTES 2a 00 d8 59 00 00         ; ADD_MONEY 23000
+    SET_PSTAT 0xD6 23
     SET_DIALOG_OWNER 0x05
     TEXT "You cleared the top floor!|All ten floors are yours."
     JUMP_TO @prize
@@ -224,7 +240,7 @@ section 5                           ; the host: floors cleared, then the floor m
     TEXT "Floor {04D8} cleared!|The next floor is open."
 @prize:
     SET_DIALOG_OWNER 0xFF
-    TEXT "Got {04D8}00 Bits!"
+    TEXT "Got {04D6},000 Bits!"
     JUMP_TO @reset
 @again:
     SET_DIALOG_OWNER 0x05
@@ -286,52 +302,52 @@ section 5                           ; the host: floors cleared, then the floor m
     SWITCH 0xD8 @head_end @hf1 @hf2 @hf3 @hf4 @hf5 @hf6 @hf7 @hf8 @hf9 @hf10
     JUMP_TO @head_end
 @hf1:
-    LOAD_DIGIMON 0x81
-    LOAD_DIGIMON 0x90
-    SET_DIGIMON 0x81 1 0          ; Greymon
-    SET_DIGIMON 0x90 2 0          ; Garurumon
-    JUMP_TO @head_end
-@hf2:
     LOAD_DIGIMON 0x83
     LOAD_DIGIMON 0xA8
-    SET_DIGIMON 0x83 3 0          ; Airdramon
-    SET_DIGIMON 0xA8 4 0          ; Kokatorimon
+    SET_DIGIMON 0x83 1 0          ; Airdramon
+    SET_DIGIMON 0xA8 2 0          ; Kokatorimon
+    JUMP_TO @head_end
+@hf2:
+    LOAD_DIGIMON 0x81
+    LOAD_DIGIMON 0x90
+    SET_DIGIMON 0x81 3 0          ; Greymon
+    SET_DIGIMON 0x90 4 0          ; Garurumon
     JUMP_TO @head_end
 @hf3:
-    LOAD_DIGIMON 0x84
-    LOAD_DIGIMON 0x9A
-    LOAD_DIGIMON 0xAF
-    SET_DIGIMON 0x9A 1 0          ; Ogremon
-    SET_DIGIMON 0xAF 2 0          ; Ninjamon
-    SET_DIGIMON 0x84 3 0          ; Tyrannomon
-    JUMP_TO @head_end
-@hf4:
-    LOAD_DIGIMON 0x82
-    LOAD_DIGIMON 0x85
-    LOAD_DIGIMON 0x8F
-    SET_DIGIMON 0x82 4 0          ; Devimon
-    SET_DIGIMON 0x85 5 0          ; Meramon
-    SET_DIGIMON 0x8F 6 0          ; Birdramon
-    JUMP_TO @head_end
-@hf5:
     LOAD_DIGIMON 0x94
     SET_DIGIMON 0x94 1 0          ; SkullGreymon
     JUMP_TO @head_end
-@hf6:
+@hf4:
     LOAD_DIGIMON 0xA2
     SET_DIGIMON 0xA2 2 0          ; Etemon
     JUMP_TO @head_end
+@hf5:
+    LOAD_DIGIMON 0x84
+    LOAD_DIGIMON 0x9A
+    LOAD_DIGIMON 0xAF
+    SET_DIGIMON 0x9A 3 0          ; Ogremon
+    SET_DIGIMON 0xAF 4 0          ; Ninjamon
+    SET_DIGIMON 0x84 5 0          ; Tyrannomon
+    JUMP_TO @head_end
+@hf6:
+    LOAD_DIGIMON 0x82
+    LOAD_DIGIMON 0x85
+    LOAD_DIGIMON 0x8F
+    SET_DIGIMON 0x82 1 0          ; Devimon
+    SET_DIGIMON 0x85 2 0          ; Meramon
+    SET_DIGIMON 0x8F 3 0          ; Birdramon
+    JUMP_TO @head_end
 @hf7:
-    LOAD_DIGIMON 0x95
+    LOAD_DIGIMON 0x89
     LOAD_DIGIMON 0xA1
-    SET_DIGIMON 0xA1 3 0          ; Giromon
-    SET_DIGIMON 0x95 4 0          ; MetalMamemon
+    SET_DIGIMON 0xA1 4 0          ; Giromon
+    SET_DIGIMON 0x89 5 0          ; Mamemon
     JUMP_TO @head_end
 @hf8:
     LOAD_DIGIMON 0x88
-    LOAD_DIGIMON 0x89
-    SET_DIGIMON 0x89 5 0          ; Mamemon
-    SET_DIGIMON 0x88 6 0          ; MetalGreymon
+    LOAD_DIGIMON 0x95
+    SET_DIGIMON 0x95 6 0          ; MetalMamemon
+    SET_DIGIMON 0x88 7 0          ; MetalGreymon
     JUMP_TO @head_end
 @hf9:
     LOAD_DIGIMON 0x5A
@@ -354,36 +370,36 @@ section 5                           ; the host: floors cleared, then the floor m
     SWITCH 0xD8 @fe_end @fp1 @fp2 @fp3 @fp4 @fp5 @fp6 @fp7 @fp8 @fp9 @fp10
     JUMP_TO @fe_end
 @fp1:
-    SET_PSTAT 0xFB 0x06          ; Greymon
-    SET_PSTAT 0xFC 0x07          ; Garurumon
+    SET_PSTAT 0xFB 0x06          ; Airdramon
+    SET_PSTAT 0xFC 0x07          ; Kokatorimon
     JUMP_TO @fe_fight
 @fp2:
-    SET_PSTAT 0xFB 0x08          ; Airdramon
-    SET_PSTAT 0xFC 0x09          ; Kokatorimon
+    SET_PSTAT 0xFB 0x08          ; Greymon
+    SET_PSTAT 0xFC 0x09          ; Garurumon
     JUMP_TO @fe_fight
 @fp3:
-    SET_PSTAT 0xFB 0x06          ; Ogremon
-    SET_PSTAT 0xFC 0x07          ; Ninjamon
-    SET_PSTAT 0xFD 0x08          ; Tyrannomon
-    JUMP_TO @fe_fight
-@fp4:
-    SET_PSTAT 0xFB 0x09          ; Devimon
-    SET_PSTAT 0xFC 0x0A          ; Meramon
-    SET_PSTAT 0xFD 0x0B          ; Birdramon
-    JUMP_TO @fe_fight
-@fp5:
     SET_PSTAT 0xFB 0x06          ; SkullGreymon
     JUMP_TO @fe_fight
-@fp6:
+@fp4:
     SET_PSTAT 0xFB 0x07          ; Etemon
     JUMP_TO @fe_fight
+@fp5:
+    SET_PSTAT 0xFB 0x08          ; Ogremon
+    SET_PSTAT 0xFC 0x09          ; Ninjamon
+    SET_PSTAT 0xFD 0x0A          ; Tyrannomon
+    JUMP_TO @fe_fight
+@fp6:
+    SET_PSTAT 0xFB 0x06          ; Devimon
+    SET_PSTAT 0xFC 0x07          ; Meramon
+    SET_PSTAT 0xFD 0x08          ; Birdramon
+    JUMP_TO @fe_fight
 @fp7:
-    SET_PSTAT 0xFB 0x08          ; Giromon
-    SET_PSTAT 0xFC 0x09          ; MetalMamemon
+    SET_PSTAT 0xFB 0x09          ; Giromon
+    SET_PSTAT 0xFC 0x0A          ; Mamemon
     JUMP_TO @fe_fight
 @fp8:
-    SET_PSTAT 0xFB 0x0A          ; Mamemon
-    SET_PSTAT 0xFC 0x0B          ; MetalGreymon
+    SET_PSTAT 0xFB 0x0B          ; MetalMamemon
+    SET_PSTAT 0xFC 0x0C          ; MetalGreymon
     JUMP_TO @fe_fight
 @fp9:
     SET_PSTAT 0xFB 0x06          ; WaruSeadramon
@@ -401,28 +417,28 @@ section 5                           ; the host: floors cleared, then the floor m
     SWITCH 0xD8 @ask @op1 @op2 @op3 @op4 @op5 @op6 @op7 @op8 @op9 @op10
     JUMP_TO @ask
 @op1:
-    TEXT "Floor 1: Greymon and|Garurumon! Ready?"
+    TEXT "Floor 1: Airdramon and|Kokatorimon! Ready?"
     JUMP_TO @ask
 @op2:
-    TEXT "Floor 2: Airdramon and|Kokatorimon! Ready?"
+    TEXT "Floor 2: Greymon and|Garurumon! Ready?"
     JUMP_TO @ask
 @op3:
-    TEXT "Floor 3: Ogremon, Ninjamon|and Tyrannomon! Ready?"
+    TEXT "Floor 3: SkullGreymon!|Ready?"
     JUMP_TO @ask
 @op4:
-    TEXT "Floor 4: Devimon, Meramon|and Birdramon! Ready?"
+    TEXT "Floor 4: Etemon!|Ready?"
     JUMP_TO @ask
 @op5:
-    TEXT "Floor 5: SkullGreymon!|Ready?"
+    TEXT "Floor 5: Ogremon, Ninjamon|and Tyrannomon! Ready?"
     JUMP_TO @ask
 @op6:
-    TEXT "Floor 6: Etemon!|Ready?"
+    TEXT "Floor 6: Devimon, Meramon|and Birdramon! Ready?"
     JUMP_TO @ask
 @op7:
-    TEXT "Floor 7: Giromon and|MetalMamemon! Ready?"
+    TEXT "Floor 7: Giromon and|Mamemon! Ready?"
     JUMP_TO @ask
 @op8:
-    TEXT "Floor 8: Mamemon and|MetalGreymon! Ready?"
+    TEXT "Floor 8: MetalMamemon|and MetalGreymon! Ready?"
     JUMP_TO @ask
 @op9:
     TEXT "Floor 9: WaruSeadramon,|Tekkamon and Digitamamon!|Ready?"
@@ -448,7 +464,7 @@ section 5                           ; the host: floors cleared, then the floor m
     SET_TRIGGER 776
     JUMP_TO @go_warp
 @gt5:
-    SET_TRIGGER 777
+    SET_TRIGGER 776
     JUMP_TO @go_warp
 @gt6:
     SET_TRIGGER 777
@@ -481,7 +497,7 @@ section 5                           ; the host: floors cleared, then the floor m
     SET_TRIGGER 785
     JUMP_TO @go_warp
 @gl5:
-    SET_TRIGGER 786
+    SET_TRIGGER 785
     JUMP_TO @go_warp
 @gl6:
     SET_TRIGGER 786

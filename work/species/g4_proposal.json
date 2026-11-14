@@ -751,9 +751,9 @@
     "0x2e",
     "0x2f",
     "0x28",
-    "0x18",
+    "0x70",
     "0x1b",
-    "0x4f"
+    "0x6e"
    ],
    "gains": {
     "hp": 5000,
@@ -763,7 +763,7 @@
     "speed": 600,
     "brain": 400
    },
-   "_note": "techs are placeholders compatible with MetalGreymon's effect anchors; DW2 moves come later",
+   "_note": "techs are placeholders compatible with MetalGreymon's effect anchors; DW2 moves come later. 2026-10-31: Power Crane (0x18) -> Terra Force (0x70, new_techs.json; the user: \"Replace powercrane with a really good move\"). 2026-11-04: the finisher Giga Destroyer (0x4f, MetalGreymon's) -> a finisher Terra Force (0x6e, new_techs.json; the user: \"Maybe terra force should be his finisher then\" ... \"make the ulti normal size\")",
    "_tree_2026_10_14": "stats were all six, like MetalGreymon's (listed first, so it won every tie: WarGreymon was unreachable)"
   },
   {
@@ -807,21 +807,20 @@
   {
    "type": 201,
    "name": "Tsumemon",
-   "level": "Fresh",
+   "level": "In-Training",
    "specialties": [
-    "Fire"
+    "Battle"
    ],
-   "template": 1,
+   "template": 16,
    "req": {},
    "to": [
     "Keramon"
    ],
    "techs": [
-    "0x71"
+    "0x76"
    ],
-   "gains_from": 1,
-   "_note": "G10 (user design 2026-10-16): a closed line from the secret egg (a Numemon that loses its last life, 20 %); skips In-Training (getFreshEvolutionTarget, g10_line_patch_sources.py). Specialty and tech: Botamon's (placeholders)",
-   "skips_level": true
+   "gains_from": 16,
+   "_note": "G10 (user design 2026-10-16), restaged 2026-11-12 (the user: Tsumemon is an In-Training): Kuramon -> Tsumemon at 6 hours, Tsumemon -> Keramon at 24 hours, fixed (Keramon's Rookie row scores 3 for any Tsumemon: getInTrainingEvolutionTarget). Template, tech and specialty as Dorimon's (Tsunomon's Bubble; placeholders). Was the line's Fresh on Botamon until 2026-11-12"
   },
   {
    "type": 202,
@@ -832,7 +831,22 @@
     "Air"
    ],
    "template": 31,
-   "req": {},
+   "req": {
+    "from": "Tsumemon",
+    "highest": [
+     "hp",
+     "mp",
+     "offense",
+     "defense",
+     "speed",
+     "brain"
+    ],
+    "care": ">=0",
+    "weight": 10
+   },
+   "_req": "2026-11-12 restage: Tsumemon -> Keramon is fixed. DW1's In-Training rule needs 3 of 4 points; this row gives any Tsumemon three (care >= 0, every stat may be the highest, from Tsumemon), whatever its weight. An empty row (the old fixed Fresh evolution) would leave a Tsumemon In-Training for ever",
+   "skips_level": true,
+   "_skips_level": "Keramon is the one Rookie that skips Champion: Keramon -> Infermon (Ultimate) (the user, 2026-11-10)",
    "to": [
     "Infermon"
    ],
@@ -852,7 +866,10 @@
   {
    "type": 203,
    "name": "Infermon",
-   "level": "Champion",
+   "level": "Ultimate",
+   "_level": "2026-11-12 restage: Ultimate (was Champion): reached from the Rookie Keramon; as a level-5 form it gets DW1's +96 h lifetime on arrival; its evolution to Diaboromon is checked once per in-game day (g10_line_patch_sources.py)",
+   "skips_level": true,
+   "_skips_level": "Infermon -> Diaboromon: Ultimate -> Ultimate in DW1's levels (the mod's Megas are level 5; DW1 has no sixth level)",
    "specialties": [
     "Earth",
     "Battle",
@@ -888,13 +905,14 @@
     "0x64"
    ],
    "gains": {
-    "hp": 2000,
-    "mp": 2000,
-    "offense": 150,
-    "defense": 250,
-    "speed": 150,
-    "brain": 150
+    "hp": 4000,
+    "mp": 4000,
+    "offense": 400,
+    "defense": 500,
+    "speed": 400,
+    "brain": 400
    },
+   "_gains": "2026-11-12 (the user): Ultimate-sized (was 2000 / 2000 / 150 / 250 / 150 / 150 as a Champion)",
    "_note": "G10 (user design 2026-10-16): a closed line from the secret egg (a Numemon that loses its last life, 20 %); only from Keramon; every condition required (flag 0x20). Specialties and techs: Kuwagamon's (placeholders); gains proposed"
   },
   {
@@ -914,13 +932,13 @@
      "defense": 400,
      "brain": 400
     },
-    "care": "<=10",
-    "weight": 30,
     "bonus": {
      "happiness": "<0"
     },
-    "all": true
+    "all": true,
+    "daily": true
    },
+   "_req": "2026-11-12 (the user: 'diaboromon should be checked once per day and only look for the stats to 4000/400 and be unhappy. Not timing connected'): no care-mistake or weight condition (flag 0x40: both count as met), all of the stats and unhappy (flag 0x20, flag 0x02); checked at the first evolution check of each in-game day, at any age (g10_line_patch_sources.py: Infermon is level 5). Was: care <= 10, 25-35 kg, from 144 hours as a Champion",
    "to": [],
    "techs": [
     "0x2b",
@@ -947,6 +965,24 @@
     "brain": 600
    },
    "_note": "G10 (user design 2026-10-16): a closed line from the secret egg (a Numemon that loses its last life, 20 %); only from Infermon; every condition required (flag 0x20); unhappy = happiness below 0, the red face (flag 0x02). Specialties and techs: SkullGreymon's, its template since the playtest fixes (placeholders); gains proposed"
+  },
+  {
+   "type": 210,
+   "name": "Kuramon",
+   "level": "Fresh",
+   "specialties": [
+    "Fire"
+   ],
+   "template": 1,
+   "req": {},
+   "to": [
+    "Tsumemon"
+   ],
+   "techs": [
+    "0x71"
+   ],
+   "gains_from": 1,
+   "_note": "The Diaboromon line's Fresh (the user's restage, 2026-11-10 / 11-12): hatches from the G10 secret egg (a Numemon that loses its last life, 20 %), grows into Tsumemon at 6 hours (getFreshEvolutionTarget, g10_line_patch_sources.py). Specialty and tech: Botamon's (placeholders)"
   }
  ],
  "existing": {

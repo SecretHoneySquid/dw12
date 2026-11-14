@@ -1,5 +1,6 @@
 # Helpers for scripted edits of the DW1 decomp sources (used by g1_patch_sources.py / g3_patch_sources.py); set `root` first.
 import re
+import time
 from pathlib import Path
 
 root = Path(".")
@@ -11,7 +12,14 @@ def edit(rel, fn):
     t = fn(s)
     if t == s:
         raise SystemExit(f"{rel}: nothing changed")
-    p.write_text(t, encoding="utf-8")
+    for wait in (0.2, 0.5, 1, 2, 4, 0):   # Windows: a file another program has open for a moment (an editor's indexer,
+        try:                             # a virus scan) refuses the write: "Permission denied" (2026-10-28, twice)
+            p.write_text(t, encoding="utf-8")
+            return
+        except PermissionError:
+            if not wait:
+                raise
+            time.sleep(wait)
 
 
 def rep(s, old, new, count=1):

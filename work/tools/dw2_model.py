@@ -190,7 +190,8 @@ def main():
         anim = AnimFile((Path(xdir) / f"{row[3][anim_no // 10]:03X}.bin").read_bytes(), model.n)
         frames = anim.frames(anim_no % 10)
         mats = world_matrices(model, anim, frames[frame])
-        stem = f"dw2_{row[1].lower()}_a{anim_no}f{frame}"
+        # (DW2's short names hold a glyph decode_name prints as "?", e.g. "M?Garurumon", which Windows refuses in a file name)
+        stem = f"dw2_{''.join(c if c.isalnum() else '_' for c in row[1].lower())}_a{anim_no}f{frame}"
         nf = export_obj(model, mats, out, stem)
         print(f"{row[1]} (id {did:#x}): {model.n} bones, parents {model.parents()}, "
               f"anim {anim_no} has {len(frames)} frames; wrote {nf} faces to {Path(out) / stem}.obj")

@@ -1,5 +1,5 @@
 {
- "note": "The Battle Tower's floors (the user, 2026-10-20): 1-2 two Champions, 3-4 three Champions, 5-6 one Ultimate, 7-8 two Ultimates, 9 three Ultimates, 10 Machinedramon, Piximon and Megadramon. Each opponent is a retail enemy record (screen, slot: its stats, techniques and battle AI) as the game uses it in its own fight, 'set' overriding fields. A screen holds at most 8 NPC records, so the floors share four versions of the arena (g9 variants, picked at load by trigger 775-778, set just before the warp into a fight and cleared by section 0xFE). work/tools/tower_floors.py writes the registry's screen 241 NPCs / variants and the floor parts of work/maps/TOWER.dws from this file. Only enemy models with battle animations (slots 0x21-0x24) can fight: the story-only NPC_ANGEMON and NPC_MYOTISMON (30 / 33 animation slots) crashed loadBattleData, so floor 4 has Meramon (Drill Tunnel boss, stats raised) and floor 9 Digitamamon (MGEN99, stats lowered from 9999). From 9 wins (trigger 798; the user, 2026-10-20: it was 10 wins) the room is the purple look (work/out/tower_arena/BTOWERP, the user's pick of draft A, 2026-10-20): the floor menu sets the group's late trigger (784-787) instead, picking the purple copy of that version; 'late' is the host-only purple room.",
+ "note": "The Battle Tower's floors (the user, 2026-10-20; reordered by the user 2026-11-10: the old 2, 1, 5, 6, 3, 4, 7, 8, 9, 10, Mamemon and MetalMamemon swapped between 7 and 8): 1-2 two Champions, 3-4 one Ultimate, 5-6 three Champions, 7-8 two Ultimates, 9 three Ultimates, 10 Machinedramon, Piximon and Megadramon; the arena versions group floors 1-2, 3-5, 6-8, 9-10 (at most 7 opponents a version). Each opponent is a retail enemy record (screen, slot: its stats, techniques and battle AI) as the game uses it in its own fight, 'set' overriding fields. A screen holds at most 8 NPC records, so the floors share four versions of the arena (g9 variants, picked at load by trigger 775-778, set just before the warp into a fight and cleared by section 0xFE). work/tools/tower_floors.py writes the registry's screen 241 NPCs / variants and the floor parts of work/maps/TOWER.dws from this file. Only enemy models with battle animations (slots 0x21-0x24) can fight: the story-only NPC_ANGEMON and NPC_MYOTISMON (30 / 33 animation slots) crashed loadBattleData, so floor 4 has Meramon (Drill Tunnel boss, stats raised) and floor 9 Digitamamon (MGEN99, stats lowered from 9999). From 9 wins (trigger 798; the user, 2026-10-20: it was 10 wins) the room is the purple look (work/out/tower_arena/BTOWERP, the user's pick of draft A, 2026-10-20): the floor menu sets the group's late trigger (784-787) instead, picking the purple copy of that version; 'late' is the host-only purple room. SkullGreymon (floor 3): every stat 10 % above his retail record (the user, 2026-11-10: 'Buff skull greymon in the battletower 10% in all stats'; retail HP 5800, MP 4800, Off 650, Def 340, Spd 380, Brn 150).",
  "host": {
   "from": [
    151,
@@ -31,7 +31,8 @@
    "trigger": 776,
    "floors": [
     3,
-    4
+    4,
+    5
    ],
    "late_trigger": 785,
    "late_file": "BTOWERBP"
@@ -40,7 +41,6 @@
    "file": "BTOWERC",
    "trigger": 777,
    "floors": [
-    5,
     6,
     7,
     8
@@ -61,26 +61,7 @@
  ],
  "floors": {
   "1": {
-   "intro": "Floor 1: Greymon and|Garurumon! Ready?",
-   "foes": [
-    {
-     "name": "Greymon",
-     "from": [
-      168,
-      4
-     ]
-    },
-    {
-     "name": "Garurumon",
-     "from": [
-      95,
-      0
-     ]
-    }
-   ]
-  },
-  "2": {
-   "intro": "Floor 2: Airdramon and|Kokatorimon! Ready?",
+   "intro": "Floor 1: Airdramon and|Kokatorimon! Ready?",
    "foes": [
     {
      "name": "Airdramon",
@@ -98,8 +79,61 @@
     }
    ]
   },
+  "2": {
+   "intro": "Floor 2: Greymon and|Garurumon! Ready?",
+   "foes": [
+    {
+     "name": "Greymon",
+     "from": [
+      168,
+      4
+     ]
+    },
+    {
+     "name": "Garurumon",
+     "from": [
+      95,
+      0
+     ]
+    }
+   ]
+  },
   "3": {
-   "intro": "Floor 3: Ogremon, Ninjamon|and Tyrannomon! Ready?",
+   "intro": "Floor 3: SkullGreymon!|Ready?",
+   "foes": [
+    {
+     "name": "SkullGreymon",
+     "from": [
+      221,
+      0
+     ],
+     "set": {
+      "hp": 6380,
+      "current_hp": 6380,
+      "mp": 5280,
+      "current_mp": 5280,
+      "offense": 715,
+      "defense": 374,
+      "speed": 418,
+      "brain": 165
+     }
+    }
+   ]
+  },
+  "4": {
+   "intro": "Floor 4: Etemon!|Ready?",
+   "foes": [
+    {
+     "name": "Etemon",
+     "from": [
+      3,
+      0
+     ]
+    }
+   ]
+  },
+  "5": {
+   "intro": "Floor 5: Ogremon, Ninjamon|and Tyrannomon! Ready?",
    "foes": [
     {
      "name": "Ogremon",
@@ -124,8 +158,8 @@
     }
    ]
   },
-  "4": {
-   "intro": "Floor 4: Devimon, Meramon|and Birdramon! Ready?",
+  "6": {
+   "intro": "Floor 6: Devimon, Meramon|and Birdramon! Ready?",
    "foes": [
     {
      "name": "Devimon",
@@ -161,32 +195,8 @@
     }
    ]
   },
-  "5": {
-   "intro": "Floor 5: SkullGreymon!|Ready?",
-   "foes": [
-    {
-     "name": "SkullGreymon",
-     "from": [
-      221,
-      0
-     ]
-    }
-   ]
-  },
-  "6": {
-   "intro": "Floor 6: Etemon!|Ready?",
-   "foes": [
-    {
-     "name": "Etemon",
-     "from": [
-      3,
-      0
-     ]
-    }
-   ]
-  },
   "7": {
-   "intro": "Floor 7: Giromon and|MetalMamemon! Ready?",
+   "intro": "Floor 7: Giromon and|Mamemon! Ready?",
    "foes": [
     {
      "name": "Giromon",
@@ -196,22 +206,22 @@
      ]
     },
     {
-     "name": "MetalMamemon",
+     "name": "Mamemon",
      "from": [
-      153,
-      4
+      19,
+      0
      ]
     }
    ]
   },
   "8": {
-   "intro": "Floor 8: Mamemon and|MetalGreymon! Ready?",
+   "intro": "Floor 8: MetalMamemon|and MetalGreymon! Ready?",
    "foes": [
     {
-     "name": "Mamemon",
+     "name": "MetalMamemon",
      "from": [
-      19,
-      0
+      153,
+      4
      ]
     },
     {

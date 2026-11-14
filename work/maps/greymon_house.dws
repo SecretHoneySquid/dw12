@@ -1,0 +1,87 @@
+; Greymon's bigger house (screen 223, ROOM19), where MetalGreymon lives after the final boss (the head places him,
+; type 179, record 2, from trigger 50): he upgrades a Greymon, MetalGreymon or SkullGreymon partner into WarGreymon
+; (type 198), free and repeatable: a SkullGreymon always, a Greymon or MetalGreymon once MetalGreymon is in the
+; evolution chart (the raised flag, trigger 512 + 12 = 524: setDigimonRaised); the user, 2026-10-16 (PLAN.md), built
+; 2026-10-28. He is talked to through the Cross tile
+; in front of him (trigger 84: section 0x54, his retail nickname game; his record's talk 7 has no section). The
+; upgrade comes first there: a Greymon partner without MetalGreymon in the chart is asked to raise one first; a
+; WarGreymon partner and any other partner hear a line, then the nickname game as before. The evolution runs as
+; retail scripts start one (script 156's MetalMamemon): FADEOUT_HUD, pstat 0xFE = the type, Digimon routine 10
+; (EVOLUTION_TARGET = pstat 0xFE, partner state 13), a wait while it plays. g9 sends the screen's map head here
+; instead of MAPHEAD.SCN section 0xDF. The house's other events stay in the retail script (168): every other section
+; of it jumps there (JUMP_TO_FILE, as retail scripts share sections); 168 cannot be lifted whole (sections 0xA / 0xB
+; are data that decode as a jump that cannot move). $SCRIPT and $SCREEN are filled in by g9_maps.py.
+
+section 0x100                       ; map head, as MAPHEAD.SCN section 0xDF
+#lift 0 $SCREEN x
+#sub ~SET_SCRIPT 168 ~SET_SCRIPT $SCRIPT ~
+
+section 0xFE
+    JUMP_TO_FILE 168 0xFE
+section 0x51
+    JUMP_TO_FILE 168 0x51
+section 0x36
+    JUMP_TO_FILE 168 0x36
+section 0x3D
+    JUMP_TO_FILE 168 0x3D
+section 0x33
+    JUMP_TO_FILE 168 0x33
+section 0x52
+    JUMP_TO_FILE 168 0x52
+section 0x53
+    JUMP_TO_FILE 168 0x53
+section 0x6
+    JUMP_TO_FILE 168 0x6
+section 0x35
+    JUMP_TO_FILE 168 0x35
+section 0x34
+    JUMP_TO_FILE 168 0x34
+section 0xA
+    JUMP_TO_FILE 168 0xA
+section 0xB
+    JUMP_TO_FILE 168 0xB
+
+section 0x54                        ; the Cross tile in front of MetalGreymon
+; (matched by shape: the dialogue rewrite changes the English and the offsets) after his and the Tamer's turn
+; towards each other and the short delay, before his first line
+#lift 168 0x54 g
+#sub ~^((?:    BYTES [^\n]*\n){3})~\1    JUMP_TO @upgrade\n@nick:\n~
+
+@upgrade:
+    STORE_DIGIMON_TYPE 0xFE         ; scratch: the partner's type
+    IF pstat[0xFE] == 198 then @war
+    IF pstat[0xFE] == 5 or pstat[0xFE] == 12 or pstat[0xFE] == 26 else @other
+    ; SkullGreymon always (the user, 2026-10-28: "skull greymon should also be able to do it the first time"); a
+    ; Greymon once MetalGreymon is in the evolution chart (a MetalGreymon partner always has it there)
+    IF pstat[0xFE] == 26 or trigger(524) else @not_yet
+    SET_DIALOG_OWNER 0x07
+    TEXT "Would you like me to|upgrade {010a}{0600}{0101}?"
+    SET_DIALOG_OWNER 0xFF
+    SELECT @yes @no "Yes|No"
+@no:
+    SET_DIALOG_OWNER 0x07
+    TEXT "Come back any time."
+    END_SECTION
+@yes:
+    SET_DIALOG_OWNER 0x07
+    TEXT "Then hold still!"
+    BYTES 27 00                     ; FADEOUT_HUD 0
+    SET_PSTAT 0xFE 198              ; WarGreymon
+    CALL_DIGIMON_ROUTINE 0x0A       ; evolve into pstat 0xFE
+    BYTES 67 00 3a 02               ; DELAY 570, as script 156 after its evolution
+    SET_DIALOG_OWNER 0xFD
+    TEXT "Wow, it turned into|WarGreymon!"
+    END_SECTION
+@not_yet:
+    SET_DIALOG_OWNER 0x07
+    TEXT "Have you ever raised your|partner into a|MetalGreymon?"
+    TEXT "Please come back once|you have done that."
+    END_SECTION
+@war:
+    SET_DIALOG_OWNER 0x07
+    TEXT "{010a}{0600}{0101} is already|as strong as he can get!"
+    JUMP_TO @nick
+@other:
+    SET_DIALOG_OWNER 0x07
+    TEXT "Come back once you have|a Digimon with 'Greymon'|in its name."
+    JUMP_TO @nick

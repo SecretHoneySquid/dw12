@@ -16,7 +16,9 @@
 ;   "to not clog up too much") and skips Andromon's block (record 2 is his); the baby (record 0) is out by day as in
 ;   retail. The end of section 0xFE hides the statue (map overlay instances 0x1B-0x20, the same on all twelve
 ;   versions; retail 0xFE shows them once Kokatorimon has joined, trigger 250) while he stands there.
-; - Diaboromon on Jijimon's roof from 9 Battle Tower wins (798, with the Diaboromon vision; 'Enter?' stays at 10) until
+; - Diaboromon on Jijimon's roof from 9 Battle Tower wins (798; from 2026-11-10 he also waited for the Infermon ->
+;   Diaboromon vision, 783, which then came at 9 too; since the vision moved to 10 wins, 2026-11-12, the user: "9 is
+;   fine", the registry's rows no longer test 783) until
 ;   he vanishes (788) or is beaten (789), on any entrance (the user, 2026-10-21: "E1 is good. Then maybe we can just have
 ;   him standing on the house like C, just waving, but resetting, looping on the waving. And then when the tamer walks
 ;   up and speaks to the house from the right side, it flashes black, and once it fades back he is gone"). The overlay

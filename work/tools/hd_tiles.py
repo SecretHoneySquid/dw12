@@ -1,6 +1,6 @@
 # Background art for the native port's AI upscaling: rebuilds screens' full backgrounds from the disc (.MAP layout + .TFS tiles), and cuts upscaled ones into the tile pack the game loads.
 #   python hd_tiles.py extract <out dir> [--disc PATH] [--maps 2,112,171 | --all] [--g9 DIR]
-#   python hd_tiles.py merge <pack dir> <small pack dir>   (a pack of a few maps added to the full one: new tiles only)
+#   python hd_tiles.py merge <pack dir> <small pack dir>   (a few maps' pack added to the full one: new tiles and pieces)
 #   python hd_tiles.py pack <extract dir> <upscaled dir> <pack dir> [--scale 4]
 # extract writes NAME.png (the background through palette 0, transparent texels black) and NAME.json (grid, tile hashes,
 # palettes) per map file; pack wants NAME.png at the scale in the upscaled dir and writes NAME/<tile hash>.png,
@@ -172,23 +172,48 @@ def merge(a):
     full, small = Path(a[0]), Path(a[1])
     lines = (full / "index.txt").read_text().splitlines()
     have = {ln.split()[0] for ln in lines[2:] if ln and not ln.startswith("P ")}
-    add = []
+    have_p = {ln for ln in lines[2:] if ln.startswith("P ")}
+    add, npieces = [], 0
     for ln in (small / "index.txt").read_text().splitlines()[2:]:
-        if not ln:
+        if not ln or ln in have_p:
+            continue
+        if ln.startswith("P "):   # an overlay piece (hd_pieces.py): "P <hash> <map> <name>", <name>.png and .pal
+            _, key, name, pname = ln.split()
+            d = full / name
+            d.mkdir(exist_ok=True)
+            if not (d / "palettes.bin").exists():   # gpu_hd.c skips a map's lines without it
+                (d / "palettes.bin").write_bytes((small / name / "palettes.bin").read_bytes())
+            for ext in (".png", ".pal"):
+                (d / f"{pname}{ext}").write_bytes((small / name / f"{pname}{ext}").read_bytes())
+            add.append(ln)
+            have_p.add(ln)
+            npieces += 1
             continue
         key, name = ln.split()
         if key in have:
             continue
-        d = full / name
+        # gpu_hd.c recolours a tile through its folder's palettes.bin: a map remade with other palettes (File City
+        # South's looks, 2026-11-10: the old palettes turned the new tiles' ground bright green) gets a folder of its
+        # own, NAME_2, NAME_3, ... (the first with the same palettes, else a new one); gpu_hd.c's ArtMap keeps at
+        # most 15 characters of a folder name (longer ones are skipped), so a long NAME loses its "MAPnn_" prefix
+        pals = (small / name / "palettes.bin").read_bytes()
+        folder, k = name, 1
+        while (full / folder / "palettes.bin").exists() and (full / folder / "palettes.bin").read_bytes() != pals:
+            k += 1
+            folder = f"{name}_{k}"
+            if len(folder) > 15:
+                folder = f"{name.split('_', 1)[-1]}_{k}"[-15:]
+        d = full / folder
         d.mkdir(exist_ok=True)
         if not (d / "palettes.bin").exists():
-            (d / "palettes.bin").write_bytes((small / name / "palettes.bin").read_bytes())
+            (d / "palettes.bin").write_bytes(pals)
         (d / f"{key}.png").write_bytes((small / name / f"{key}.png").read_bytes())
+        ln = f"{key} {folder}"
         add.append(ln)
         have.add(key)
     if add:
         (full / "index.txt").write_text("\n".join(lines + add) + "\n")
-    print(f"merge: {len(add)} new tiles into {full}")
+    print(f"merge: {len(add) - npieces} new tiles and {npieces} new overlay pieces into {full}")
 
 
 def main():

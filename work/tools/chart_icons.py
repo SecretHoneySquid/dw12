@@ -105,6 +105,19 @@ def layout(name, lvl, paths):
         kids = [t for t in paths.get(it, []) if lvl.get(t) == 3 and t not in place]
         if not kids:
             continue
+        # a line with one Rookie shares an earlier line's row when that row has a free Rookie slot and free Fresh /
+        # In-Training cells (the 2026-11-12 restage: Kuramon -> Tsumemon -> Keramon on Tanemon's second row; a row of
+        # its own would be the 8th of 7)
+        shared = [r for r in range(row) if (2, 0, r) not in place.values() and (1, 0, r) not in place.values()
+                  and any((3, c, r) not in place.values() for c in range(3))] if len(kids) == 1 else []
+        if shared:
+            r = shared[-1]
+            place[kids[0]] = (3, next(c for c in range(3) if (3, c, r) not in place.values()), r)
+            place[it] = (2, 0, r)
+            for f in by[1]:
+                if it in paths.get(f, []):
+                    place[f] = (1, 0, r)
+            continue
         for k, t in enumerate(kids):
             place[t] = (3, k % 3, row + k // 3)
         place[it] = (2, 0, row)

@@ -6,9 +6,12 @@
 ; 61 the duel plate's centre, 95 the ramp's foot in the sealed look (press X; the ramp and the dais blocked), 62 the
 ; throne gate's opening in the open look (step-on: a script warp to the Data Arena, so DATAARENA.dws section 0xFE
 ; pans to the boss; the low dais and its ramp are walkable there: DW1 draws characters at y = 0, so the dais is only
-; 0.12 m high). Arrivals: 0 the landing, 1 on the dais in front of the gate (DATAARENA's exit 0 -> 242:1), 2 the
-; plate's far edge facing the gate (after the win).
-; NPC slot 0: WaruMonzaemon (type 70, talk 5; Toy Town's record, screen 151 slot 0, stats set in the registry) at the
+; 0.12 m high). Arrivals: 0 the landing ((0, -1250) since 2026-11-12, was (0, -1450); one step before the entrance
+; band; the jump's section 0xFE sets its camera and drops the partner beside him), 1 on the dais in front of the gate
+; (DATAARENA's exit 0 -> 242:1), 2 the plate's far edge facing the gate (after the win).
+; NPC slot 0: WaruMonzaemon (type 70, talk 5; Toy Town's record, screen 151 slot 0, stats set in the registry: since
+; 2026-10-27 at the caps with weights 15 / 35 / 5 / 45 for Megaton Punch / Buster Dive / Muscle Charge / Thunder
+; Justice, and G11's balance has him deal 55 % on this screen only: NOTES §30.65) at the
 ; stairs' foot; the purple shadow bear on this screen too (g11_rift_patch_sources.py: screens 241 and 242).
 ; Triggers: 765 WaruMonzaemon beaten (the gate open: CHAMBERO), 766 his entrance seen; 789 Diaboromon beaten
 ; (DATAARENA.dws): the room calm and empty. Pstats (not saved): 0xDE the taunt said this visit, 0xDF arriving by the
@@ -19,6 +22,7 @@ section 0x100                       ; map head
     SET_SCRIPT $SCRIPT $SCREEN
     SET_PSTAT 0xF5 0x01             ; as Mt. Infinity's heads
     SET_PSTAT 0xDE 0                ; no taunt yet this visit
+    SET_PSTAT 0xFA 0x00             ; no set party left over from an earlier story battle (2026-10-26)
     IF trigger(789) else @head_tense
     SET_BGM 0x16                    ; Diaboromon beaten: calm (Factorial Town's music, the old Server Room's)
     JUMP_TO @head_npc
@@ -34,9 +38,24 @@ section 0x100                       ; map head
 section 0xFE                        ; after a script's warp onto this screen
     IF pstat[0xDF] == 1 else @fe_end
     SET_PSTAT 0xDF 0                ; the jump's landing: the Tamer and the partner drop in from above
+; (the user, 2026-11-12: the landing showed the dark below the room) the game centres the view on the Tamer and stops it
+; at the picture's edge, and the room's near edge is at picture row 424 of 512: a view centred nearer than z -300 shows
+; the void (88 of 240 rows at the old landing). Before the room fades in, the camera goes to (0, -250) (rows 181-420,
+; between the landing and the plate); it then follows the Tamer from there. Do this while he still stands on the
+; floor: MOVE_CAMERA_TO takes the Tamer's height as the point's.
+    BYTES 4f 01 00 00 06 ff         ; MOVE_CAMERA_TO 1 tick (0, -250)
+    WAIT_FOR_ENTITY 0xC8
     BYTES 72 fd d8 f5 01 01         ; ENTITY_MOVE_TO_AXIS Tamer, y -2600, 1 tick (up out of the view)
     WAIT_FOR_ENTITY 0xFD
     BYTES 72 fc d8 f5 01 01         ; ENTITY_MOVE_TO_AXIS partner, y -2600, 1 tick
+    WAIT_FOR_ENTITY 0xFC
+; the partner lands beside the Tamer, not 200 behind him where the game puts him (there, at the view's bottom edge, a
+; big partner was cut off: 2026-11-12), facing the room as he does
+    BYTES 72 fc 90 01 00 01         ; ENTITY_MOVE_TO_AXIS partner, x 400, 1 tick
+    WAIT_FOR_ENTITY 0xFC
+    BYTES 72 fc 1e fb 02 01         ; ENTITY_MOVE_TO_AXIS partner, z -1250, 1 tick
+    WAIT_FOR_ENTITY 0xFC
+    BYTES 4d fc 00 08               ; ENTITY_SET_ROTATION partner 2048 (facing the gate)
     WAIT_FOR_ENTITY 0xFC
     BYTES 67 00 19 00               ; DELAY 25 (1/20 s each): the screen fades in, the area's name shows
     BYTES 72 fd 00 00 01 0c         ; ENTITY_MOVE_TO_AXIS Tamer, y 0 in 12 ticks: the drop
@@ -114,7 +133,23 @@ section 62                          ; the throne gate's opening once it is open 
     END_SECTION
 
 @fight:                             ; WaruMonzaemon alone, no running away (as the tower's floors)
-    BYTES 50 00 fd 28               ; MOVE_CAMERA_TO_ENTITY the Tamer (the battle keeps this view)
+; (the user, 2026-11-11: the camera showed the dark below the room's near edge and it felt cramped; with the picture
+; zoomed out, final_chamber.json camera): the view's centre fixed between him and the partner, the partner in front of
+; him (he stands at (0, 80) the first time, (0, 330) after a loss; his box 150, so 580 or more apart is free), the
+; Tamer off to the near left (clear of the way-back pad, the entrance band and the plate's step-on circle)
+    BYTES 4f 28 00 00 6a ff         ; MOVE_CAMERA_TO 40 ticks (0, -150) (the battle keeps this view)
+; Walk targets sit in the middle of a 100-unit floor square (tamer.c tickEntityWalkTo ends a walk once the walker
+; is in the target's square; a target on a corner of four squares let the Tamer hop across it for ever: 2026-11-11).
+    BYTES 4e fc 32 00 da fd 00 00   ; ENTITY_WALK_TO partner (50, -550): in front of him
+    BYTES 4e fd ae fc 12 fd 00 00   ; ENTITY_WALK_TO Tamer (-850, -750): out of the way
+    WAIT_FOR_ENTITY 0xFC
+    WAIT_FOR_ENTITY 0xFD
+    BYTES 4c 00 fd 05               ; ENTITY_LOOK_AT_ENTITY Tamer -> WaruMonzaemon
+    BYTES 4c 00 fc 05               ; partner -> WaruMonzaemon
+    BYTES 4c 00 05 fc               ; WaruMonzaemon -> the partner
+    WAIT_FOR_ENTITY 0xFD
+    WAIT_FOR_ENTITY 0xFC
+    WAIT_FOR_ENTITY 0x05
     WAIT_FOR_ENTITY 0xC8
     SET_PSTAT 0xFA 1                ; a set party
     SET_PSTAT 0xFB 5                ; his talk id
@@ -125,10 +160,13 @@ section 62                          ; the throne gate's opening once it is open 
     BYTES 67 00 01 00               ; DELAY 1
     BYTES 66 00                     ; START_BATTLE (a loss ends the script: the lost-life scene, Jijimon's house)
     UNSET_TRIGGER 1
+    SET_PSTAT 0xFA 0x00             ; the set party done (2026-10-26: left at 1 it made Diaboromon flee in the arena)
     SET_TRIGGER 765
     SET_DIALOG_OWNER 0x05
     TEXT "Grrr... it doesn't matter.|He's already awake."
     TEXT "Go on, then. Meet the|Digimon you raised...|Hahaha..."
+    BYTES 74 46 32 00 32 00         ; SPAWN_ITEM 0x46 (Chain melon) on tile (50, 50): his drop here, always (type 70 is
+                                    ;   Toy Town's too, so not in his DIGIMON_DATA row); banked just below
     JUMP_AND_LINK @bank_drops       ; his drop into the Item Bank (the reload below would clear it)
     UNLOAD_ENTITY 0x05
     BYTES 27 00                     ; FADEOUT_HUD: close the box

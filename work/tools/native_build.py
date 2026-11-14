@@ -54,6 +54,19 @@ ADDRESS_DEFINE = re.compile(r"^(#define[ \t]+\w+[ \t]+)(0x80(?!000000)[0-9a-fA-F
 # (file, old, new): exact text fixes; each old text must occur exactly once in the staged file.
 EXACT_FIXES = [
     ("src/main/game_menu.c", "int32_t strlen(char *s);\n", ""),   # the host <string.h> declares it
+    # drawString2 (US) moves a full-width space (0x8140) by the advance of the glyph before it, which a line's first
+    # space doesn't have: the PS1 kept it in $s6, 0 from the start code (_psstart; no caller up to main sets it), so
+    # the line starts at the left. Native, it was an unset local: the stack's leftovers moved lines that start with a
+    # space (" !!! " in the Amida Forest, 18:6/15/24) to random places, a new one on each redraw
+    ("src/main/script_textbox.c", "\tuint16_t adv;\n#endif\n\tuint16_t glyph;\n",
+     "\tuint16_t adv = 0;   /* native: the PS1's $s6 */\n#endif\n\tuint16_t glyph;\n"),
+    # setupMap sets MAP_CLUTS only for the screen's own palettes; dusk and night (updateTimeOfDay) load [1] and [2].
+    # MIHA03 (screen 21, unused: no exit or script leads there, only the test menu's warp list) has one palette, so
+    # those kept the last screen's pointers, into GENERAL_BUFFER's new map data: noise at dusk and night. A screen
+    # with fewer than three palettes now uses its first for the others (day colours all day)
+    ("src/main/map.c", "\t\tMAP_CLUTS[i] = data;\n\t\tdata += 128;\n\t}\n",
+     "\t\tMAP_CLUTS[i] = data;\n\t\tdata += 128;\n\t}\n"
+     "\tfor (; i < 3; i++) {\n\t\tMAP_CLUTS[i] = MAP_CLUTS[0];   /* native: a screen with fewer palettes */\n\t}\n"),
     # room for partner models larger than the PS1 had (game/model_room.c): the partner's MMD buffer, and the
     # evolution / hatch staging area (TIM + MMD), which on the PS1 sits at the fixed address 0x80020000 (as the
     # address rewrite in apply_fixes leaves it)
@@ -63,6 +76,11 @@ EXACT_FIXES = [
      "#define EVL_MMD_BUFFER\t((int32_t)Native_EvoModelBuffer)   /* native */\n"),
     ("src/dooa/dooa.c", "#define DOOA_MMD_BUFFER\t\t((uintptr_t)PS1_RAM(0x80020000))\n",
      "#define DOOA_MMD_BUFFER\t\t((int32_t)Native_EvoModelBuffer)   /* native */\n"),
+    # partner skeletons of up to 40 bones (the PS1's 34; the evolution's shard order EVL_D_80067994 and
+    # PARTNER_WIREFRAME_SUB already hold 40): room for more tech anchors (dw1_new_species.py NATIVE_PARTNER_BONES);
+    # bigger than their PS1 slots, native_layout.py keeps them out of the PS1 layout
+    ("src/main/main.c", "MomentumData PARTNER_MOMENTUM_DATA[34];\nPositionData PARTNER_POSITION_DATA[34];\n",
+     "MomentumData PARTNER_MOMENTUM_DATA[40];   /* native: 34 */\nPositionData PARTNER_POSITION_DATA[40];\n"),
     # an overlay load restores the overlay's variables, as the PS1's file read over its area does
     ("src/main/utils2.c", "\tuint8_t *nv;\n\n\tif (!isAsync) {\n",
      "\tuint8_t *nv;\n\n\tPs1_OverlayLoad(REL_BIN_FILES[lib - 1]);\n\tif (!isAsync) {\n"),
@@ -457,6 +475,40 @@ int32_t scriptTickChangeMap(int16_t mapId, int16_t exitId, int32_t showName)
 WALK_HEAD = "void tamerTickWalkingState(void)\n{\n\tint16_t rotation;\n\tint16_t quadrant;\n\n\ttickTamerWaypoints();\n"
 WALK_DPAD = "\t\tsetPartnerIdling();\n\t\treturn;\n\t}\n\n\tif (((POLLED_INPUT & 0x1000) != 0) ||\n"
 WALK_END = "\t}\n\n\tcheckItemPickup();\n\tcheckMapInteraction();\n"
+# A slide (ENTITY_MOVE_TO types 8 / 9, ENTITY_MOVE_TO_AXIS 0xe; not the camera ones 10, 11, 0xf, not walks) ticked
+# while a screen-change sweep still runs (dw12SweepRunning, tamer.c: walking exits and scripted WARP_TOs alike) was
+# started by the new screen's load: its section 0xFE runs right away, and nothing else can start a script then (the
+# walk pause, no talking). Retail ran such a slide under the black of the change; here it is ticked to its end at
+# once with the game's own tick function (the same steps, so the same end spot, tickEntityMoveTo's one-step
+# overshoot included), at most 1024 steps (a slide whose step rounds to 0 never ends, in retail too: left as it is).
+MOVE_SLIDE_HELPER = '''int32_t dw12SweepRunning(void);   /* native (tamer.c) */
+int32_t dw12LoadSlide(ScriptCameraMovement *movement);
+
+/* native (work/tools/native_build.py): 1 when this slide was run to its end now, under a screen-change sweep */
+int32_t dw12LoadSlide(ScriptCameraMovement *movement)
+{
+	int32_t n;
+	int32_t done;
+
+	if ((movement->type != 8 && movement->type != 9 && movement->type != 0xe) || !dw12SweepRunning()) {
+		return 0;
+	}
+	done = 0;
+	for (n = 0; n < 1024 && !done; n++) {
+		if (movement->type == 8) {
+			done = tickEntityMoveTo(movement->entityId, 0xff, movement->posX, movement->posY, movement->speed, 0);
+		} else if (movement->type == 9) {
+			done = tickEntityMoveTo(movement->entityId, movement->target, 0, 0, movement->speed, 0);
+		} else {
+			done = tickEntityMoveToAxis(movement->entityId, movement->posX, movement->target, movement->speed, 0);
+		}
+	}
+	Native_LogLoadSlide(movement->type, movement->entityId, n, done);
+	return done;
+}
+
+'''
+
 MOD_FIXES = [
     # an evolution's shards go to a larger native scratch (game/model_room.c), so the new species' full models
     # shatter whole instead of losing every part past EVL_D_80066274's 5436 B (G10's bound check moves with it)
@@ -501,11 +553,33 @@ MOD_FIXES = [
      "\t\t\tAddPrim(&ACTIVE_ORDERING_TABLE->org[0xffe], prim); /* dw12 G11: the arena's falling data */\n",
      "\t\t\tAddPrim(&ACTIVE_ORDERING_TABLE->org[0xffe], prim); /* dw12 G11: the arena's falling data */\n"
      "\t\t\tNative_MapPrim(prim, 2);   /* native */\n"),
-    # G11's ground details in File City (puddles, circuit pulses): map overlays to the HD drawing too, as the shadows
+    # G11's ground details in File City (the crack's puddle): map overlays to the HD drawing too, as the shadows
     ("src/main/overworld.c", "dw12 G11: File City's ground details",
      "\tAddPrim(&ACTIVE_ORDERING_TABLE->org[0xffe], prim); /* dw12 G11: File City's ground details */\n",
      "\tAddPrim(&ACTIVE_ORDERING_TABLE->org[0xffe], prim); /* dw12 G11: File City's ground details */\n"
      "\tNative_MapPrim(prim, 2);   /* native */\n"),
+    # test log of G11's balance factors: each hit's damage before and after them (work/native/game, DW1_DMG_LOG)
+    ("src/btl/battle_main.c", "dw12 G11: Megas at the caps, the final boss",
+     "\tdmg = dw12BalanceDamage(attacker, defender, dmg); /* dw12 G11: Megas at the caps, the final boss */\n",
+     "\t{\n\t\tint32_t dw12Before = dmg;   /* native */\n"
+     "\t\tdmg = dw12BalanceDamage(attacker, defender, dmg); /* dw12 G11: Megas at the caps, the final boss */\n"
+     "\t\tNative_LogDamage(attacker, defender, move, dw12Before, dmg);   /* native */\n\t}\n"),
+    # ... and each poison tick (retail code: max HP x 1-3 %, not through the factors), in the same log
+    ("src/btl/battle_main.c", "dw12 G11: Megas at the caps, the final boss",
+     "\t\t\t\tdmg = stats->base.hp * (randomLimit(3) + 1) / 100;\n",
+     "\t\t\t\tdmg = stats->base.hp * (randomLimit(3) + 1) / 100;\n"
+     "\t\t\t\tNative_LogPoison(entity, dmg);   /* native */\n"),
+    # the sweep of a screen change shows the new screen at once, where the PS1 was black for a second: a slide that a
+    # screen's load starts (section 0xFE: ENTITY_MOVE_TO, ENTITY_MOVE_TO_ENTITY, ENTITY_MOVE_TO_AXIS, no camera) and
+    # that retail ran under that black runs to its end in its first tick instead (the market's Betamon leaving the
+    # fountain, 2026-10-27; MOVE_SLIDE_HELPER)
+    ("src/main/script_interp.c", "dw12LogRead", "void tickScriptedMovement(int32_t slot)\n{",
+     MOVE_SLIDE_HELPER + "void tickScriptedMovement(int32_t slot)\n{"),
+    ("src/main/script_interp.c", "dw12LogRead",
+     "\tScriptCameraMovement *movement = &SCRIPT_MOVEMENT[slot];\n\tint32_t done;\n\n\tswitch (movement->type) {\n",
+     "\tScriptCameraMovement *movement = &SCRIPT_MOVEMENT[slot];\n\tint32_t done;\n\n"
+     "\tif (dw12LoadSlide(movement)) {\n\t\tdone = 1;   /* native: run to its end under the sweep */\n"
+     "\t} else switch (movement->type) {\n"),
 ]
 
 
@@ -969,6 +1043,9 @@ def link(out, srcdir, unit_files, elf):
     cmd = [CC, "-o", str(exe)] + [str(o) for o in objs] + defsyms + ["-Wl,-T," + str(out / "ps1layout.ld")] + [
         "-L", str(SDL / "lib"), "-lSDL3", "-lwinmm", "-static-libgcc", "-mwindows", "-Wl,--stack,0x800000",
         f"-Wl,--image-base=0x{IMAGE_BASE:x}", "-Wl,--large-address-aware", "-Wl,--disable-dynamicbase",
+        # no .reloc: the exe only works at IMAGE_BASE (PS1 addresses are its pointers; checked below), so relocations
+        # are dead weight, and their 99 KB pushed the image past the 16 MB window (G12's Mega Cup, 2026-10-31)
+        "-Wl,--disable-reloc-section",
         "-Wl,-Map=" + str(out / "dw1.map")]
     set_aside_running(exe)
     r = subprocess.run(cmd, capture_output=True, text=True, errors="replace")

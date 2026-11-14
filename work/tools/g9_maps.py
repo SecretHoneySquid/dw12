@@ -40,6 +40,8 @@
 #               events can test it), "slot": 7, "npc": a map_kitbash.copy_npcs spec}]   NPC records swapped in at
 #               map load (g9_patch_sources.py: the end of loadMapDigimon) while the row's conditions hold, no new map
 #               files; the screen's map head places the record (SET_DIGIMON needs its type) under the same conditions
+#    "replace": [{"id": 214, "script": "<.dws>"}]   a retail script (not a screen's) replaced, keeping its id (the
+#               .dws usually '#lift-script's it and '#sub's in a change; no map head needed)
 #    "daily_pstats": [208]   pstats the game counts up once a day, as 0x1C-0x1F (g9_patch_sources.py)
 #    "battle_party_reset": true   START_BATTLE clears the set party (pstat 0xFA) when the battle is lost or fled: the
 #               script that set it never runs on to clear it, and a later wild battle would read the stale party
@@ -53,7 +55,8 @@
 # "map": ...] on a screen: when the screen loads, the first variant whose trigger is set gives its map and background
 # file instead of the screen's own (g9_patch_sources.py: map.c picks it in loadMap and keeps it for the background
 # re-reads after battles and evolutions until the next load). Variants share the screen's MAP_ENTRIES row and
-# script: same image counts and NPC flag.
+# script: same image counts and NPC flag. A variant's optional "also": a second trigger that must be set too (the row
+# matches only with both; 2026-11-14, the library's looks only with Gabumon, 217); rows without it work as before.
 # Script ids: first_script on, the new screens', then the overrides', then the "scripts"; in any .dws $ID_<file or
 # name> is that script's id (an override's name is SCREEN<n>), and $SCRIPT and $SCREEN its own id and screen,
 # and '#lift SCRIPT SECTION PREFIX' copies a retail section (dw1_script_lift.py).
@@ -311,8 +314,10 @@ def main():
             if (entry_row(vs, "", 0) | {"loading_name": 0}) != (entry_row(screen, "", 0) | {"loading_name": 0}):
                 sys.exit(f"variant {v['file']} of screen {n}: its MAP_ENTRIES row (image counts, flags) differs")
             built[f"{v['file']}.MAP"], built[f"{v['file']}.TFS"] = M.encode_map(vs, vi, vb, vc)
-            variants.append({"screen": n, "trigger": v["trigger"], "file": v["file"]})
-            print(f"screen {n} variant {v['file']}: trigger {v['trigger']}")
+            variants.append({"screen": n, "trigger": v["trigger"], "file": v["file"]}
+                            | ({"also": v["also"]} if v.get("also") else {}))
+            print(f"screen {n} variant {v['file']}: trigger {v['trigger']}"
+                  + (f" and {v['also']}" if v.get("also") else ""))
         sid = ids[fname]
         data = script_of(sc["script"], sid, n)
         scripts.append(data)
@@ -447,6 +452,13 @@ def main():
               f"(triggers {ov.get('triggers', [])}" + (f" and one of {ov['also']}" if ov.get("also") else "")
               + f", until {until}, hours {hours[0]}-{hours[1]}"
               + (f", from {came}" if came else "") + (f", flag pstat {flag:#04x}" if flag >= 0 else "") + ")")
+
+    for rp in reg.get("replace", []):   # a retail script swapped for a mod script (no map head; it keeps its id, so
+        sid = rp["id"]                  # every JUMP_TO_FILE to it lands in the new one): the arena's prizes, G12
+        rewritten[sid] = script_of(rp["script"], sid, -1, head=False)
+        if len(rewritten[sid]) > X.SCRIPT_MAX:
+            sys.exit(f"{rp['script']}: {len(rewritten[sid])} bytes, more than {X.SCRIPT_MAX}")
+        print(f"script {sid} replaced by {rp['script']} ({len(rewritten[sid])} bytes)")
 
     if scripts or rewritten:   # DG.SCN laid out anew: retail scripts (rewritten ones too), then the new ones
         old = M.read_file(disc, files, "SCN/DG.SCN")

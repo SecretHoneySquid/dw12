@@ -1,7 +1,10 @@
-# G11: File City's ground details from 2 Battle Tower wins until Diaboromon is beaten: a black data puddle with a green shimmer in File City South's crack (the plaza's and the market's puddles were taken out on 2026-10-26) and circuit traces in the market and the plaza's paving whose glow pulses toward the south exit, drawn by game code over the background.
+# G11: File City's ground details from 3 Battle Tower wins until Diaboromon is beaten: a black data puddle with a green shimmer in File City South's crack (the plaza's and the market's puddles were taken out on 2026-10-26, the circuit traces' pulses on 2026-10-27), drawn by game code over the background.
 #   python g11_details_patch_sources.py <dw1 decomp root> <registry.json> [--two 791] [--three 792] [--end 789]
 #       [--crater 796]
 # The user's picks from the stage 2-3 drafts (work/out/city_corruption/stage23: (f) puddles, (e) circuit pulses).
+# The user, 2026-10-27: "remove the strips": TRACES is empty (the traced centrelines stay in OLD_TRACES; put them
+# back in TRACES to have the pulses again), so the plaza's and the market's groups have nothing to draw and their art
+# is not uploaded; what follows describes the full feature.
 # 2 wins (--two): a rare pulse on 1 plaza trace and 3 market traces (the plaza's gutter puddle: taken out).
 # 3 wins (--three) and every later stage: the puddle in File City South's crack (only while the crack is there: off
 # from --crater, the crater look; the plaza's and the market's: taken out); a faint standing glow on 4 plaza and 13
@@ -51,7 +54,7 @@ FOUNTAIN = (704, 0, 244, 16, 8, (11, 12))                 # g11_city's fountain 
 
 # Traces: (picture corner of the trace in the reference picture, from stage, centreline from the far end to the end
 # nearest the south exit, picture pixels)
-TRACES = {
+OLD_TRACES = {
     "plaza": [
         ((429, 592), 2, [(430.5, 592.5), (432.2, 597.5), (432.5, 633.5), (435.5, 639.5)]),
         ((414, 605), 3, [(417.5, 605.5), (416.5, 628.5), (417.0, 636.5), (419.5, 639.5)]),
@@ -85,6 +88,7 @@ TRACES = {
         ((381, 329), 3, [(397.5, 329.5), (382.8, 343.5), (383.5, 354.5)]),
     ],
 }
+TRACES = {}                                               # the user, 2026-10-27: "remove the strips"
 # Puddles: (group, name, centre x, y, half width, half height (picture pixels), shape seed, from stage, only that stage,
 # off with the crater look)
 # The user, 2026-10-26: "Could we remove the holes? Keep it on the rift though.": the plaza's (the Item Bank gutter, 2 and
@@ -286,13 +290,14 @@ def build(dw1, reg):
     refs = {"plaza": picture(dw1, 168, None), "market": picture(dw1, 180, art)}
     versions = {"plaza": {n: picture(dw1, n, None) for n in PLAZA},
                 "market": {n: picture(dw1, n, art) for n in MARKET}}
-    groups, texels, report = [], [], []
+    groups, texels, report, used_groups = [], [], [], []
     tr_rows, tr_masks, vx, vy, vc, vn = [], [], [], [], [], []
     pd_rows, pd_masks = [], []
     for gi, g in enumerate(GROUP_ORDER):
         screens, page, u0, v0, rw, rh = GROUPS[g]
         pictures, owners = [], []
         puds = [p for p in PUDDLES if p[0] == g]
+        used_groups.append(1 if puds or TRACES.get(g) else 0)
         made = []
         for p in puds:
             W, H, pics, mid = puddle_pictures(p[4], p[5], p[6])
@@ -361,11 +366,16 @@ def build(dw1, reg):
     for i, c in BODY.items():
         clut[16 + i] = ps1(c)
     clut32 = [clut[i] | clut[i + 1] << 16 for i in range(0, 32, 2)]
-    return (groups, texels, clut32, tr_rows, tr_masks, vx, vy, vc, vn, pd_rows, pd_masks), report
+    return (groups, texels, clut32, tr_rows, tr_masks, vx, vy, vc, vn, pd_rows, pd_masks, used_groups), report
 
 
 def code(data, two, three, end, crater):
-    groups, texels, clut32, tr_rows, tr_masks, vx, vy, vc, vn, pd_rows, pd_masks = data
+    groups, texels, clut32, tr_rows, tr_masks, vx, vy, vc, vn, pd_rows, pd_masks, used_groups = data
+    n_tr, n_pd = len(tr_masks), len(pd_masks)
+    # C has no empty arrays: a table with no rows gets one unused zero row (the loops run n_tr / n_pd times)
+    tr_rows, tr_masks = tr_rows or [0] * 10, tr_masks or [0]
+    vx, vy, vc, vn = vx or [0], vy or [0], vc or [0], vn or [0, 0]
+    pd_rows, pd_masks = pd_rows or [0] * 32, pd_masks or [0]
     P = {k: prim_for(v) for k, v in GLOW.items()}
     R = {k: prim_for(GLOW[k], RARE) for k in ("head", "tail1", "tail2")}
     rgb = lambda t: ", ".join(str(v) for v in t)  # noqa: E731
@@ -406,6 +416,8 @@ int16_t DW12_DET_PD[{len(pd_rows)}] = {{
 {c_rows(pd_rows, 16)}
 }};
 uint32_t DW12_DET_PD_MASK[{len(pd_masks)}] = {{ {", ".join(f"0x{v:x}" for v in pd_masks)} }};
+/* per group: 1 if it has traces or puddles to draw (else its screens get nothing) */
+int8_t DW12_DET_USED[{len(used_groups)}] = {{ {", ".join(str(v) for v in used_groups)} }};
 /* the screen whose group has the art (-1: none), the group, the tick, the screen's bit in the group */
 int32_t DW12_DET_STATE[4] = {{ -1, 0, 0, 0 }}; /* initialized: new .bss is dropped (G7) */
 void dw12DetailsUpload(int32_t mapId);
@@ -440,6 +452,9 @@ void dw12DetailsUpload(int32_t mapId)
 		group = 2;
 		bit = 0;
 	}} else {{
+		return;
+	}}
+	if (!DW12_DET_USED[group]) {{
 		return;
 	}}
 	g = &DW12_DET_GROUPS[group * 8];
@@ -571,7 +586,7 @@ void dw12RenderDetails(int16_t screenX, int16_t screenY)
 	tick = DW12_DET_STATE[2];
 	group = DW12_DET_STATE[1];
 	bit = DW12_DET_STATE[3];
-	for (i = 0; i < {len(tr_masks)}; i++) {{
+	for (i = 0; i < {n_tr}; i++) {{
 		t = &DW12_DET_TR[i * 10];
 		if (t[0] != group || t[1] > stage || (DW12_DET_TR_MASK[i] & (1 << bit)) == 0) {{
 			continue;
@@ -595,7 +610,7 @@ void dw12RenderDetails(int16_t screenX, int16_t screenY)
 			dw12DetailsSpan(t[2], t[3], (q - 3) * 16, (q + 1) * 16, {rgb(R["head"])}, screenX, screenY);
 		}}
 	}}
-	for (i = 0; i < {len(pd_masks)}; i++) {{
+	for (i = 0; i < {n_pd}; i++) {{
 		p = &DW12_DET_PD[i * 32];
 		if (p[0] != group || p[1] > stage || (p[2] && stage != p[1]) || (DW12_DET_PD_MASK[i] & (1 << bit)) == 0) {{
 			continue;

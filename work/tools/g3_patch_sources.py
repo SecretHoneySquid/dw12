@@ -33,6 +33,17 @@ TAKEN = set(re.findall(r"^    - name: (\w+)$", (root / "text/main/main.yaml").re
 
 
 CNAMES = {sp["stem"]: sp["cname"] for sp in cfg["species"] if sp.get("cname")}
+# species.json "drop": [item id, chance 0-100] replaces the template's battle drop (DIGIMON_DATA dropItem / dropChance;
+# battle_ui.c drops it when dropChance > randomLimit(100), so 100 always)
+SPECIALTY_IDS = {"Fire": 0, "Battle": 1, "Air": 2, "Earth": 3, "Ice": 4, "Mech": 5, "Filth": 6}
+# species.json "level" (3 Rookie, 4 Champion, 5 Ultimate) / "specialties" (names, up to 3; 0xff fills)
+LEVELS = {sp["stem"]: (sp.get("level"), None if "specialties" not in sp else
+                       [SPECIALTY_IDS[x] for x in sp["specialties"]] + [0xFF] * (3 - len(sp["specialties"])))
+          for sp in cfg["species"] if "level" in sp or "specialties" in sp}
+DROPS = {sp["stem"]: tuple(sp["drop"]) for sp in cfg["species"] if sp.get("drop")}
+for _stem, (_item, _chance) in DROPS.items():
+    if not (0 <= _item < 0x80 and 0 <= _chance <= 100):
+        raise SystemExit(f"{_stem}: \"drop\" wants [item id 0-127, chance 0-100], got {[_item, _chance]}")
 
 
 def cname(m):
@@ -67,6 +78,18 @@ def digimon_data(s):
         row = G.rsub(row, r"DIGIMON_PARA_NAME\(\w+\)(\s*)0x[0-9a-f]{8},(\s*)0x[0-9a-f]{4},(\s*)0x[0-9a-f]{4},",
                      lambda x: f"DIGIMON_PARA_NAME({cname(m)}){x.group(1)}0x{m['bone_count']:08x},{x.group(2)}"
                                f"0x{m['radius']:04x},{x.group(3)}0x{m['height']:04x},", 1)
+        if m["stem"] in LEVELS:   # species.json "level" / "specialties" (else the template's; G4 sets them for the
+            level, specs = LEVELS[m["stem"]]   # proposal's partners, not for opponent-only Digimon: the Mega Cup's)
+            # height, type, level, { specialties }
+            def lv(x, level=level, specs=specs):
+                return (x.group(1) + (f"0x{level:02x}" if level is not None else x.group(2)) + x.group(3)
+                        + ("{ " + ", ".join(f"0x{v:02x}" for v in specs) + " }" if specs is not None else x.group(4)))
+            row = G.rsub(row, r"(0x[0-9a-f]{4},\s*0x[0-9a-f]{2},\s*)(0x[0-9a-f]{2})(,\s*)(\{[^{}]*\})", lv, 1)
+        if m["stem"] in DROPS:   # species.json "drop": [item id, chance in percent] (else the template's)
+            item, chance = DROPS[m["stem"]]
+            row = G.rsub(row, r"(\{\s*0x[0-9a-f]{2},\s*0x[0-9a-f]{2},\s*0x[0-9a-f]{2}\s*\},\s*)"
+                              r"0x[0-9a-f]{2}(,\s*)0x[0-9a-f]{2},",
+                         lambda x: f"{x.group(1)}0x{item:02x}{x.group(2)}0x{chance:02x},", 1)
         moves_block = next(g for g in G.groups(row[1:-1]) if len(G.flat(g[1:-1])) == 16)
         moves = G.flat(moves_block[1:-1])
         # the builder's tech list, in its animation-slot order (slot 0x2E + i plays techs[i])
@@ -90,6 +113,15 @@ def model_tables(s):
     s = G.rep(s, "SkeletonBone *DIGIMON_SKELETONS[NUM_DIGIMON] = {", arrays + "SkeletonBone *DIGIMON_SKELETONS[NUM_DIGIMON] = {")
     s = G.rep(s, "char *PTR_DIGIMON_FILE_NAMES[NUM_DIGIMON] = {", names + "\nchar *PTR_DIGIMON_FILE_NAMES[NUM_DIGIMON] = {")
     s = G.append_rows(s, r"SkeletonBone \*DIGIMON_SKELETONS\[NUM_DIGIMON\] = \{", [f"SKELETON_DW12_{cname(m)}" for m in metas])
+    # renderDigimon: a bone's world matrix (workm) is computed only for bones with a mesh and their parents; a new
+    # species' tech anchors (dw1_new_species.py) are meshless leaves, so theirs stayed stale, and the arena / battle
+    # cameras, buff rings and the evolution effect read bone 1's (an anchor on WarGreymon, Magnadramon and 6 more):
+    # the arena camera looked at the ground for a moment (user playtest 2026-11-01)
+    s = G.rep(s, "\t\tif (pos->obj.tmd == NULL) {\n\t\t\tcontinue;\n\t\t}\n\t\tGsGetLws(pos->obj.coord2, &lw, &ls);\n",
+              "\t\tif (pos->obj.tmd == NULL) {\n"
+              f"\t\t\tif (i != 0 && ENTITY_TABLE[instanceId]->type >= 0x{FIRST_TYPE:x}) {{   /* dw12 G3: meshless tech anchors' workm */\n"
+              "\t\t\t\tGsGetLw(&pos->posMatrix, &lw);\n\t\t\t}\n"
+              "\t\t\tcontinue;\n\t\t}\n\t\tGsGetLws(pos->obj.coord2, &lw, &ls);\n")
     return G.append_rows(s, r"char \*PTR_DIGIMON_FILE_NAMES\[NUM_DIGIMON\] = \{", [f"STR_DIGIMON_FILE_NAME_{m['stem']}" for m in metas])
 
 

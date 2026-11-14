@@ -1,5 +1,5 @@
 {
- "note": "File City south: below the market (TWNB). The empty market (screen 180) mirrored; its side paths grown over and a tree line at the bottom from its own tree edges; the grey circuit floor re-laid with the lawn of the empty main town (TWNA01, screen 204); the right edge closed with the market's 'before Kunemon' bush (overlay 0x18). The workshop shed from the first forest (MAYO08A, screen 9) that stood in the top-right corner (Triceramon's shop) is out for now (2026-10-19; its recipe parts are kept under 'removed_for_now'); trees close that corner. The Battle Tower (2026-10-19, work/tools/fcs_looks/tower.py) stands in the top-right corner of every look: its door cells (53) and arrival 2 come with the look art (look.json); the manhole at the bottom left is only a manhole again. Jijimon's post-game spot is in the upper left (picture 250, 190; it was 384, 250, which the 8- and 10-win craters now reach: 2026-10-18). The top (2026-10-18, the user: 'a bit tighter on the top, as to match the path from the top'): trees pasted in from both sides narrow it to a path about the market's gap wide (collision cells 44-50), a worn dirt path down from it; step-on 51 over that opening only, arrival 0 on the path.",
+ "note": "File City south: below the market (TWNB). The empty market (screen 180) mirrored; its side paths grown over and a tree line at the bottom from its own tree edges; the grey circuit floor re-laid with the lawn of the empty main town (TWNA01, screen 204); the right edge closed with the market's 'before Kunemon' bush (overlay 0x18). The workshop shed from the first forest (MAYO08A, screen 9) that stood in the top-right corner (Triceramon's shop) is out for now (2026-10-19; its recipe parts are kept under 'removed_for_now'); trees close that corner. The Battle Tower (2026-10-19, work/tools/fcs_looks/tower.py) stands in the top-right corner of every look: its door cells (53) and arrival 2 come with the look art (look.json); the manhole at the bottom left is only a manhole again. Jijimon's post-game spot is in the upper left (picture 250, 190; it was 384, 250, which the 8- and 10-win craters now reach: 2026-10-18). The top (2026-10-18, the user: 'a bit tighter on the top, as to match the path from the top'): trees pasted in from both sides narrow it to a path about the market's gap wide (collision cells 44-50), a worn dirt path down from it; step-on 51 over that opening only, arrival 0 on the path. The bottom hedge (2026-11-10, the user: 'south of the meadows looks a little bit fucked'): the patch from the market's right hedge (now the third paste) was cut flat along its top and the next one brought the market picture's frame-cut shadow (a square); that one is out, the flat cut is hidden under three strips of the market's own low bottom hedge (natural treetops, the last three pastes), the bottom poly no longer dithers along the picture's bottom row (the zoom's outpaint copied it as a dotted line), and a wall (250, 562, 155, 40) keeps the cells under the new treetops blocked as before.",
  "base": 180,
  "flip": true,
  "paste": [
@@ -108,26 +108,53 @@
     "trees",
     "grass"
    ],
-   "feather": 8
-  },
-  {
-   "from": 180,
-   "src": [
-    598,
-    470,
-    170,
-    170
-   ],
-   "to": [
-    360,
-    560
-   ],
-   "flip": true,
-   "classes": [
-    "trees",
-    "grass"
-   ],
-   "feather": 8
+   "feather": 8,
+   "poly": [
+    [
+     170,
+     700
+    ],
+    [
+     170,
+     590
+    ],
+    [
+     196,
+     586
+    ],
+    [
+     222,
+     592
+    ],
+    [
+     248,
+     597
+    ],
+    [
+     274,
+     594
+    ],
+    [
+     300,
+     598
+    ],
+    [
+     326,
+     594
+    ],
+    [
+     352,
+     598
+    ],
+    [
+     372,
+     595
+    ],
+    [
+     372,
+     700
+    ]
+   ]
   },
   {
    "from": 180,
@@ -146,7 +173,7 @@
    "poly": [
     [
      424,
-     640
+     660
     ],
     [
      430,
@@ -210,7 +237,7 @@
     ],
     [
      560,
-     640
+     660
     ]
    ]
   },
@@ -478,6 +505,114 @@
      50
     ]
    ]
+  },
+  {
+   "from": 180,
+   "src": [
+    433,
+    612,
+    80,
+    28
+   ],
+   "to": [
+    345,
+    596
+   ],
+   "flip": true,
+   "classes": [
+    "trees"
+   ],
+   "feather": 6,
+   "poly": [
+    [
+     350,
+     700
+    ],
+    [
+     347,
+     592
+    ],
+    [
+     424,
+     592
+    ],
+    [
+     422,
+     700
+    ]
+   ]
+  },
+  {
+   "from": 180,
+   "src": [
+    413,
+    595,
+    155,
+    45
+   ],
+   "to": [
+    220,
+    566
+   ],
+   "flip": true,
+   "classes": [
+    "trees"
+   ],
+   "feather": 6,
+   "poly": [
+    [
+     226,
+     700
+    ],
+    [
+     222,
+     560
+    ],
+    [
+     372,
+     560
+    ],
+    [
+     368,
+     700
+    ]
+   ]
+  },
+  {
+   "from": 180,
+   "src": [
+    283,
+    595,
+    100,
+    45
+   ],
+   "to": [
+    350,
+    566
+   ],
+   "flip": true,
+   "classes": [
+    "trees"
+   ],
+   "feather": 6,
+   "poly": [
+    [
+     356,
+     700
+    ],
+    [
+     352,
+     560
+    ],
+    [
+     446,
+     560
+    ],
+    [
+     442,
+     700
+    ]
+   ]
   }
  ],
  "fill": [
@@ -557,6 +692,12 @@
    565,
    70,
    75
+  ],
+  [
+   250,
+   562,
+   155,
+   40
   ]
  ],
  "triggers": [
@@ -635,6 +776,18 @@
       0
      ]
     ]
+   }
+  },
+  {
+   "from": 209,
+   "slot": 1,
+   "pos": [
+    -890,
+    1744
+   ],
+   "rotation": 3812,
+   "set": {
+    "script": 7
    }
   }
  ],

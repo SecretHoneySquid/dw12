@@ -33,8 +33,61 @@ HD art for new screens in the native pack; more than 11 screens (screen ids are 
    - **Open:** how Triceramon is recruited to the city. The user will decide later. Until then the shop waits for
      its own flag, which only the test menu sets.
 2. **Library:** shelves by level (Fresh to Ultimate), then paged name menus. The user's Tamers University model as the
-   building was tried and dropped (2026-10-16, the user's call: "remove library"); whether the feature itself stays
-   is open.
+   building was tried and dropped (2026-10-16, the user's call: "remove library"); the feature itself: skipped for
+   now (the user, 2026-11-09: "skip library for now").
+   - **Brainstorm (the user, 2026-11-10; not decided, nothing built):** knowledge fragments spread over the island,
+     each telling one Digimon's evolution requirements. So the library is not useless before the postgame, a
+     resident who has no job in the city now tells a couple of Champions' requirements (a different one depending
+     on the day) and says "One day I'll open up a library!"; later he runs it as the librarian, and the library holds
+     the Ultimate and Mega pages, unlocked by the fragments collected. Open: who the resident is (offer: a list of
+     residents with no job), how many fragments and where, what unlocks the library.
+   - **Design study (2026-11-12, NOTES §30.98; nothing built):** proposal with defaults put to the user (librarian
+     Leomon; a copy of the mansion's book room, screen 64, up the Item Keeper's ladder; 10 torn pages, two
+     Ultimates / Megas each, one per area; opens with 3 pages brought). Hint text prototype:
+     work/tools/library_hints.py -> work/out/library_20261112/hints.txt. Free triggers: §30.98 lists 769 as free,
+     but the restage took 769 for the fourth vision (§30.100); 641 was freed again.
+   - **The user's decisions (2026-11-12):**
+     - Librarian: **Gabumon**. From his recruitment he talks about evolutions: one Champion's evolution per day,
+       from a pool of Champions as big as the number of Digimon recruited.
+     - Building: **a new building in the meadow** (File City South; art from other areas, previews first).
+     - Opening: with the meadow, when WaruMonzaemon starts building the tower, Gabumon stands outside the library
+       ("I'm working on a library! It's going to be amazing."). The library is finished at the same time as the
+       Battle Tower; then Gabumon is inside.
+     - Pages: no "or use <item>" lines. Diaboromon: not in the library until he is defeated (trigger 789); the
+       user's "yes": the whole secret line (Kuramon, Tsumemon, Keramon, Infermon) and any text giving it away
+       (the secret egg, Numemon's last life) wait for 789 too.
+     - Fragments: **later**. The user's idea: one per area (jungle, snow, canyon, forest, ...), one per arena
+       difficulty tier (once per tier, not again on repeat wins), and some spread over fun things in the game.
+     - Not answered, kept as defaults: raised Digimon show their page; Fresh-Champion shelves open from the start;
+       the Mega shelf list; the code-only ways (Vademon, Nanimon, ...) stay on pages.
+   - **Built on g11_test (2026-11-14, NOTES §30.102):** the library room (screen 244, a copy of the mansion's book
+     room; F1 warp only for now), the shelves (work/tools/library_dws.py), Gabumon's daily Champion in room 209 and in
+     the library, Gabumon leaving 209 at 60 prosperity. Stages: 60-69 (meadow open, tower building) = library under
+     construction, Gabumon outside; 70 / 717 / 790 = finished, Gabumon inside. Waiting: the user's building pick (drafts
+     A / B / C in work/out/library_20261112/drafts/), then the art in all five looks, the door, Gabumon outside.
+   - **The user (2026-11-14):** building **C**, but bigger: "the building looks a bit small and the door would be a
+     bit goofy small" (drafts of two bigger sizes in progress: work/out/library_20261112/drafts2/). **No Gabumon, no
+     library:** "only library if recruite gabumon". Without him, the meadow stays as it was (no scaffolding, no
+     building, no door). If he is recruited later, the library appears at the city's current stage. Drafts C+ / C++
+     in work/out/library_20261112/drafts2/ (NOTES §30.103); **the user picked C+** ("C+ is fine but ... the background
+     trees looking unnatural when they should be a bit infront on the library. Same issue for the battletower"): the
+     nearer border trees go back over the library's and the tower's edges. The switch: a library copy of
+     each meadow look, picked by a two-trigger row (look trigger + Gabumon 217) through a small look-picker change,
+     so 636-639 stay free for fragments (my call, 2026-11-14).
+   - **Library done on g11_test (2026-11-14, NOTES §30.104-30.105):** C+ in all ten meadow looks (five plain, five
+     with the library on 217), trees in front of the library and the tower (foliage.py; the entrance kept clear), the
+     door, the way out (arrival 4), Gabumon outside at 60-69, "It isn't finished yet.", F1 "Gabumon joined", HD tiles.
+     Checked in hidden runs: no Gabumon / site / finished / in and out / tower. Not looked at: HD in game, dusk, PS1.
+     Left for later: the fragments.
+   - **The user (2026-11-14):** "modify the inside of the library to be unique, but still based on the current one"
+     and a better place for Gabumon ("something in the middle of the room ... up to you"). My call: a librarian's
+     desk in the middle with Gabumon behind it, a rug, and a few props (reading table, ladder, chart, lamps) drawn
+     into screen 64's room. **Built on g11_test (23:20, NOTES §30.106):** layout A (Gabumon at the desk's open
+     end), the room by work/tools/fcs_looks/library_room.py, Gabumon turning to watch the Tamer (follow mode 2,
+     range 1600), shelf spots two rows deep, HD tiles; checked in hidden runs.
+   - **Before any g11_play rebuild:** it will take the whole library and the tower's tree fix with it (wanted now).
+     Still unchecked: the new screen's script id 227 moves every later override script id up by one; whether that
+     matters for an existing g11_play save. Check on a copy of the g11_play save before replacing its exe/disc.
    - Every Digimon the player has raised (the chart's raised flags) shows its requirements in soft wording ("very
      high Offense", "light", "few care mistakes"), generated from the real evolution data.
    - The others give a vague hint ("Grows from a Champion with great Speed").
@@ -98,14 +151,107 @@ HD art for new screens in the native pack; more than 11 screens (screen ids are 
      **Built since (NOTES §30.31-30.61):** the city's changes by tower wins, the Rift Chamber (WaruMonzaemon) and the
      bigger Data Arena (1.5x Diaboromon), the staged tower opening (55 / 60 / 70 prosperity: WaruMonzaemon at the
      fountain, Drimogemon in the hedge, the half-built tower), the residents' lines, drops to the Item Bank.
+     **Built (NOTES §30.64):** battle balance: a partner Mega at Offense / Defense 999 deals x1.10 / takes x0.90, the
+     final boss Diaboromon deals x1.20 (g11_balance_patch_sources.py).
+     **Built (NOTES §30.65):** the bosses harder ("win with about 5 items"): Diaboromon 15000 HP (shown in 5 digits)
+     with only Ice Statue / Buster Dive / Poison Claw (Poison Claw made to work for him), takes x0.90; WaruMonzaemon in
+     the Rift Chamber at the caps favouring Thunder Justice / Buster Dive, x0.55 there. Measured: a maxed WarGreymon
+     beats Diaboromon with about 5 items, a maxed MetalGreymon WaruMonzaemon with 3 Large Recoveries.
    - **Future (the user, 2026-10-26): more inside the Battle Tower** — "a store and maybe something more cool". Ideas to
      discuss later: a shop in the tower room (e.g. WaruMonzaemon's prize counter selling rare items / stat chips for
      Bits or for tower tokens won per floor); something more: a hall of fame of beaten floors, a rematch / endless
      mode after floor 10, a gamble wheel, rival Tamers' Digimon as guest fighters. Not started.
      Also open: what WaruMonzaemon and Diaboromon drop (100 %, item not chosen), the two final fights' difficulty,
-     brighter daytime circuit pulses, HD tiles for File City South and the new rooms.
+     HD tiles for File City South and the new rooms. (Drops: Chain melon from both, 2026-10-26; the circuit pulses:
+     removed, 2026-10-27.)
+   - **Future (the user, 2026-10-27): widescreen 16:9 in the native port**, the one idea kept from the Definitive
+     Edition fan remake's trailer list (a Unity rebuild, nothing of it to use): more of the world at the sides, nothing
+     stretched. Measured [V]: of retail's 242 screens, 223 have pictures >= 512 px wide (16:9 at 240 lines needs ~427);
+     19 are 3 tiles (384 px: FRZL05/17/18, OMOC05/07/08, FACT05, ROOM11/12/20, YAKA26, MIHA00, TUNN06/09, GCAN11,
+     OGRE00, KODA05/07, ICSA06) and need ~21 px bars a side or a slight zoom; our new screens too. To work out
+     [inferred]: the scroll clamp at a picture's edges for the wider view, how many tiles stay resident while
+     scrolling (the PS1's VRAM window; the port may go beyond it), the 3D clip window and projection centre, HUD and
+     menus anchored to the sides or centred, battle views, 4:3 movies pillarboxed, F1 / options toggle. Not started.
+   - **Fixed (NOTES §30.66, 2026-10-27): the market's Betamon sliding across the screen** during the screen-change
+     sweep, and the same load-time slides elsewhere (Drill Tunnel, Misty Trees, Secret Beach Cave, Treasure Hunt, the
+     post-game plaza scene): the native port runs a slide the new screen's load starts to its end at once while the
+     sweep runs. Needs the exe and disc rebuilt for g11_play.
+
+## To do (the user, 2026-10-28)
+
+- **Battle Tower difficulty:** floor 5 (SkullGreymon) and floor 6 (Etemon) are "way too easy": make them stronger,
+  e.g. SkullGreymon "embued with power somehow" (stats, techniques, a visual cue). 2026-11-10: the user reordered
+  the floors instead (SkullGreymon 3, Etemon 4; NOTES §30.93); done unless they ask for more.
+- **Misses against fast opponents:** the user's call (2026-11-10): opponents count with 80 % of their speed in the hit
+  roll, invisibly (NOTES §30.93, g11_balance_patch_sources.py --enemy-speed). Done.
+- **Jijimon through the tower story:** 1 win: he mentions strange things happening to the baby Digimon in town; 3: he
+  feels unsettled; 7: he says he is leaving File City, it is becoming too dangerous; 8 wins until Diaboromon is
+  beaten (789): he is not in his house; after that he is back. (Keramon in his house already says he is scared from
+  4 wins; Jijimon himself says nothing yet.)
+- **Reverse Program:** its animation does not go to the opponent. Checked 2026-11-09 (NOTES §30.93): it travels in
+  retail neither (windows over the caster, then on the target); the misplaced windows on WarGreymon were his bone 1,
+  fixed 2026-11-01; in game now on target. Open only if the user wants a travelling version.
+- **Jijimon's tower lines and absence:** built 2026-11-09 (NOTES §30.93), in g11_test.
+- **Pixelated status:** done 2026-11-04 (NOTES §30.81): every new species has V-pet style sprites rendered from its
+  model (vpet_sprites.py), in free texels of its own texture (G13 tells renderFlatDigimon where), and its own colour
+  icon in the tournament bracket. Open: Infermon has one free spot (a still frame), Flamedramon two; hand-drawn or
+  official sprites could replace the generated ones (work/out/vpet/<STEM>.json).
+  Icons everywhere, done 2026-11-04 (NOTES §30.82): Battle Mode's select and VS MODE screens, and Veedramon (type
+  180) in all of them; the evolution chart already had every partner.
+- **Balance, 2026-11-04 (NOTES §30.82):** stun chances lowered (Green Trap 30, Ice Statue 25, Thunder Justice 20,
+  Megalo Spark 20). Offered: a few seconds of stun immunity after a stun ends; the user, 2026-11-09: no.
+- **WarGreymon's animations redone** (walks / idles drafted in work/tools/dw1_warg_anims.py; techs and care gestures to
+  do), shown to the user as previews first.
+- **Battle Tower Bits:** floor 10 is 23,000 with +2,000 a floor; stays (the user, 2026-11-09: doesn't mind).
+- **2026-11-09:** Raidramon's hit reactions get MetalGarurumon's recoil (done, NOTES §30.93); Jijimon's tower lines
+  and absence (built, NOTES §30.93); Reverse Program (checked: works as retail now); HD tiles for the new screens:
+  none were missing (all made 2026-10-28), 19 overlay pieces added; a visible step for the meadow would be its
+  ground and bush shadows rebuilt from retail art (§30.75, previews first: offer); the floors'
+  order: the user reorders them from the list; the hole after Diaboromon: ideas given, the user picks.
+- **2026-11-10 (NOTES §30.94, all on g11_play):** the meadow's bottom hedge rebuilt (no flat cut, no square, no
+  dotted line); WaruMonzaemon's lines from the market to the tower's opening less corny (no laugh); the partner
+  faces the opponents in tower fights; SkullGreymon +10 %; the cracks sharp in HD; F1's Tower floors row resets
+  the seen visions, Jijimon's lines and the final area (789 / 765 / 766 / 633). Open: MetalGreymon's or
+  WarGreymon's sleep (asked which); CHAMBER.dws still laughs (offered); the Diaboromon line restage (Kuramon).
+- **2026-11-12:** WarGreymon's sleep (the user: "Sleep animation for wargraymon is weird"): previews made (NOTES
+  §30.97); the user picked "sit" ("sit looks best"); built into g11_test (NOTES §30.100), not in g11_play yet. The
+  Rift Chamber's landing (NOTES §30.96): 200 further in, the jump sets the camera, no void at the landing (g11_test,
+  not in g11_play yet); still void after the return visit's taunt and at the front edge: offered a camera stop for
+  screen 242. Library: design study under way. Diaboromon line restage: the user's decisions below, building.
+- **2026-11-14:** the Data Arena (the user: "diaboromon should be at the back of the room, then we see him walk to
+  the middle before the fight"): every visit he waits at the far end (0, 1430), the camera shows him and comes back;
+  a step-on band across the floor (60, z -1200 .. -1000, the registry's coll_cells) starts his walk to the middle,
+  his line and the fight (DATAARENA.dws; 779 no longer used; backups work/out/final_area/arena_walk_20261114/backup/).
+  Built on g11_test (23:20) and checked in hidden runs (NOTES §30.107). The Rift Chamber's camera stop: still
+  unanswered.
+
+## To do (the user, 2026-11-01)
+
+- **Battle Tower story, after Diaboromon is beaten (trigger 789):**
+  - The rift no longer offers the Infermon -> Diaboromon evolution vision (it can still be watched after the win).
+  - Decide what becomes of the hole (File City South's rift) and the meadow (the scorched grass) once he is beaten.
+    **The user's pick (2026-11-10): Shadow File City**, to be expanded with more freedom ("we could expand on it and
+    take more freedoms. Let's keep that in the to-do"). The seed idea: jump into the hole and land in File City as it
+    was at its worst (the corruption's looks we built: mist, night by day, the Tsumemon / Keramon residents,
+    Cherrymon, Soulmon, the dark fountain), frozen in time, its shadow residents saying twisted versions of their
+    lines. Not started; design with the user first (what is there to do in it, how it ends, what it gives). The
+    other ideas offered (NOTES §30.93) were not picked.
+- **Walks of the new Megas:** Seraphimon's and Diaboromon's are hand-made now (2026-11-01, NOTES §30.80,
+  work/tools/dw1_mega_walks.py; in g11_test). Still open: MetalGarurumon's and Magnadramon's feet glide.
+- **Finishers aimed by a bone's turn (NOTES §30.80):** done 2026-11-02 (the user: "Yes"). Magnadramon's Genoside
+  Attack got anchors 9 / 14 (35 bones: the native partner arrays hold 40) and hits; Diaboromon's needed nothing (his
+  script aims by bone 0; 10 / 14 / 24 only place orbs and the shot) and hits; Seraphimon's was fixed before.
+  WarGreymon's Giga Destroyer (bone 2, 138 degrees): fixed 2026-11-04 (NOTES §30.84) by a bone fix (no renumbering)
+  and his own launch animation; then the same day his finisher became Terra Force (NOTES §30.85, id 110, the last free
+  retail id; the regular Terra Force's ball half the size). Not taken: Fire Tornado as a Great Tornado (no free id
+  left for it now).
+- **Mega Cup every day** (`--mega-cup-daily`): a test switch; drop it from g11_play when the user is done testing.
 
 ## MetalGreymon in File City upgrades MetalGreymon to WarGreymon (asked 2026-10-16)
+
+**Status (2026-10-28; NOTES §30.72):** built on g11_test (work/maps/greymon_house.dws, screen 223) and checked in
+hidden runs on the user's save: the "raise one first" lines, the Yes / No question, the evolution into WarGreymon,
+the WarGreymon line. Reaches g11_play with its next rebuild.
 
 The user's wording: once MetalGreymon has been recruited to the town, the NPC (not the partner) gets a use:
 - With a Greymon as partner he asks: "Have you ever raised your partner into a MetalGreymon?" then "Please come back
@@ -150,13 +296,40 @@ The user's folder `new_evo_line/` (repo root; `*.glb` is git-ignored): `tsumemon
 - Each is skinned (one skin) with 12-13 animations of its own. Triangles: Tsumemon 3088, Keramon 5872, Infermon 3720,
   Diaboromon 7356 (Dorimon ended at 492; DW1's big Digimon still to measure). One PNG texture each.
 
+**Changed (the user, 2026-11-10; not started):** the stages were wrong (Tsumemon is an In-Training). The line becomes
+**Kuramon** (Fresh, new: the user's `kuramon.glb`, repo root, git-ignored; to move to `work/vendor/`) -> **Tsumemon**
+(In-Training) -> **Keramon** (Rookie) -> **Infermon** (Ultimate: Keramon is the one Digimon that skips Champion) ->
+**Diaboromon** (Mega). How Infermon is reached may change. First a summary of today's rules for the user.
+
+**The user's decisions (2026-11-12, after the rules summary; NOTES draft work/out/kuramon_20261112/notes_draft.md):**
+1. The secret egg (same 20 %, same look) hatches Kuramon (type 210, appended to species.json).
+2. Kuramon -> Tsumemon fixed at 6 h; Tsumemon -> Keramon fixed at 24 h (Tsumemon rebuilt on Tsunomon).
+3. Keramon -> Infermon: today's requirements, from 72 h, Numemon at 96 h.
+4. Infermon -> Diaboromon (the user: "checked once per day and only look for the stats to 4000/400 and be unhappy.
+   Not timing connected"): once a day, HP 4000, Offense / Defense / Brains 400 and happiness below 0; no age, care
+   or weight condition.
+5. Infermon is level 5 (Ultimate) with Ultimate-size stat gains; +96 h lifetime at Infermon and at Diaboromon.
+6. Kuramon moves like Botamon, size about 1.15, all 1030 triangles.
+7. City corruption: 1 win babies -> Kuramon, 4 wins In-Training -> Tsumemon, 7 wins Rookies -> Keramon.
+8. Crater visions, none dropped (the user: "make egg->kuramon the first one ... battletower 1, 3, 5, 7, 10"):
+   egg -> Kuramon (1 win), Kuramon -> Tsumemon (3), Tsumemon -> Keramon (5), Keramon -> Infermon (7), Infermon ->
+   Diaboromon (10). Crater looks stay at 4 / 7 / 10.
+9. Kunemon's bed does not take Tsumemon; Diaboromon can enter the Mega Cup.
+**Built on g11_test (2026-11-12, NOTES §30.99-30.100)**, checked in hidden runs; not in g11_play yet. The daily
+check runs at the first evolution check of each new day (just after midnight, or an hour after waking). The user
+(2026-11-12): the roof scene back to 9 wins ("9 is fine"); the Rookie residents turned Keramon say "..." ("Keramon
+could just say ..."). Both built on g11_test (NOTES §30.101); Gabumon (Treasure Hunt room 209) taken out of the
+7-win swap. The market Elecmon keeps his "Where did the lights go?" lines (the user, 2026-11-14: "Where did the
+lights go is fine"; dw12CityHush skips owner 0x0A on the market screens). Open: items.lua (g3_build.py) names item
+0x65 for Kuramon, the game uses 0x60.
+
 The user's design (2026-10-16):
 - **Tsumemon is the Fresh** and skips In-Training: Tsumemon -> **Keramon** (Rookie). Then Infermon, Diaboromon.
 - **Only from a secret egg**: when the previous partner was a **Numemon that died by losing its third (last) life**,
   the egg is Tsumemon's with a **20 % chance**. The egg looks different: "a purple stripe or something".
 
 What the game does there (verified in the decomp, 2026-10-16):
-- Lives: 3, refilled at every evolution (evolution.c, partner_impl.c). One is lost per lost story battle (script
+- Lives: 3, set at a new game and at a rebirth (partner_impl.c initializePartner, evolution.c reincarnatePartner; corrected 2026-11-10: not refilled by evolving, evl.c never calls either). One is lost per lost story battle (script
   battles, script_interp.c) and per 12 hours of sickness (partner_impl.c); at 0 the lifetime is set to 0 and the
   partner dies.
 - Death with lives left (old age) opens the egg box (the player picks one of the five eggs). With no lives left
@@ -211,11 +384,25 @@ How that maps onto DW1's rules (verified in `calculateRequirementScore`, evoluti
   - The mod's own readers of the table must learn both flags: `g4_evo_sim.py` (aim check), the chart, and the
     library's hints if it is built.
 - The "came from" bonus stays empty: every Infermon comes from Keramon, so it would always count.
-- The test build's evolution items (`--evo-item-test`: items 0x47-0x58 -> types 180-197) do not cover the new
-  types, so they stay out of reach that way.
+- The evolution items (`--evo-item-test`, on the play build too): since the item list grew, 0x47-0x5F -> types
+  180-204, so North Star (0x5C) Tsumemon, Red Shell (0x5D) Keramon, Hard Scale (0x5E) Infermon and Bluecrystal
+  (0x5F) Diaboromon, on any partner (corrected 2026-11-10; was: "do not cover the new types"). No mod script or
+  drop gives these four.
 - **The egg** (approved): near-black shell, bright purple stripe.
 
 Still open: techs; stat gains and lifetimes.
+
+## English rewrite: open items (NOTES §28.3, 2026-10-27)
+
+- Second pass built into g11_test and spot-checked; not in g11_play yet (rebuild it when the user is ready).
+- **Needs a decision (code):** the battle-end MP bonus message softlocks the battle-end box when the partner's
+  Brains passes 700 / 800 / 900 / 999 (verified on g11_test; the same code is in g11_play and, inferred, retail US).
+  Fix in BTL_appendMPBonusText / BTL_drawBattleEndText (US): a row break, a line count that matches, the end check
+  against NUL, a first row that fits 156 px, no '%'.
+- Script 8's first Market Manager line: owner 0xFF plus the name tag (a script edit), then the text back to his words.
+- Sleep menu: its second option is cut at 84 px; a shorter string (strings file) or a wider menu (code).
+- Optional (code): the US font's comma and full stop leave almost no gap before a following space.
+- Three questions for the user on the original meaning of lines (`work/out/text/review_v2/consistency.md` §4).
 
 # Phase 3: tens of new Digimon
 

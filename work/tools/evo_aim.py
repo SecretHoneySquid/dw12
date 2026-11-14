@@ -103,8 +103,8 @@ def main():
         else json.loads(Path(a[1]).read_text(encoding="utf-8"))
     ids, name, lvl, reqs, paths = tree(data, prop)
     report = {}
-    for src in sorted(paths, key=lambda t: (lvl.get(t, 9), t)):
-        if lvl.get(src) not in (3, 4) or not paths[src]:
+    for src in sorted(paths, key=lambda t: (lvl.get(t, 9), t)):   # level 5: Infermon (its once-a-day check, 2026-11-12)
+        if lvl.get(src) not in (3, 4, 5) or not paths[src]:
             continue
         rows = []
         for t in paths[src]:
@@ -118,7 +118,7 @@ def main():
                                      sorted(thieves.items(), key=lambda kv: -kv[1])[:2]},
                          "recipe": None if p is None else {k: p[k] for k in ("weight", "care", "discipline", "happiness", "battles")},
                          "stats": sorted(r["stats"]), "weight": r["weight"],
-                         "care": ("<=" if r["max_care"] else ">=") + str(r["care"])})
+                         "care": ("<=" if r["max_care"] else ">=") + str(r["care"]), "daily": bool(r.get("daily"))})
         report[name[src]] = {"level": lvl[src], "targets": rows}
     if "--json" in a:
         Path(a[a.index("--json") + 1]).write_text(json.dumps(report, indent=1), encoding="utf-8")
@@ -129,8 +129,10 @@ def main():
                 print(f"   {r['target']:14s} --  no requirement row")
                 continue
             th = ", ".join(f"{k} {p}%" for k, p in r["thieves"].items())
-            print(f"   {r['target']:14s} aim {r['aim']:3d}%  [{'/'.join(s[:3] for s in r['stats'])}, w{r['weight']}, "
-                  f"care {r['care']}]" + (f"  misses go to {th}" if th else ""))
+            cond = ("once a day, stats and bonus only" if r["daily"]   # flag 0x40: care and weight not checked
+                    else f"w{r['weight']}, care {r['care']}")
+            print(f"   {r['target']:14s} aim {r['aim']:3d}%  [{'/'.join(s[:3] for s in r['stats'])}, {cond}]"
+                  + (f"  misses go to {th}" if th else ""))
 
 
 if __name__ == "__main__":
