@@ -33,6 +33,7 @@ int Dev_EvoTimer(void);
 int Dev_EvoPreview(void);
 int Dev_EvolveCheck(void);
 int Dev_PartnerTypeStep(int type, int dir);
+int Dev_MegaStep(int type, int dir);
 int Dev_EvolveInto(int type);
 int Dev_Die(void);
 int Dev_LoseAllLives(void);
@@ -71,6 +72,7 @@ static const char *const LEVELS[6] = { "-", "Fresh", "In-Training", "Rookie", "C
 static int open, page, sel[PAGES], top[PAGES];
 static int all_items;      /* items page: every item, not only the evolution items */
 static int evo_choice = -1; /* evolution page: the type to evolve into */
+static int mega_choice = -1; /* evolution page: the Mega to evolve into */
 static int confirm_die;
 static int block_pad;      /* after closing: the game sees no buttons until they are all released */
 static int pad_l3, pad_r3;
@@ -98,6 +100,9 @@ void DevMenu_Toggle(void)
     if (open) {
         if (evo_choice < 0 && Dev_InGame()) {
             evo_choice = Dev_PartnerTypeStep(Dev_PartnerType(), 1);
+        }
+        if (mega_choice < 0 && Dev_InGame()) {
+            mega_choice = Dev_MegaStep(-1, 1);
         }
         say(0, Dev_InGame() ? "The game is paused while this menu is open."
                             : "No game loaded yet: load your save first (items and values need it).");
@@ -135,10 +140,10 @@ static int rows(int p)
     switch (p) {
     case PAGE_ITEMS: return items(list);
     case PAGE_PARTNER: return Dev_FieldCount() + 2; /* + full heal, learn every technique */
-    case PAGE_EVOLUTION: return 4; /* check, evolve into, old age, lose all lives */
+    case PAGE_EVOLUTION: return 5; /* check, evolve into, evolve into a Mega, old age, lose all lives */
     case PAGE_WARP: return DW12_WARP_COUNT;
-    default: return 10; /* world: bits, clock, game beaten, Triceramon joined, tower floors, recruit all, tower
-                           opened, market greeting, prosperity, tower story stage */
+    default: return 11; /* world: bits, clock, game beaten, Triceramon joined, tower floors, recruit all, tower
+                           opened, market greeting, prosperity, tower story stage, Gabumon joined (the library) */
     }
 }
 
@@ -181,14 +186,53 @@ static int tower_floors(void)
 #define ROOF_GONE 788
 #define ROOF_REVEAL_SHOWN 767
 
+/* The crater's visions seen (FCS01.dws: tier 1-5 by floors cleared, 1-2 / 3-4 / 5-6 / 7-9 / 10: egg -> Kuramon,
+ * Kuramon -> Tsumemon, Tsumemon -> Keramon, Keramon -> Infermon, Infermon -> Diaboromon since the 2026-11-12 restage;
+ * none at 0; each plays by itself the first time, then asks "again?"; seen: triggers 780, 781, 782, 769, 783) and
+ * Jijimon's tower lines heard (jijimon_house*.dws: 630 from 1 floor, 631 from 3, 632 from 7; each once). */
+static const int VISION_SEEN[5] = { 780, 781, 782, 769, 783 };
+#define JIJI_LINE_FIRST 630
+
+static int vision_tier(int n)
+{
+    return n >= 10 ? 5 : n >= 7 ? 4 : n >= 5 ? 3 : n >= 3 ? 2 : 1;
+}
+
 /* Floors 1..n cleared, the others not (n: 0..10); returns 0 without a loaded game. A change of the count also
  * clears 788 and 767, so from 9 floors he is back on the roof and his reveal plays again on the next entry to the
- * plaza from the market or the Green Gym (the user, 2026-10-20: a save that had seen it never showed it again). */
+ * plaza from the market or the Green Gym (the user, 2026-10-20: a save that had seen it never showed it again);
+ * and the visions and Jijimon's lines of the new count's stage and every later one, so they play as on a first
+ * playthrough (the user, 2026-11-10: a save that had seen them asked "Look into the green light again?" the first
+ * time after the floors were set back). Fewer than 10 floors also means the final area is not done: Diaboromon not
+ * beaten (789: while set, the city's corruption, Jijimon's absence and the rift's way in are all over), WaruMonzaemon
+ * not beaten and his entrance not seen (765, 766: CHAMBER.dws), Jijimon's welcome home not heard (633) (the user,
+ * 2026-11-10: "I was at level 6 and nothing in the city had happened", on a save that had beaten Diaboromon). */
 static int set_tower_floors(int n)
 {
     int k;
-    if (n != tower_floors() && (!Dev_SetTrigger(ROOF_GONE, 0) || !Dev_SetTrigger(ROOF_REVEAL_SHOWN, 0))) {
-        return 0;
+    static const int jiji_from[3] = { 1, 3, 7 };
+    static const int final_area[4] = { 789, 765, 766, 633 };
+    if (n < TOWER_FLOORS) {
+        for (k = 0; k < 4; k++) {
+            if (!Dev_SetTrigger(final_area[k], 0)) {
+                return 0;
+            }
+        }
+    }
+    if (n != tower_floors()) {
+        if (!Dev_SetTrigger(ROOF_GONE, 0) || !Dev_SetTrigger(ROOF_REVEAL_SHOWN, 0)) {
+            return 0;
+        }
+        for (k = vision_tier(n); k <= 5; k++) {
+            if (!Dev_SetTrigger(VISION_SEEN[k - 1], 0)) {
+                return 0;
+            }
+        }
+        for (k = 0; k < 3; k++) {   /* the line of the stage n is in, and the later ones */
+            if ((k == 2 || n < jiji_from[k + 1]) && !Dev_SetTrigger(JIJI_LINE_FIRST + k, 0)) {
+                return 0;
+            }
+        }
     }
     for (k = 0; k < TOWER_FLOORS; k++) {
         if (!Dev_SetTrigger(TOWER_FIRST_TRIGGER + k, k < n)) {
@@ -253,10 +297,10 @@ static const char *tower_look(int n)
  * Diaboromon is beaten (789). */
 static const char *city_look(int n)
 {
-    return n >= 9 ? "+ purple tower, roof scene" : n >= 8 ? "+ Myotismon" :
-           n >= 7 ? "+ mist, music, Cherrymon" : n >= 6 ? "+ Soulmon" : n >= 5 ? "+ shadows (night look)" :
-           n >= 4 ? "night, Keramon" :
-           n >= 1 ? "Tsumemon" : "as it was";
+    return n >= 9 ? "+ purple tower, roof scene" : n >= 8 ? "+ Myotismon, Jijimon away" :
+           n >= 7 ? "+ mist, music, Cherrymon, Keramon" : n >= 6 ? "+ Soulmon" : n >= 5 ? "+ shadows (night look)" :
+           n >= 4 ? "night, Tsumemon" :
+           n >= 1 ? "Kuramon" : "as it was";
 }
 
 static void act(int dir, int big)
@@ -307,6 +351,11 @@ static void act(int dir, int big)
             int t = Dev_EvolveCheck(), target = Dev_EvoPreview();
             if (t < 0) {
                 say(1, "A %s does not evolve with time.", LEVELS[Dev_DigimonLevel(Dev_PartnerType())]);
+            } else if (Dev_DigimonLevel(Dev_PartnerType()) == 5 && target >= 0) {   /* the once-a-day check, due now */
+                say(0, "Today's check reset: evolves into %s once you close the menu (in the field).",
+                    Dev_DigimonName(target));
+            } else if (Dev_DigimonLevel(Dev_PartnerType()) == 5) {
+                say(1, "Today's check reset, but no evolution: the requirements are not met yet.");
             } else if (target >= 0) {
                 say(0, "Evolution timer at %d: evolves into %s once you close the menu (in the field).", t,
                     Dev_DigimonName(target));
@@ -325,18 +374,28 @@ static void act(int dir, int big)
             } else {
                 say(1, "Only while walking around in the field (not in a menu, battle, talk or evolution).");
             }
-        } else if (s == 2 && dir == 0) {
-            if (confirm_die != 2) {
-                confirm_die = 2;
+        } else if (s == 2) {   /* the Megas only (Left/Right), Enter evolves */
+            if (dir != 0) {
+                mega_choice = Dev_MegaStep(mega_choice, dir);
+            } else if (mega_choice >= 0 && Dev_EvolveInto(mega_choice)) {
+                say(0, "Evolving into %s: close the menu (F1) to watch.", Dev_DigimonName(mega_choice));
+            } else if (mega_choice < 0) {
+                say(1, "This build has no Megas a partner can be.");
+            } else {
+                say(1, "Only while walking around in the field (not in a menu, battle, talk or evolution).");
+            }
+        } else if (s == 3 && dir == 0) {
+            if (confirm_die != 3) {
+                confirm_die = 3;
                 say(1, "Press Enter again: the partner dies of old age and is reborn as a baby.");
             } else {
                 Dev_Die();
                 confirm_die = 0;
                 say(0, "Lifetime 0: it dies of old age once you close the menu (in the field).");
             }
-        } else if (s == 3 && dir == 0) {
-            if (confirm_die != 3) {
-                confirm_die = 3;
+        } else if (s == 4 && dir == 0) {
+            if (confirm_die != 4) {
+                confirm_die = 4;
                 say(1, "Press Enter again: all three lives are lost and the partner dies.");
             } else if (Dev_LoseAllLives()) {
                 confirm_die = 0;
@@ -420,6 +479,22 @@ static void act(int dir, int big)
                 say(0, "Market greeting seen: %s (%s)", Dev_Trigger(720) ? "yes" : "no",
                     Dev_Trigger(720) ? "done" : Dev_Prosperity() >= 55 ? "it plays on the next market entry" :
                     "it plays at 55 prosperity");
+            } else {
+                say(1, "Load a game first.");
+            }
+        } else if (s == 10 && dir != 0) {
+            /* trigger 217 (retail: Gabumon has joined the city): the mod's library only exists with him (the meadow's
+               library looks, the "also": 217 rows; FCS01.dws, LIBRARY.dws, room 209). On: his first lines replay
+               (634 the library's welcome, 635 the building site's line cleared) */
+            if (Dev_SetTrigger(217, !Dev_Trigger(217))) {
+                if (Dev_Trigger(217)) {
+                    Dev_SetTrigger(634, 0);
+                    Dev_SetTrigger(635, 0);
+                }
+                say(0, "Gabumon joined: %s (%s; change screens to see it)", Dev_Trigger(217) ? "yes" : "no",
+                    !Dev_Trigger(217) ? "no library in the meadow" : Dev_Prosperity() >= 70 || Dev_Trigger(717) ||
+                    Dev_Trigger(790) ? "the library finished, he is inside" : Dev_Prosperity() >= 60 ?
+                    "the library being built, he is outside" : "he is in the Treasure Hunt room until 60");
             } else {
                 say(1, "Load a game first.");
             }
@@ -658,33 +733,42 @@ static void draw_evolution(int r0)
     color(170, 200, 255);
     textf(2, r0, "%s (%s), evolution timer %d h", Dev_DigimonName(type), LEVELS[level <= 5 ? level : 0],
           Dev_EvoTimer());
-    if (t >= 0) {
+    if (t >= 0 && level == 5) {   /* the mod's Infermon: the game's once-a-day check (g10_line_patch_sources.py) */
+        textf(2, r0 + 1, "Checked once a day, at any age. Now it would give: %s",
+              p >= 0 ? Dev_DigimonName(p) : "nothing yet");
+    } else if (t >= 0) {
         textf(2, r0 + 1, "Checked from %d h. Now it would give: %s", t,
               p >= 0 ? Dev_DigimonName(p) : "nothing yet");
     } else {
         text(2, r0 + 1, "This level does not evolve with time.");
     }
     draw_row(r0 + 3, sel[page] == 0);
-    textf(2, r0 + 3, "Evolve now if the requirements are met (timer %d)", t >= 0 ? t : 0);
+    if (t >= 0 && level == 5) {   /* the once-a-day check: Enter makes today's due again */
+        text(2, r0 + 3, "Evolve now if the requirements are met (today's check)");
+    } else {
+        textf(2, r0 + 3, "Evolve now if the requirements are met (timer %d)", t >= 0 ? t : 0);
+    }
     draw_row(r0 + 4, sel[page] == 1);
     textf(2, r0 + 4, "Evolve into: < %s (%s) >",
           evo_choice >= 0 ? Dev_DigimonName(evo_choice) : "-",
           evo_choice >= 0 ? LEVELS[Dev_DigimonLevel(evo_choice) <= 5 ? Dev_DigimonLevel(evo_choice) : 0] : "-");
     draw_row(r0 + 5, sel[page] == 2);
-    if (confirm_die == 2) {
-        color(255, 120, 120);
-    }
-    text(2, r0 + 5, confirm_die == 2 ? "Die of old age now: press Enter again to confirm"
-                                     : "Die of old age now (reborn as a baby)");
-    color(170, 200, 255);
+    textf(2, r0 + 5, "Evolve into a Mega: < %s >", mega_choice >= 0 ? Dev_DigimonName(mega_choice) : "none in this build");
     draw_row(r0 + 6, sel[page] == 3);
     if (confirm_die == 3) {
         color(255, 120, 120);
     }
-    textf(2, r0 + 6, confirm_die == 3 ? "Lose all 3 lives now: press Enter again to confirm"
+    text(2, r0 + 6, confirm_die == 3 ? "Die of old age now: press Enter again to confirm"
+                                     : "Die of old age now (reborn as a baby)");
+    color(170, 200, 255);
+    draw_row(r0 + 7, sel[page] == 4);
+    if (confirm_die == 4) {
+        color(255, 120, 120);
+    }
+    textf(2, r0 + 7, confirm_die == 4 ? "Lose all 3 lives now: press Enter again to confirm"
                                       : "Lose all 3 lives now (lives %d; dies, the game picks the egg)", Dev_Lives());
     color(150, 150, 150);
-    wrapped(2, r0 + 8, COLS - 4, 5, "Enter does the selected line; Left/Right picks the Digimon. Evolving "
+    wrapped(2, r0 + 9, COLS - 4, 5, "Enter does the selected line; Left/Right picks the Digimon. Evolving "
             "happens in the field: close the menu while walking around. Items for an original Digimon work only "
             "one level below it; the mod's new Digimon accept any partner.");
 }
@@ -736,6 +820,8 @@ static void draw_world(int r0)
           Dev_ProsperityFixed() ? "fixed; Enter: from recruits" : "from recruits; Left/Right: fix");
     draw_row(r0 + 11, sel[page] == 9);
     textf(2, r0 + 11, "Tower story  %s", STORY[story_stage()].name);
+    draw_row(r0 + 12, sel[page] == 10);
+    textf(2, r0 + 12, "Gabumon joined  %s   (trigger 217: the library)", Dev_Trigger(217) ? "yes" : "no");
 }
 
 void DevMenu_Draw(SDL_Renderer *renderer, int ww, int wh)

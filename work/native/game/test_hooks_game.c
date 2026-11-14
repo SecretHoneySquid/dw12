@@ -154,6 +154,42 @@ void Native_LogBattleLoad(int state, short *moves, short *effects)
     }
 }
 
+/* Each hit's damage from BTL_calculateDamage before and after the mod's balance factors (G11:
+ * g11_balance_patch_sources.py), with the stats the formula reads (DW1_DMG_LOG). */
+void Native_LogDamage(const void *attacker, const void *defender, int move, int before, int after)
+{
+    static int on = -1;
+    const DigimonEntity *a = attacker, *d = defender;
+    if (on < 0) on = getenv("DW1_DMG_LOG") != NULL;
+    if (!on) return;
+    printf("[dmg] VBlank %u: %s type %ld (off %d) -> %s type %ld (def %d), move 0x%X: %d -> %d\n", Host_VBlankCount(),
+           (const Entity *)a == ENTITY_TABLE[1] ? "partner" : "enemy", (long)a->entity.type, a->stats.base.off,
+           (const Entity *)d == ENTITY_TABLE[1] ? "partner" : "enemy", (long)d->entity.type, d->stats.base.def, move,
+           before, after);
+}
+
+/* Each poison tick in a battle (BTL_tickStatusEffects: max HP x 1-3 %; DW1_DMG_LOG). */
+void Native_LogPoison(const void *entity, int dmg)
+{
+    static int on = -1;
+    const DigimonEntity *e = entity;
+    if (on < 0) on = getenv("DW1_DMG_LOG") != NULL;
+    if (!on) return;
+    printf("[poison] VBlank %u: %s type %ld (max HP %d): %d\n", Host_VBlankCount(),
+           (const Entity *)e == ENTITY_TABLE[1] ? "partner" : "enemy", (long)e->entity.type, e->stats.base.hp, dmg);
+}
+
+/* A slide the new screen's load started, run to its end under the screen-change sweep (native_build.py
+ * MOVE_SLIDE_HELPER; DW1_SLIDE_LOG): movement type, script id, ticks run, done. */
+void Native_LogLoadSlide(int type, int entity, int steps, int done)
+{
+    static int on = -1;
+    if (on < 0) on = getenv("DW1_SLIDE_LOG") != NULL;
+    if (!on) return;
+    printf("[slide] VBlank %u: screen %u, movement type %d, script id %d: %d ticks at once, %s\n", Host_VBlankCount(),
+           CURRENT_SCREEN, type, entity, steps, done ? "at its end" : "not ended (left to tick on)");
+}
+
 /* Equips the partner's moves (--moves): animation slots (0x2E + position in its tech list), -1 for none; the 4th
  * (the finisher) only when given. */
 void Game_SetMoves(const int *slots)
@@ -541,11 +577,105 @@ static void watch_begin(int kind)
     memset(watch_last, 0xFF, sizeof(watch_last));
 }
 
+/* Battle test aid, once per VBlank in a battle (game state 1). DW1_HEAL_AT=T[,AMOUNT]: when the partner's HP, less
+ * the damage still draining into it (hpDamageBuffer), falls below T, add AMOUNT (default 5000, a Large Recovery:
+ * HEALING_VALUES[2]) up to its max HP, as the item does, and log it ([heal], counted per battle). DW1_BTL_LOG (or
+ * DW1_HEAL_AT): each fighter's poison / confusion / stun / flattening as it starts and ends ([status]), the HP every
+ * 600 VBlanks ([hp]) and the battle's end ([battle]: the HP left, the heals). DW1_CURE=DELAY: once the partner has
+ * been poisoned for DELAY VBlanks (poison lasts until cured), cure it as the status item does (BTL_healStatusEffect,
+ * which clears every status the partner has then) and log it ([cure], counted as items). DW1_BATTLE_SEED=N: srand(N)
+ * as the battle starts (another sample of the same fight; idle frames before it do not move rand()).
+ * DW1_MP_AT=T[,AMOUNT]: when the partner's MP falls below T, add AMOUNT (default 5000), counted as items ([mp]). */
+void BTL_healStatusEffect(int32_t arg0);
+
+static void Game_BattleWatch(unsigned vblank)
+{
+    static int heal_at = -2, amount = 5000, logs, heals, in_battle, statuses[4], cure_after = -1, cures, last_hp[4],
+               mp_at = -1, mp_amount = 5000, mp_items, last_mp;
+    static unsigned last_flags[4], start, poisoned_at;
+    static const char *names[4] = { "poison", "confusion", "stun", "flat" };
+    int i, k;
+    if (heal_at == -2) {
+        const char *e = getenv("DW1_HEAL_AT");
+        heal_at = -1;
+        if (e != NULL && sscanf(e, "%d,%d", &heal_at, &amount) < 1) heal_at = -1;
+        logs = e != NULL || getenv("DW1_BTL_LOG") != NULL;
+        if ((e = getenv("DW1_CURE")) != NULL) cure_after = atoi(e);
+        if ((e = getenv("DW1_MP_AT")) != NULL && sscanf(e, "%d,%d", &mp_at, &mp_amount) < 1) mp_at = -1;
+    }
+    if (!logs) return;
+    if (GAME_STATE != 1 || COMBAT_DATA_PTR == NULL) {
+        if (in_battle) {
+            printf("[battle] VBlank %u: over after %u VBlanks; Large Recoveries %d, cures %d; statuses on the partner: "
+                   "poison %d, confusion %d, stun %d, flat %d; last HP partner %d, enemy %d; MP items %d, MP left %d\n",
+                   vblank, vblank - start, heals, cures, statuses[0], statuses[1], statuses[2], statuses[3], last_hp[0],
+                   last_hp[1], mp_items, last_mp);
+            in_battle = 0;
+        }
+        return;
+    }
+    if (!in_battle) {
+        const char *seed = getenv("DW1_BATTLE_SEED");   /* another sample of the same battle: the rand() seed */
+        if (seed != NULL) {
+            srand((unsigned)strtoul(seed, NULL, 0));
+            printf("[battle] VBlank %u: rand() seed %s\n", vblank, seed);
+        }
+        in_battle = 1, heals = 0, cures = 0, mp_items = 0, start = vblank;
+        memset(statuses, 0, sizeof(statuses));
+        memset(last_flags, 0, sizeof(last_flags));
+    }
+    for (i = 0; i <= ENEMY_COUNT && i < 4; i++) {
+        DigimonEntity *e = (DigimonEntity *)ENTITY_TABLE[COMBAT_DATA_PTR->player.entityIds[i]];
+        FighterData *f = &COMBAT_DATA_PTR->fighter[i];
+        unsigned now = f->flags & 0xF;
+        if (e == NULL) continue;
+        for (k = 0; k < 4; k++) {
+            if ((now ^ last_flags[i]) & (1u << k)) {
+                printf("[status] VBlank %u: fighter %d (type %ld) %s %s, HP %d\n", vblank, i, (long)e->entity.type,
+                       names[k], now & (1u << k) ? "starts" : "ends", e->stats.current.currentHP);
+                if (i == 0 && (now & (1u << k))) statuses[k]++;
+                if (i == 0 && k == 0 && (now & 1u)) poisoned_at = vblank;
+            }
+        }
+        last_flags[i] = now;
+        last_hp[i] = e->stats.current.currentHP - f->hpDamageBuffer;
+        if (i == 0) last_mp = e->stats.current.currentMP;
+        if (i == 0 && mp_at >= 0 && e->stats.current.currentMP < mp_at && e->stats.current.currentHP > 0) {
+            int was = e->stats.current.currentMP, mp = was + mp_amount;
+            e->stats.current.currentMP = (int16_t)(mp > e->stats.base.mp ? e->stats.base.mp : mp);
+            mp_items++;
+            printf("[mp] VBlank %u: MP item %d: MP %d -> %d\n", vblank, mp_items, was, e->stats.current.currentMP);
+        }
+        if (i == 0 && cure_after >= 0 && (now & 1u) && vblank - poisoned_at >= (unsigned)cure_after &&
+            !(f->flags & FIGHTER_FLAG_DEAD) && e->stats.current.currentHP > 0) {
+            cures++;
+            printf("[cure] VBlank %u: status item %d (flags 0x%X), HP %d\n", vblank, cures, now,
+                   e->stats.current.currentHP);
+            BTL_healStatusEffect(1);
+            last_flags[i] = f->flags & 0xF;
+        }
+        if ((vblank - start) % 600 == 0) {
+            printf("[hp] VBlank %u: fighter %d (type %ld) HP %d/%d (draining %d), MP %d\n", vblank, i,
+                   (long)e->entity.type, e->stats.current.currentHP, e->stats.base.hp, f->hpDamageBuffer,
+                   e->stats.current.currentMP);
+        }
+        if (i == 0 && heal_at >= 0 && !(f->flags & FIGHTER_FLAG_DEAD) && e->stats.current.currentHP > 0 &&
+            e->stats.current.currentHP - f->hpDamageBuffer < heal_at) {
+            int was = e->stats.current.currentHP, hp = was + amount;
+            e->stats.current.currentHP = (int16_t)(hp > e->stats.base.hp ? e->stats.base.hp : hp);
+            heals++;
+            printf("[heal] VBlank %u: Large Recovery %d: HP %d (draining %d) -> %d\n", vblank, heals, was,
+                   f->hpDamageBuffer, e->stats.current.currentHP);
+        }
+    }
+}
+
 /* Once per VBlank (host/testhooks.c): logs the scene's steps and takes the later snapshots. */
 void Game_WatchTick(unsigned vblank)
 {
     static char now[SNAP_SIZE];
     int cur[6], k, changed = 0, vision = 0;
+    Game_BattleWatch(vblank);
     if (watch_kind == 0) return;
 #ifdef DW12_VISION_ROUTINE
     vision = DW12_VISION;
@@ -652,11 +782,18 @@ void Game_SetPStat(int id, int value)
     printf("[test] pstat 0x%02X = %d\n", id, value);
 }
 
-/* Sets a story trigger with the game's own setTrigger (--trigger; 45: has the Old Rod). */
+/* Sets a story trigger with the game's own setTrigger (--trigger; 45: has the Old Rod), or clears it with unsetTrigger
+ * when given as -ID. */
 void setTrigger(uint16_t trigger);
+void unsetTrigger(uint16_t trigger);
 
 void Game_SetTrigger(int trigger)
 {
+    if (trigger < 0) {
+        unsetTrigger((uint16_t)-trigger);
+        printf("[test] trigger %d cleared\n", -trigger);
+        return;
+    }
     setTrigger((uint16_t)trigger);
     printf("[test] trigger %d set\n", trigger);
 }

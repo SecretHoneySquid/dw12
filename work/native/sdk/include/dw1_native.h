@@ -32,6 +32,9 @@ void Ps1_OverlayLoad(const char *file);
 int Host_MoviesOn(void);
 /* game/test_hooks_game.c: test logs called from the staged game sources (native_build.py). */
 void Native_LogBattleLoad(int state, short *moves, short *effects);
+void Native_LogDamage(const void *attacker, const void *defender, int move, int before, int after);
+void Native_LogPoison(const void *entity, int dmg);
+void Native_LogLoadSlide(int type, int entity, int steps, int done);
 void Native_TraceEFE(const void *ip, int value);
 void Native_TraceHit(int kind, int a, int b, int c);
 void Native_TraceScript(const unsigned char *script, const unsigned char *ip);

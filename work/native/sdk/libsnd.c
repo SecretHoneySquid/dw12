@@ -22,7 +22,7 @@ F(SsInit) F(SsStart) F(SsEnd) F(SsQuit) F(SsSetTableSize) F(SsSetTickMode) F(SsS
 F(SsVabOpenHeadSticky) F(SsVabTransBody) F(SsVabTransCompleted) F(SsVabClose) F(SsUtGetVBaddrInSB)
 F(SsSeqOpen) F(SsSeqPlay) F(SsSeqStop) F(SsSeqClose) F(SsSeqSetVol) F(SsUtKeyOnV) F(SsUtKeyOffV)
 F(SsUtAllKeyOff) F(SsUtAutoVol) F(SpuGetKeyStatus) F(SpuSetReverbModeParam) F(SpuClearReverbWorkArea)
-F(SpuSetReverbDepth) F(SpuSetReverbVoice) F(SpuSetReverb)
+F(SpuSetReverbDepth) F(SpuSetReverbVoice) F(SpuSetReverb) F(_SsVmFlush)
 #undef F
 
 /* The library's stack: the PS1 stack area below 0x801FFF00, unused by the native game. */
@@ -60,7 +60,12 @@ static uint32_t P(const void *p)
 
 void SsInit(void) { init(); snd_SsInit(); }
 void SsStart(void) { init(); snd_SsStart(); }
-void SsEnd(void) { init(); snd_SsEnd(); }
+/* The library only queues key ons and offs (_svm_okon / _svm_okof); the tick's _SsVmFlush writes them to the SPU.
+ * finalizeMusic stops the music (SsSeqStop) and ends the tick (SsEnd) at once, so its key offs never got there:
+ * the notes the music held went on through the movie that follows (the credits: two looping notes, E4). On the
+ * PS1 only a 240 Hz tick falling in between would have sent them; here the ticks run at the VBlank. Send what is
+ * still queued, as that tick would. */
+void SsEnd(void) { init(); snd__SsVmFlush(); snd_SsEnd(); }
 void SsQuit(void) { init(); snd_SsQuit(); }
 
 void SsSetTableSize(char *table, short s_max, short t_max)
@@ -188,6 +193,8 @@ short SsUtKeyOnV(short voice, short vabid, short prog, short tone, short note, s
     MW32(R[29] + 0x1C, I(volr));
     snd_SsUtKeyOnV();
     R[29] += 0x20;
+    if (snd_log()) printf("[snd] SsUtKeyOnV(voice %d, vab %d, prog %d, tone %d, note 0x%02X) = %d\n",
+                          voice, vabid, prog, tone, note, (short)R[2]);
     return (short)R[2];
 }
 

@@ -1,9 +1,7 @@
 /* Psy-Q libgs (Run-time Library 4.1, as linked into DW1) in C. Each function follows DW1's retail
  * code (asm/us/main/psyq/libgs.s, and the GsTMD* primitive handlers in libgte.s): the same matrix
- * order, the same packets, the same ordering-table links (24-bit, dw1_native.h's 16 MB window).
- *
- * Not yet like the PS1: the subdividing TMD handlers (GsTMDdiv*, retail RCpoly*) draw their
- * primitives undivided through the matching GsTMDfast* handler. */
+ * order, the same packets, the same ordering-table links (24-bit, dw1_native.h's 16 MB window),
+ * the subdividing handlers (GsTMDdiv*, RCpoly*A) included. */
 #include <stdio.h>
 #include <string.h>
 
@@ -936,12 +934,7 @@ void GsSortObject4(GsDOBJ2 *objp, GsOT *ot, int shift, u_long *scratch)
     GsNDIV = (attr >> 9) & 7;
     GsTON = (attr >> 30) & 1;
     div = 0;
-    if (GsNDIV != 0) {
-        static int logged;
-        if (!logged++) {
-            printf("[libgs] GsSortObject4: an object asks for subdivision (attribute 0x%08lX), drawn undivided\n",
-                   (unsigned long)attr);
-        }
+    if (GsNDIV != 0) {   /* the GsTMDdiv* handlers: each polygon cut into 2^NDIV x 2^NDIV pieces */
         div = 1;
         scratch[0] = GsNDIV;
         scratch[1] = (u_long)HWD0;
@@ -1591,25 +1584,588 @@ PACKET *GsTMDfastTNG4(void *op, SVECTOR *vp, PACKET *pk, int n, int shift, GsOT 
     return (PACKET *)p;
 }
 
-/* ---- subdividing handlers: undivided for now (see the file comment) ---- */
+/* ---- subdividing handlers (retail GsTMDdiv* and RCpoly*A / Add_Prim_*, libgte.s) ----
+ * An object with a GsDIV attribute (GsSortObject4: scratch[0] = GsNDIV, [1] = HWD0, [2] = VWD0) draws each
+ * polygon cut into 2^NDIV x 2^NDIV pieces. Unlike the fast handlers, the GTE flag is not looked at: a polygon is
+ * kept when it faces the camera (or is double-sided), and every piece is dropped only when all its corners are
+ * nearer than H / 2 or all lie off one side of the screen. So a big floor polygon reaching past the camera keeps
+ * its far pieces (the fast handlers drop the whole polygon: the arena floor's missing front). The pieces share
+ * the polygon's ordering-table entry. */
 
-#define DIV_AS_FAST_L(name, fast)                                                                    \
-    PACKET *name(void *op, SVECTOR *vp, SVECTOR *np, PACKET *pk, int n, int shift, GsOT *ot, u_long *s) \
-    {                                                                                                \
-        return fast(op, vp, np, pk, n, shift, ot, s);                                                \
-    }
-#define DIV_AS_FAST_N(name, fast)                                                        \
-    PACKET *name(void *op, SVECTOR *vp, PACKET *pk, int n, int shift, GsOT *ot, u_long *s) \
-    {                                                                                    \
-        return fast(op, vp, pk, n, shift, ot, s);                                        \
-    }
+typedef struct {
+    short vx, vy, vz, pad; /* +0x00: object-space position (the TMD vertex, copied) */
+    u_char uv[4];          /* +0x08: the primitive's uv word (u, v used) */
+    u_char rgbc[4];        /* +0x0C: Gouraud colour, code byte last */
+    uint32_t sxy;          /* +0x10 */
+    uint32_t sz;           /* +0x14 */
+} DivV;                    /* 0x18 bytes, as the retail work area */
 
-DIV_AS_FAST_L(GsTMDdivTF4L, GsTMDfastTF4L)
-DIV_AS_FAST_L(GsTMDdivTF4NL, GsTMDfastTF4NL)
-DIV_AS_FAST_L(GsTMDdivTF3NL, GsTMDfastTF3NL)
-DIV_AS_FAST_L(GsTMDdivTG4NL, GsTMDfastTG4NL)
-DIV_AS_FAST_L(GsTMDdivTG3NL, GsTMDfastTG3NL)
-DIV_AS_FAST_N(GsTMDdivTNG4, GsTMDfastTNG4)
-DIV_AS_FAST_N(GsTMDdivTNG3, GsTMDfastTNG3)
-DIV_AS_FAST_N(GsTMDdivTNF4, GsTMDfastTNF4)
-DIV_AS_FAST_N(GsTMDdivTNF3, GsTMDfastTNF3)
+typedef struct {
+    u_long ndiv, hwd, vwd; /* scratch[0..2] */
+    uint16_t clut, tpage;  /* +0x0C, +0x0E */
+    uint32_t color;        /* +0x10: flat colour, code byte (+0x13) */
+    u_long *slot;          /* +0x14: the polygon's ordering-table entry */
+} DivTpl;
+
+static DivTpl div_tpl;
+
+static void div_copy(DivV *d, const SVECTOR *v)
+{
+    memcpy(d, v, 8);
+}
+
+static uint16_t div_uv(const DivV *d)
+{
+    return (uint16_t)(d->uv[0] | (d->uv[1] << 8));
+}
+
+static uint32_t div_rgbc(const DivV *d)
+{
+    uint32_t w;
+    memcpy(&w, d->rgbc, 4);
+    return w;
+}
+
+/* the retail OT entry: org + ((otz - offset) >> shift) (16 bits, as link_pk) */
+static u_long *div_slot(GsOT *ot, u_long otz, int shift)
+{
+    return (u_long *)ot->org + (((otz & 0xFFFF) - ot->offset) >> shift & 0xFFFF);
+}
+
+static void div_link(u_long *p, int len)
+{
+    u_long old = *div_tpl.slot;
+    p[0] = ((u_long)len << 24) | (old & 0xFFFFFF);
+    *div_tpl.slot = (old & 0xFF000000) | link24(p);
+}
+
+static u_long *add_ft3(u_long *p, const DivV *a, const DivV *b, const DivV *c)
+{
+    p[1] = div_tpl.color;
+    p[2] = a->sxy;
+    p[3] = div_uv(a) | ((u_long)div_tpl.clut << 16);
+    p[4] = b->sxy;
+    p[5] = div_uv(b) | ((u_long)div_tpl.tpage << 16);
+    p[6] = c->sxy;
+    p[7] = div_uv(c);
+    div_link(p, 7);
+    return p + 8;
+}
+
+static u_long *add_ft4(u_long *p, const DivV *a, const DivV *b, const DivV *c, const DivV *d)
+{
+    p[1] = div_tpl.color;
+    p[2] = a->sxy;
+    p[3] = div_uv(a) | ((u_long)div_tpl.clut << 16);
+    p[4] = b->sxy;
+    p[5] = div_uv(b) | ((u_long)div_tpl.tpage << 16);
+    p[6] = c->sxy;
+    p[7] = div_uv(c);
+    p[8] = d->sxy;
+    p[9] = div_uv(d);
+    div_link(p, 9);
+    return p + 10;
+}
+
+static u_long *add_gt3(u_long *p, DivV *a, const DivV *b, const DivV *c)
+{
+    a->rgbc[3] = (u_char)(div_tpl.color >> 24);   /* the code byte goes into the first corner's colour */
+    p[1] = div_rgbc(a);
+    p[2] = a->sxy;
+    p[3] = div_uv(a) | ((u_long)div_tpl.clut << 16);
+    p[4] = div_rgbc(b);
+    p[5] = b->sxy;
+    p[6] = div_uv(b) | ((u_long)div_tpl.tpage << 16);
+    p[7] = div_rgbc(c);
+    p[8] = c->sxy;
+    p[9] = div_uv(c);
+    div_link(p, 9);
+    return p + 10;
+}
+
+static u_long *add_gt4(u_long *p, DivV *a, const DivV *b, const DivV *c, const DivV *d)
+{
+    a->rgbc[3] = (u_char)(div_tpl.color >> 24);
+    p[1] = div_rgbc(a);
+    p[2] = a->sxy;
+    p[3] = div_uv(a) | ((u_long)div_tpl.clut << 16);
+    p[4] = div_rgbc(b);
+    p[5] = b->sxy;
+    p[6] = div_uv(b) | ((u_long)div_tpl.tpage << 16);
+    p[7] = div_rgbc(c);
+    p[8] = c->sxy;
+    p[9] = div_uv(c);
+    p[10] = div_rgbc(d);
+    p[11] = d->sxy;
+    p[12] = div_uv(d);
+    div_link(p, 12);
+    return p + 13;
+}
+
+/* 1 when the piece is dropped: every corner nearer than H / 2, or every corner off one side of the screen */
+static int div_reject(DivV *const *v, int n)
+{
+    uint32_t half = (uint32_t)((int32_t)Gte_Cfc2(GTE_H) >> 1);
+    int32_t ofx = (int32_t)Gte_Cfc2(GTE_OFX) >> 16, ofy = (int32_t)Gte_Cfc2(GTE_OFY) >> 16;
+    int32_t hw = (int32_t)(div_tpl.hwd >> 1), hh = (int32_t)(div_tpl.vwd >> 1);
+    int i, near = 1, r = 1, l = 1, b = 1, t = 1;
+    for (i = 0; i < n; i++) {
+        int32_t sx = (int16_t)(v[i]->sxy & 0xFFFF), sy = (int16_t)(v[i]->sxy >> 16);
+        near &= v[i]->sz < half;
+        r &= sx > ofx + hw;
+        l &= sx < ofx - hw;
+        b &= sy > ofy + hh;
+        t &= sy < ofy - hh;
+    }
+    return near || r || l || b || t;
+}
+
+/* m = (a + b) / 2 (position, uv, colour), as the retail add / shift */
+static void div_mid2(DivV *m, const DivV *a, const DivV *b)
+{
+    int k;
+    m->vx = (short)(((int32_t)a->vx + b->vx) >> 1);
+    m->vy = (short)(((int32_t)a->vy + b->vy) >> 1);
+    m->vz = (short)(((int32_t)a->vz + b->vz) >> 1);
+    for (k = 0; k < 2; k++) {
+        m->uv[k] = (u_char)((a->uv[k] + b->uv[k]) >> 1);
+    }
+    for (k = 0; k < 3; k++) {
+        m->rgbc[k] = (u_char)((a->rgbc[k] + b->rgbc[k]) >> 1);
+    }
+}
+
+static void div_mid4(DivV *m, const DivV *a, const DivV *b, const DivV *c, const DivV *d)
+{
+    int k;
+    m->vx = (short)(((int32_t)a->vx + b->vx + c->vx + d->vx) >> 2);
+    m->vy = (short)(((int32_t)a->vy + b->vy + c->vy + d->vy) >> 2);
+    m->vz = (short)(((int32_t)a->vz + b->vz + c->vz + d->vz) >> 2);
+    for (k = 0; k < 2; k++) {
+        m->uv[k] = (u_char)((a->uv[k] + b->uv[k] + c->uv[k] + d->uv[k]) >> 2);
+    }
+    for (k = 0; k < 3; k++) {
+        m->rgbc[k] = (u_char)((a->rgbc[k] + b->rgbc[k] + c->rgbc[k] + d->rgbc[k]) >> 2);
+    }
+}
+
+/* RTPT of three work vertices: screen positions and depths into them (n of the three kept) */
+static void div_rtpt(DivV *a, DivV *b, DivV *c, int n)
+{
+    load3((SVECTOR *)a, (SVECTOR *)b, (SVECTOR *)c);
+    Gte_Command(GTE_CMD_RTPT);
+    a->sxy = Gte_Mfc2(GTE_SXY0);
+    a->sz = Gte_Mfc2(GTE_SZ1);
+    if (n > 1) {
+        b->sxy = Gte_Mfc2(GTE_SXY1);
+        b->sz = Gte_Mfc2(GTE_SZ2);
+    }
+    if (n > 2) {
+        c->sxy = Gte_Mfc2(GTE_SXY2);
+        c->sz = Gte_Mfc2(GTE_SZ3);
+    }
+}
+
+/* RCpolyFT3A / RCpolyGT3A: corners v[0..2] */
+static u_long *rc_poly3(u_long *p, DivV *const *v, u_long depth, int gouraud)
+{
+    DivV m[3]; /* M01, M12, M20 */
+    if (div_reject(v, 3)) {
+        return p;
+    }
+    memset(m, 0, sizeof(m));
+    div_mid2(&m[0], v[0], v[1]);
+    div_mid2(&m[1], v[1], v[2]);
+    div_mid2(&m[2], v[2], v[0]);
+    div_rtpt(&m[0], &m[1], &m[2], 3);
+    if (div_tpl.ndiv == depth + 1) {
+        if (gouraud) {
+            p = add_gt3(p, v[1], &m[1], &m[0]);
+            p = add_gt3(p, &m[0], &m[1], &m[2]);
+            p = add_gt3(p, v[0], &m[0], &m[2]);
+            p = add_gt3(p, v[2], &m[2], &m[1]);
+        } else {
+            p = add_ft3(p, v[1], &m[1], &m[0]);
+            p = add_ft3(p, &m[0], &m[1], &m[2]);
+            p = add_ft3(p, v[0], &m[0], &m[2]);
+            p = add_ft3(p, v[2], &m[2], &m[1]);
+        }
+    } else {
+        DivV *s0[3] = { v[0], &m[0], &m[2] }, *s1[3] = { v[1], &m[1], &m[0] };
+        DivV *s2[3] = { v[2], &m[2], &m[1] }, *s3[3] = { &m[0], &m[1], &m[2] };
+        p = rc_poly3(p, s0, depth + 1, gouraud);
+        p = rc_poly3(p, s1, depth + 1, gouraud);
+        p = rc_poly3(p, s2, depth + 1, gouraud);
+        p = rc_poly3(p, s3, depth + 1, gouraud);
+    }
+    return p;
+}
+
+/* RCpolyFT4A / RCpolyGT4A: corners v[0..3] (0 1 / 2 3) */
+static u_long *rc_poly4(u_long *p, DivV *const *v, u_long depth, int gouraud)
+{
+    DivV m[5]; /* M01, M02, M13, M23, centre */
+    if (div_reject(v, 4)) {
+        return p;
+    }
+    memset(m, 0, sizeof(m));
+    div_mid2(&m[0], v[0], v[1]);
+    div_mid2(&m[1], v[0], v[2]);
+    div_mid2(&m[2], v[3], v[1]);
+    div_mid2(&m[3], v[3], v[2]);
+    div_mid4(&m[4], v[0], v[1], v[2], v[3]);
+    div_rtpt(&m[0], &m[1], &m[4], 3);
+    div_rtpt(&m[2], &m[3], &m[4], 2);
+    if (div_tpl.ndiv == depth + 1) {
+        if (gouraud) {
+            p = add_gt4(p, v[0], &m[0], &m[1], &m[4]);
+            p = add_gt4(p, v[1], &m[2], &m[0], &m[4]);
+            p = add_gt4(p, v[2], &m[1], &m[3], &m[4]);
+            p = add_gt4(p, v[3], &m[3], &m[2], &m[4]);
+        } else {
+            p = add_ft4(p, v[0], &m[0], &m[1], &m[4]);
+            p = add_ft4(p, v[1], &m[2], &m[0], &m[4]);
+            p = add_ft4(p, v[2], &m[1], &m[3], &m[4]);
+            p = add_ft4(p, v[3], &m[3], &m[2], &m[4]);
+        }
+    } else {
+        DivV *s0[4] = { v[0], &m[0], &m[1], &m[4] }, *s1[4] = { v[1], &m[2], &m[0], &m[4] };
+        DivV *s2[4] = { v[2], &m[1], &m[3], &m[4] }, *s3[4] = { v[3], &m[3], &m[2], &m[4] };
+        p = rc_poly4(p, s0, depth + 1, gouraud);
+        p = rc_poly4(p, s1, depth + 1, gouraud);
+        p = rc_poly4(p, s2, depth + 1, gouraud);
+        p = rc_poly4(p, s3, depth + 1, gouraud);
+    }
+    return p;
+}
+
+/* RotAverageNclip3 (or RotAverage3 for a double-sided triangle): 0 for a back face, else the corners' screen
+   positions and depths are in w and *otz is set */
+static int div_front3(DivV *w, int two_sided, u_long *otz)
+{
+    load3((SVECTOR *)&w[0], (SVECTOR *)&w[1], (SVECTOR *)&w[2]);
+    Gte_Command(GTE_CMD_RTPT);
+    if (!two_sided) {
+        Gte_Command(GTE_CMD_NCLIP);
+        if ((int32_t)Gte_Mfc2(GTE_MAC0) <= 0) {
+            gs_tr_back++;
+            return 0;
+        }
+    }
+    w[0].sxy = Gte_Mfc2(GTE_SXY0);
+    w[1].sxy = Gte_Mfc2(GTE_SXY1);
+    w[2].sxy = Gte_Mfc2(GTE_SXY2);
+    Gte_Command(GTE_CMD_AVSZ3);
+    *otz = Gte_Mfc2(GTE_OTZ);
+    w[0].sz = Gte_Mfc2(GTE_SZ1);
+    w[1].sz = Gte_Mfc2(GTE_SZ2);
+    w[2].sz = Gte_Mfc2(GTE_SZ3);
+    gs_tr_ok++;
+    return 1;
+}
+
+/* RotAverageNclip4 */
+static int div_front4(DivV *w, u_long *otz)
+{
+    load3((SVECTOR *)&w[0], (SVECTOR *)&w[1], (SVECTOR *)&w[2]);
+    Gte_Command(GTE_CMD_RTPT);
+    Gte_Command(GTE_CMD_NCLIP);
+    if ((int32_t)Gte_Mfc2(GTE_MAC0) <= 0) {
+        gs_tr_back++;
+        return 0;
+    }
+    w[0].sxy = Gte_Mfc2(GTE_SXY0);
+    w[1].sxy = Gte_Mfc2(GTE_SXY1);
+    w[2].sxy = Gte_Mfc2(GTE_SXY2);
+    load0((SVECTOR *)&w[3]);
+    Gte_Command(GTE_CMD_RTPS);
+    w[3].sxy = Gte_Mfc2(GTE_SXY2);
+    Gte_Command(GTE_CMD_AVSZ4);
+    *otz = Gte_Mfc2(GTE_OTZ);
+    w[0].sz = Gte_Mfc2(GTE_SZ0);
+    w[1].sz = Gte_Mfc2(GTE_SZ1);
+    w[2].sz = Gte_Mfc2(GTE_SZ2);
+    w[3].sz = Gte_Mfc2(GTE_SZ3);
+    gs_tr_ok++;
+    return 1;
+}
+
+static void div_begin(u_long *scratch)
+{
+    div_tpl.ndiv = scratch[0];
+    div_tpl.hwd = scratch[1];
+    div_tpl.vwd = scratch[2];
+}
+
+static void div_code(u_char mode, int keep_bit0)
+{
+    u_char code = (u_char)((keep_bit0 ? mode : (mode & 0xFE)) | (GsTON << 1));
+    div_tpl.color = (div_tpl.color & 0xFFFFFF) | ((uint32_t)code << 24);
+}
+
+/* TMD_P_TF3 (uv0..2, n0 v0, v1 v2), light off; a double-sided (flag 2) triangle is not face-tested */
+PACKET *GsTMDdivTF3NL(void *op, SVECTOR *vp, SVECTOR *np, PACKET *pk, int n, int shift, GsOT *ot, u_long *scratch)
+{
+    u_char *o = op;
+    u_long *p = (u_long *)pk;
+    DivV w[3];
+    DivV *v[3] = { &w[0], &w[1], &w[2] };
+    u_long otz;
+    (void)np;
+    div_begin(scratch);
+    memset(w, 0, sizeof(w));
+    for (; n > 0; n--, o += 0x18) {
+        div_copy(&w[0], V(h16(o, 0x12)));
+        div_copy(&w[1], V(h16(o, 0x14)));
+        div_copy(&w[2], V(h16(o, 0x16)));
+        if (!div_front3(w, o[2] & 2, &otz)) continue;
+        div_tpl.color = 0x24808080;
+        div_tpl.slot = div_slot(ot, otz, shift);
+        div_code(o[3], 1);
+        div_tpl.clut = h16(o, 6);
+        div_tpl.tpage = h16(o, 0xA);
+        memcpy(w[0].uv, o + 4, 4);
+        memcpy(w[1].uv, o + 8, 4);
+        memcpy(w[2].uv, o + 0xC, 4);
+        p = rc_poly3(p, v, 0, 0);
+    }
+    return (PACKET *)p;
+}
+
+/* TMD_P_TNF3 (uv0..2, colour, v0 v1, v2); a double-sided triangle is not face-tested */
+PACKET *GsTMDdivTNF3(void *op, SVECTOR *vp, PACKET *pk, int n, int shift, GsOT *ot, u_long *scratch)
+{
+    u_char *o = op;
+    u_long *p = (u_long *)pk;
+    DivV w[3];
+    DivV *v[3] = { &w[0], &w[1], &w[2] };
+    u_long otz;
+    div_begin(scratch);
+    memset(w, 0, sizeof(w));
+    for (; n > 0; n--, o += 0x1C) {
+        div_copy(&w[0], V(h16(o, 0x14)));
+        div_copy(&w[1], V(h16(o, 0x16)));
+        div_copy(&w[2], V(h16(o, 0x18)));
+        if (!div_front3(w, o[2] & 2, &otz)) continue;
+        div_tpl.slot = div_slot(ot, otz, shift);
+        div_tpl.color = w32(o, 0x10);
+        div_code(o[3], 0);
+        div_tpl.clut = h16(o, 6);
+        div_tpl.tpage = h16(o, 0xA);
+        memcpy(w[0].uv, o + 4, 4);
+        memcpy(w[1].uv, o + 8, 4);
+        memcpy(w[2].uv, o + 0xC, 4);
+        p = rc_poly3(p, v, 0, 0);
+    }
+    return (PACKET *)p;
+}
+
+/* TMD_P_TG3 (uv0..2, n0 v0, n1 v1, n2 v2), light off: Gouraud with every corner 0x808080 */
+PACKET *GsTMDdivTG3NL(void *op, SVECTOR *vp, SVECTOR *np, PACKET *pk, int n, int shift, GsOT *ot, u_long *scratch)
+{
+    u_char *o = op;
+    u_long *p = (u_long *)pk;
+    DivV w[3];
+    DivV *v[3] = { &w[0], &w[1], &w[2] };
+    u_long otz;
+    int k;
+    (void)np;
+    div_begin(scratch);
+    memset(w, 0, sizeof(w));
+    for (; n > 0; n--, o += 0x1C) {
+        div_copy(&w[0], V(h16(o, 0x12)));
+        div_copy(&w[1], V(h16(o, 0x16)));
+        div_copy(&w[2], V(h16(o, 0x1A)));
+        if (!div_front3(w, 0, &otz)) continue;
+        div_tpl.slot = div_slot(ot, otz, shift);
+        div_code(o[3], 1);
+        div_tpl.clut = h16(o, 6);
+        div_tpl.tpage = h16(o, 0xA);
+        for (k = 0; k < 3; k++) {
+            uint32_t c = 0x34808080;
+            memcpy(w[k].rgbc, &c, 4);
+        }
+        memcpy(w[0].uv, o + 4, 4);
+        memcpy(w[1].uv, o + 8, 4);
+        memcpy(w[2].uv, o + 0xC, 4);
+        p = rc_poly3(p, v, 0, 1);
+    }
+    return (PACKET *)p;
+}
+
+/* TMD_P_TNG3 (uv0..2, c0..2, v0 v1, v2) */
+PACKET *GsTMDdivTNG3(void *op, SVECTOR *vp, PACKET *pk, int n, int shift, GsOT *ot, u_long *scratch)
+{
+    u_char *o = op;
+    u_long *p = (u_long *)pk;
+    DivV w[3];
+    DivV *v[3] = { &w[0], &w[1], &w[2] };
+    u_long otz;
+    div_begin(scratch);
+    memset(w, 0, sizeof(w));
+    for (; n > 0; n--, o += 0x24) {
+        div_copy(&w[0], V(h16(o, 0x1C)));
+        div_copy(&w[1], V(h16(o, 0x1E)));
+        div_copy(&w[2], V(h16(o, 0x20)));
+        if (!div_front3(w, 0, &otz)) continue;
+        div_tpl.slot = div_slot(ot, otz, shift);
+        div_code(o[3], 0);
+        div_tpl.clut = h16(o, 6);
+        div_tpl.tpage = h16(o, 0xA);
+        memcpy(w[0].rgbc, o + 0x10, 4);
+        memcpy(w[1].rgbc, o + 0x14, 4);
+        memcpy(w[2].rgbc, o + 0x18, 4);
+        memcpy(w[0].uv, o + 4, 4);
+        memcpy(w[1].uv, o + 8, 4);
+        memcpy(w[2].uv, o + 0xC, 4);
+        p = rc_poly3(p, v, 0, 1);
+    }
+    return (PACKET *)p;
+}
+
+/* TMD_P_TF4 (uv0..3, n0 v0, v1 v2, v3); lit: NCCS of n0 on 0x2C808080 */
+static PACKET *div_tf4(void *op, SVECTOR *vp, SVECTOR *np, PACKET *pk, int n, int shift, GsOT *ot, u_long *scratch,
+                       int lit)
+{
+    u_char *o = op;
+    u_long *p = (u_long *)pk;
+    DivV w[4];
+    DivV *v[4] = { &w[0], &w[1], &w[2], &w[3] };
+    u_long otz;
+    div_begin(scratch);
+    memset(w, 0, sizeof(w));
+    for (; n > 0; n--, o += 0x20) {
+        div_copy(&w[0], V(h16(o, 0x16)));
+        div_copy(&w[1], V(h16(o, 0x18)));
+        div_copy(&w[2], V(h16(o, 0x1A)));
+        div_copy(&w[3], V(h16(o, 0x1C)));
+        if (!div_front4(w, &otz)) continue;
+        if (lit) {
+            CVECTOR in, out;
+            uint32_t c = 0x2C808080;
+            memcpy(&in, &c, 4);
+            NormalColorCol(N(h16(o, 0x14)), &in, &out);
+            memcpy(&div_tpl.color, &out, 4);
+        } else {
+            div_tpl.color = 0x2C808080;
+        }
+        div_tpl.slot = div_slot(ot, otz, shift);
+        div_code(o[3], 1);
+        div_tpl.clut = h16(o, 6);
+        div_tpl.tpage = h16(o, 0xA);
+        memcpy(w[0].uv, o + 4, 4);
+        memcpy(w[1].uv, o + 8, 4);
+        memcpy(w[2].uv, o + 0xC, 4);
+        memcpy(w[3].uv, o + 0x10, 4);
+        p = rc_poly4(p, v, 0, 0);
+    }
+    return (PACKET *)p;
+}
+
+PACKET *GsTMDdivTF4L(void *op, SVECTOR *vp, SVECTOR *np, PACKET *pk, int n, int shift, GsOT *ot, u_long *scratch)
+{
+    return div_tf4(op, vp, np, pk, n, shift, ot, scratch, 1);
+}
+
+PACKET *GsTMDdivTF4NL(void *op, SVECTOR *vp, SVECTOR *np, PACKET *pk, int n, int shift, GsOT *ot, u_long *scratch)
+{
+    return div_tf4(op, vp, np, pk, n, shift, ot, scratch, 0);
+}
+
+/* TMD_P_TNF4 (uv0..3, colour, v0 v1, v2 v3) */
+PACKET *GsTMDdivTNF4(void *op, SVECTOR *vp, PACKET *pk, int n, int shift, GsOT *ot, u_long *scratch)
+{
+    u_char *o = op;
+    u_long *p = (u_long *)pk;
+    DivV w[4];
+    DivV *v[4] = { &w[0], &w[1], &w[2], &w[3] };
+    u_long otz;
+    div_begin(scratch);
+    memset(w, 0, sizeof(w));
+    for (; n > 0; n--, o += 0x20) {
+        div_copy(&w[0], V(h16(o, 0x18)));
+        div_copy(&w[1], V(h16(o, 0x1A)));
+        div_copy(&w[2], V(h16(o, 0x1C)));
+        div_copy(&w[3], V(h16(o, 0x1E)));
+        if (!div_front4(w, &otz)) continue;
+        div_tpl.slot = div_slot(ot, otz, shift);
+        div_tpl.color = w32(o, 0x14);
+        div_code(o[3], 0);
+        div_tpl.clut = h16(o, 6);
+        div_tpl.tpage = h16(o, 0xA);
+        memcpy(w[0].uv, o + 4, 4);
+        memcpy(w[1].uv, o + 8, 4);
+        memcpy(w[2].uv, o + 0xC, 4);
+        memcpy(w[3].uv, o + 0x10, 4);
+        p = rc_poly4(p, v, 0, 0);
+    }
+    return (PACKET *)p;
+}
+
+/* TMD_P_TG4 (uv0..3, n0 v0 .. n3 v3), light off: Gouraud with every corner 0x808080 */
+PACKET *GsTMDdivTG4NL(void *op, SVECTOR *vp, SVECTOR *np, PACKET *pk, int n, int shift, GsOT *ot, u_long *scratch)
+{
+    u_char *o = op;
+    u_long *p = (u_long *)pk;
+    DivV w[4];
+    DivV *v[4] = { &w[0], &w[1], &w[2], &w[3] };
+    u_long otz;
+    int k;
+    (void)np;
+    div_begin(scratch);
+    memset(w, 0, sizeof(w));
+    for (; n > 0; n--, o += 0x24) {
+        div_copy(&w[0], V(h16(o, 0x16)));
+        div_copy(&w[1], V(h16(o, 0x1A)));
+        div_copy(&w[2], V(h16(o, 0x1E)));
+        div_copy(&w[3], V(h16(o, 0x22)));
+        if (!div_front4(w, &otz)) continue;
+        div_tpl.slot = div_slot(ot, otz, shift);
+        div_code(o[3], 1);
+        div_tpl.clut = h16(o, 6);
+        div_tpl.tpage = h16(o, 0xA);
+        for (k = 0; k < 4; k++) {
+            uint32_t c = 0x3C808080;
+            memcpy(w[k].rgbc, &c, 4);
+        }
+        memcpy(w[0].uv, o + 4, 4);
+        memcpy(w[1].uv, o + 8, 4);
+        memcpy(w[2].uv, o + 0xC, 4);
+        memcpy(w[3].uv, o + 0x10, 4);
+        p = rc_poly4(p, v, 0, 1);
+    }
+    return (PACKET *)p;
+}
+
+/* TMD_P_TNG4 (uv0..3, c0..3, v0 v1, v2 v3) */
+PACKET *GsTMDdivTNG4(void *op, SVECTOR *vp, PACKET *pk, int n, int shift, GsOT *ot, u_long *scratch)
+{
+    u_char *o = op;
+    u_long *p = (u_long *)pk;
+    DivV w[4];
+    DivV *v[4] = { &w[0], &w[1], &w[2], &w[3] };
+    u_long otz;
+    div_begin(scratch);
+    memset(w, 0, sizeof(w));
+    for (; n > 0; n--, o += 0x2C) {
+        div_copy(&w[0], V(h16(o, 0x24)));
+        div_copy(&w[1], V(h16(o, 0x26)));
+        div_copy(&w[2], V(h16(o, 0x28)));
+        div_copy(&w[3], V(h16(o, 0x2A)));
+        if (!div_front4(w, &otz)) continue;
+        div_tpl.slot = div_slot(ot, otz, shift);
+        div_code(o[3], 0);
+        div_tpl.clut = h16(o, 6);
+        div_tpl.tpage = h16(o, 0xA);
+        memcpy(w[0].rgbc, o + 0x14, 4);
+        memcpy(w[1].rgbc, o + 0x18, 4);
+        memcpy(w[2].rgbc, o + 0x1C, 4);
+        memcpy(w[3].rgbc, o + 0x20, 4);
+        memcpy(w[0].uv, o + 4, 4);
+        memcpy(w[1].uv, o + 8, 4);
+        memcpy(w[2].uv, o + 0xC, 4);
+        memcpy(w[3].uv, o + 0x10, 4);
+        p = rc_poly4(p, v, 0, 1);
+    }
+    return (PACKET *)p;
+}

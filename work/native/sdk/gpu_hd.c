@@ -430,7 +430,15 @@ static void hd_clip(const GpuState *st, const Surf *s, int *x0, int *y0, int *x1
  * from the opaque texels around it only). A copy is rebuilt when its page, palette or neighbourhood changes in VRAM
  * (a tile scrolling in, an evening palette). The map tiles live in 4 x 3 slots of 128 x 128 texels at VRAM
  * 768..1023 x 0..383 that hold neighbouring tiles (slot = tile x mod 4, y mod 3), so there the resampling reads
- * across slot borders with wrap-around and tiles join without seams. */
+ * across slot borders with wrap-around and tiles join without seams.
+ *
+ * Making a copy is the costly part (at 3x with an HD pack, all of a screen's pages took 50-100 ms), and the time of
+ * day and the evolution fade write the map palette every frame. So a write to a copy's palette only rebuilds it when
+ * its colours changed (the day-to-dusk steps write the same palette 5 frames in a row), and a rebuilt copy is made
+ * in blocks of BLK x BLK texels as the primitives drawn from it need them (page_span: the texels a primitive can
+ * sample, from its texture coordinates over the part of it inside the draw area), not as a whole: the 8 tile pages
+ * overlap (page x 768 + 64 k holds slot columns k and k + 1), and only part of a page is on screen. A block is made
+ * with the same arithmetic as a whole copy, so the pixels are the same. */
 
 #define MAX_PAGES 16
 #define MAX_MARKS 1024
@@ -439,6 +447,9 @@ static void hd_clip(const GpuState *st, const Surf *s, int *x0, int *y0, int *x1
 #define TILE_H 384
 #define BORDER 2                     /* texels of context around a page */
 #define SRC_W (256 + 2 * BORDER)
+#define BLK 16                       /* texels: copies are made in blocks of BLK x BLK */
+#define NBLK (256 / BLK)
+_Static_assert(NBLK <= 16, "Page.made holds a block row in 16 bits");
 
 typedef struct {
     int u0, v0, w, h; /* texels in the page */
@@ -449,8 +460,17 @@ typedef struct {
     int used;
     int tx, ty, mode, cx, cy; /* texture page in VRAM, 0 4-bit / 1 8-bit, palette */
     int dirty;
+    int pal_check;            /* its palette was written: rebuilt at the next use if the colours are not pal's */
+    uint16_t pal[256];        /* the palette it was built with (16 or 256 colours) */
     unsigned last;            /* frame of the last use (eviction) */
     uint16_t *px;             /* 256*S x 256*S PS1 colours, 0 transparent */
+    uint16_t made[NBLK];      /* the blocks made since the last rebuild: bit bx of made[by] (page_blocks) */
+    unsigned build;           /* counts the rebuilds (the ArtFill setups kept for one: fill_for) */
+    int sep;                  /* the smooth path of this build (page_source): 1 separable, 0 4 x 4, -1 not chosen */
+    uint16_t *src;            /* SRC_W squared: the page's texels and context, PS1 colours (page_source) */
+    int qart;                 /* tile pages: the quarters with an upscaled picture (art_quarters) */
+    int amap[4];              /* and of each, the pack's map and tile key */
+    uint64_t akey[4];
     PageArt *art;             /* map image pages: the overlay pieces drawn from it (piece_note), nart of them */
     int nart;
     unsigned art_serial;      /* overlay_serial when they were noted */
@@ -504,6 +524,7 @@ void GpuHd_ClearMapPrims(void)
 }
 
 static void art_release(void);
+static void fills_drop(void);
 
 static void release_pages(void)
 {
@@ -512,11 +533,14 @@ static void release_pages(void)
     for (i = 0; i < MAX_PAGES; i++) {
         free(pages[i].px);
         free(pages[i].art);
+        free(pages[i].src);
         pages[i].px = NULL;
         pages[i].art = NULL;
+        pages[i].src = NULL;
         pages[i].nart = 0;
         pages[i].used = 0;
     }
+    fills_drop();
     art_release();
 }
 
@@ -587,8 +611,10 @@ static void cr_setup(void)
 
 typedef struct {
     Page *e;
-    uint16_t src[SRC_W * SRC_W]; /* the page and its context, PS1 colours */
+    const uint16_t *src;         /* the page and its context, PS1 colours (SRC_W squared) */
     float *tmp;                  /* separable path: SRC_W rows x 256*S x 3 */
+    int x0, y0, x1, y1;          /* the page pixels to make, [x0, x1) x [y0, y1) */
+    int r0, r1;                  /* separable path: the source rows they read, [r0, r1) */
 } Build;
 
 static uint16_t pack(float r, float g, float b, uint16_t nearest)
@@ -609,10 +635,10 @@ static void job_rows(int part, int parts, void *arg)
     Build *b = arg;
     int n = 256 * scale, y, x, j;
 
-    for (y = part; y < SRC_W; y += parts) {
+    for (y = b->r0 + part; y < b->r1; y += parts) {
         const uint16_t *row = &b->src[y * SRC_W];
         float *o = &b->tmp[(size_t)y * n * 3];
-        for (x = 0; x < n; x++) {
+        for (x = b->x0; x < b->x1; x++) {
             int k = x % scale, i = BORDER + x / scale + cr_off[k];
             float r = 0, g = 0, bl = 0;
             for (j = 0; j < 4; j++) {
@@ -634,11 +660,11 @@ static void job_cols(int part, int parts, void *arg)
     Build *b = arg;
     int n = 256 * scale, y, x, j;
 
-    for (y = part; y < n; y += parts) {
+    for (y = b->y0 + part; y < b->y1; y += parts) {
         int k = y % scale, i = BORDER + y / scale + cr_off[k];
         uint16_t *o = &b->e->px[(size_t)y * n];
         const uint16_t *near = &b->src[(BORDER + y / scale) * SRC_W + BORDER];
-        for (x = 0; x < n; x++) {
+        for (x = b->x0; x < b->x1; x++) {
             float r = 0, g = 0, bl = 0;
             for (j = 0; j < 4; j++) {
                 const float *t = &b->tmp[((size_t)(i + j) * n + x) * 3];
@@ -661,10 +687,10 @@ static void job_alpha(int part, int parts, void *arg)
     Build *b = arg;
     int n = 256 * scale, y, x, jx, jy;
 
-    for (y = part; y < n; y += parts) {
+    for (y = b->y0 + part; y < b->y1; y += parts) {
         int ky = y % scale, iy = BORDER + y / scale + cr_off[ky];
         uint16_t *o = &b->e->px[(size_t)y * n];
-        for (x = 0; x < n; x++) {
+        for (x = b->x0; x < b->x1; x++) {
             int kx = x % scale, ix = BORDER + x / scale + cr_off[kx];
             uint16_t near = b->src[(BORDER + y / scale) * SRC_W + BORDER + x / scale];
             float r = 0, g = 0, bl = 0, sw = 0;
@@ -692,37 +718,62 @@ static void job_alpha(int part, int parts, void *arg)
     }
 }
 
-static void build_smooth(Page *e)
+static Build smooth_b;
+static float *smooth_tmp;
+static size_t smooth_tmp_cap;
+
+/* Page e's texels and their context (e->src) and its smooth path (e->sep): separable when none of them is empty
+ * (and there is room for it), else 4 x 4. Once per rebuild; 0 when out of memory. */
+static int page_source(Page *e)
 {
-    static Build b;
-    static float *tmp;
-    static size_t tmp_cap;
     int x, y, opaque = 1;
     size_t need = (size_t)SRC_W * 256 * scale * 3;
 
+    if (e->sep >= 0) {
+        return 1;
+    }
+    if (e->src == NULL && (e->src = malloc((size_t)SRC_W * SRC_W * sizeof(uint16_t))) == NULL) {
+        return 0;
+    }
     cr_setup();
-    b.e = e;
     for (y = 0; y < SRC_W; y++) {
         for (x = 0; x < SRC_W; x++) {
             uint16_t c = page_texel(e, x - BORDER, y - BORDER);
-            b.src[y * SRC_W + x] = c;
+            e->src[y * SRC_W + x] = c;
             opaque &= !EMPTY(c);
         }
     }
-    if (opaque) {
-        if (need > tmp_cap) {
-            free(tmp);
-            tmp = malloc(need * sizeof(float));
-            tmp_cap = tmp != NULL ? need : 0;
-        }
-        if (tmp != NULL) {
-            b.tmp = tmp;
-            parallel(job_rows, &b);
-            parallel(job_cols, &b);
-            return;
-        }
+    if (opaque && need > smooth_tmp_cap) {
+        free(smooth_tmp);
+        smooth_tmp = malloc(need * sizeof(float));
+        smooth_tmp_cap = smooth_tmp != NULL ? need : 0;
     }
-    parallel(job_alpha, &b);
+    e->sep = opaque && smooth_tmp != NULL;
+    return 1;
+}
+
+/* The smooth copy of the texels [u0, u0 + w) x [v0, v0 + h) of page e (page_source first). Every pixel is made as by
+ * a whole-page build. */
+static void smooth_rect(Page *e, int u0, int v0, int w, int h)
+{
+    Build *b = &smooth_b;
+
+    b->e = e;
+    b->src = e->src;
+    b->tmp = smooth_tmp;
+    b->x0 = u0 * scale;
+    b->x1 = (u0 + w) * scale;
+    b->y0 = v0 * scale;
+    b->y1 = (v0 + h) * scale;
+    if (e->sep) {
+        /* job_cols' output row y reads source rows BORDER + y / S - 2 .. BORDER + y / S + 2 */
+        b->r0 = v0 + BORDER - 2 < 0 ? 0 : v0 + BORDER - 2;
+        b->r1 = v0 + h + BORDER + 2 > SRC_W ? SRC_W : v0 + h + BORDER + 2;
+        parallel(job_rows, b);
+        parallel(job_cols, b);
+    } else {
+        parallel(job_alpha, b);
+    }
 }
 
 /* ---- background art: upscaled tiles (an HD pack) ----
@@ -1251,6 +1302,7 @@ typedef struct {
     Page *e;
     const uint8_t *rgb;          /* w*S x h*S */
     int ox, oy, w, h;            /* the rect of the page it goes to, texels */
+    int X0, X1, Y0, Y1;          /* the part of it to make, pixels from its corner: [X0, X1) x [Y0, Y1) */
     int same;                    /* the current palette is the picture's own */
     uint16_t cur[256];
     float c8[256][3], d8[256][3]; /* current and picture colours of each texel value, 0..255 */
@@ -1263,16 +1315,16 @@ static const unsigned char bayer4[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, {
 static void job_art(int part, int parts, void *arg)
 {
     const ArtFill *a = arg;
-    int nw = a->w * scale, nh = a->h * scale, pn = 256 * scale, iw = a->w + 2, X, Y;
+    int nw = a->w * scale, pn = 256 * scale, iw = a->w + 2, X, Y;
 
-    for (Y = part; Y < nh; Y += parts) {
+    for (Y = a->Y0 + part; Y < a->Y1; Y += parts) {
         const uint8_t *src = a->rgb + (size_t)Y * nw * 3;
         uint16_t *o = a->e->px + (size_t)(a->oy * scale + Y) * pn + a->ox * scale;
         const unsigned char *nrow = &a->ix[(Y / scale + 1) * iw + 1];
         float fy = (Y + 0.5f) / scale - 0.5f;
         int y0 = (int)floorf(fy);
         float wy = fy - y0;
-        for (X = 0; X < nw; X++) {
+        for (X = a->X0; X < a->X1; X++) {
             uint16_t near = a->cur[nrow[X / scale]], c;
             float r = src[X * 3], g = src[X * 3 + 1], b = src[X * 3 + 2], dith;
             int ir, ig, ib;
@@ -1368,33 +1420,92 @@ static int art_quarters(const Page *e, int slot[4])
     return bits;
 }
 
-static void art_page(Page *e, int bits, const int slot[4])
-{
-    static ArtFill f;
-    int q, x, y;
+/* ArtFill setups (palette tables, texel indices) kept for the page's current build, so the blocks of one quarter or
+ * piece made one after the other share them: key 0..3 a tile page quarter, 4 + i the page's overlay piece note i. */
+#define FILL_CACHE 8
 
-    for (q = 0; q < 4; q++) {
-        int ax0, ay0;
-        if (!(bits & 1 << q)) {
-            continue;
+static struct {
+    Page *e;
+    unsigned build, tick;
+    int key;
+    ArtFill f;
+} fills[FILL_CACHE];
+static unsigned fill_tick;
+
+static void fills_drop(void)
+{
+    int i;
+
+    for (i = 0; i < FILL_CACHE; i++) {
+        fills[i].e = NULL;
+    }
+}
+
+/* The kept setup for (e, key), or NULL with *slot the entry to set up (the one used longest ago). */
+static ArtFill *fill_for(Page *e, int key, ArtFill **slot)
+{
+    int i, old = 0;
+
+    for (i = 0; i < FILL_CACHE; i++) {
+        if (fills[i].e == e && fills[i].build == e->build && fills[i].key == key) {
+            fills[i].tick = ++fill_tick;
+            return &fills[i].f;
         }
-        f.e = e;
-        f.rgb = art_cached(slot_map[slot[q]], slot_key[slot[q]])->rgb;
-        f.ox = (q & 1) * 128;
-        f.oy = (q >> 1) * 128;
-        f.w = f.h = 128;
-        art_palette(&f, e, art_maps[slot_map[slot[q]]].pal[0], 256);
-        ax0 = (e->tx - TILE_X) * 2 + f.ox;
-        ay0 = e->ty + f.oy;
-        for (y = 0; y < 130; y++) {
-            int ay = ((ay0 + y - 1) % TILE_H + TILE_H) % TILE_H;
-            for (x = 0; x < 130; x++) {
-                int ax = ((ax0 + x - 1) % (TILE_W * 2) + TILE_W * 2) % (TILE_W * 2);
-                f.ix[y * 130 + x] = (unsigned char)(Gpu_Vram[ay][TILE_X + ax / 2] >> ((ax & 1) * 8));
+        if (fills[old].e != NULL && (fills[i].e == NULL || fills[i].tick < fills[old].tick)) {
+            old = i; /* a free entry, else the one used longest ago */
+        }
+    }
+    fills[old].e = e;
+    fills[old].build = e->build;
+    fills[old].key = key;
+    fills[old].tick = ++fill_tick;
+    *slot = &fills[old].f;
+    return NULL;
+}
+
+/* The texels [x, x + w) x [y, y + h) of quarter q of tile page e (one with a picture: e->qart) from the upscaled
+ * picture, as the whole quarter would be; 0 when the picture could not be had again (the caller paints the smooth
+ * copy there instead of leaving the page's old pixels). */
+static int art_rect(Page *e, int q, int x, int y, int w, int h)
+{
+    ArtFill *f, *set = NULL;
+    Art *a = art_cached(e->amap[q], e->akey[q]);
+    int i, j;
+
+    if (a == NULL || a->rgb == NULL) { /* dropped from the cache since the rebuild: loaded again */
+        int slot[4];
+        art_quarters(e, slot);
+        a = art_cached(e->amap[q], e->akey[q]);
+        if (a == NULL || a->rgb == NULL) {
+            return 0;
+        }
+    }
+    f = fill_for(e, q, &set);
+    if (f == NULL) {
+        int ax0, ay0;
+        f = set;
+        f->e = e;
+        f->ox = (q & 1) * 128;
+        f->oy = (q >> 1) * 128;
+        f->w = f->h = 128;
+        art_palette(f, e, art_maps[e->amap[q]].pal[0], 256);
+        ax0 = (e->tx - TILE_X) * 2 + f->ox;
+        ay0 = e->ty + f->oy;
+        for (j = 0; j < 130; j++) {
+            int ay = ((ay0 + j - 1) % TILE_H + TILE_H) % TILE_H;
+            for (i = 0; i < 130; i++) {
+                int ax = ((ax0 + i - 1) % (TILE_W * 2) + TILE_W * 2) % (TILE_W * 2);
+                f->ix[j * 130 + i] = (unsigned char)(Gpu_Vram[ay][TILE_X + ax / 2] >> ((ax & 1) * 8));
             }
         }
-        parallel(job_art, &f);
     }
+    f->rgb = a->rgb;
+    f->X0 = x * scale;
+    f->X1 = (x + w) * scale;
+    f->Y0 = y * scale;
+    f->Y1 = (y + h) * scale;
+    parallel(job_art, f);
+    return 1;
 }
 
 /* ---- background art: upscaled overlay pieces ----
@@ -1405,6 +1516,8 @@ static void art_page(Page *e, int bits, const int slot[4])
  * FNV-1a hash of its width, height and texels. A piece is noted the first time an overlay draws it (piece_note):
  * its picture is pasted into the page copy over the smooth one, recoloured for the current palette as the tiles
  * are, and again whenever the page is rebuilt. New map images drop the notes. */
+
+static void page_blocks(Page *e, int bx0, int bx1, int by0, int by1);
 
 static int in_overlay(const Page *e)
 {
@@ -1557,31 +1670,49 @@ static const uint8_t *piece_picture(int piece, int w, int h)
     return a->rgb;
 }
 
-/* The piece's picture into page e's copy at its rect, recoloured for the page's palette. */
-static void piece_paste(Page *e, const PageArt *pa)
+/* Overlay piece note i's picture into page e's copy at its rect, recoloured for the page's palette; only the part
+ * inside the texels [cu, cu + cw) x [cv, cv + ch). */
+static void piece_paste(Page *e, int i, int cu, int cv, int cw, int ch)
 {
-    static ArtFill f;
+    const PageArt *pa = &e->art[i];
     ArtPiece *p = &art_pieces[pa->piece];
+    const uint8_t *rgb;
+    ArtFill *f, *set = NULL;
+    int x0 = cu > pa->u0 ? cu : pa->u0, y0 = cv > pa->v0 ? cv : pa->v0;
+    int x1 = cu + cw < pa->u0 + pa->w ? cu + cw : pa->u0 + pa->w;
+    int y1 = cv + ch < pa->v0 + pa->h ? cv + ch : pa->v0 + pa->h;
     int x, y;
 
-    f.rgb = piece_picture(pa->piece, pa->w, pa->h);
-    if (f.rgb == NULL) {
+    if (x0 >= x1 || y0 >= y1) {
         return;
     }
-    f.e = e;
-    f.ox = pa->u0;
-    f.oy = pa->v0;
-    f.w = pa->w;
-    f.h = pa->h;
-    art_palette(&f, e, p->pal, p->npal);
-    for (y = 0; y < pa->h + 2; y++) { /* a piece's neighbours in the image are other pieces: its own edge repeats */
-        int v = pa->v0 + (y == 0 ? 0 : y > pa->h ? pa->h - 1 : y - 1);
-        for (x = 0; x < pa->w + 2; x++) {
-            int u = pa->u0 + (x == 0 ? 0 : x > pa->w ? pa->w - 1 : x - 1);
-            f.ix[y * (pa->w + 2) + x] = (unsigned char)page_index(e, u, v);
+    rgb = piece_picture(pa->piece, pa->w, pa->h);
+    if (rgb == NULL) {
+        return;
+    }
+    f = fill_for(e, 4 + i, &set);
+    if (f == NULL) {
+        f = set;
+        f->e = e;
+        f->ox = pa->u0;
+        f->oy = pa->v0;
+        f->w = pa->w;
+        f->h = pa->h;
+        art_palette(f, e, p->pal, p->npal);
+        for (y = 0; y < pa->h + 2; y++) { /* a piece's neighbours in the image are other pieces: its own edge repeats */
+            int v = pa->v0 + (y == 0 ? 0 : y > pa->h ? pa->h - 1 : y - 1);
+            for (x = 0; x < pa->w + 2; x++) {
+                int u = pa->u0 + (x == 0 ? 0 : x > pa->w ? pa->w - 1 : x - 1);
+                f->ix[y * (pa->w + 2) + x] = (unsigned char)page_index(e, u, v);
+            }
         }
     }
-    parallel(job_art, &f);
+    f->rgb = rgb;
+    f->X0 = (x0 - pa->u0) * scale;
+    f->X1 = (x1 - pa->u0) * scale;
+    f->Y0 = (y0 - pa->v0) * scale;
+    f->Y1 = (y1 - pa->v0) * scale;
+    parallel(job_art, f);
 }
 
 /* An overlay drawn from page e with texture rect [umin, umax) x [vmin, vmax): noted, and its picture put in at
@@ -1603,8 +1734,14 @@ static void piece_note(Page *e, const GpuVtx *v0, const GpuVtx *v1, const GpuVtx
         return;
     }
     if (e->art_serial != overlay_serial) {
+        /* new map images: the notes are dropped. The blocks not made yet would have had them pasted (they were
+           in the copy when it was rebuilt): made first */
+        if (e->nart > 0) {
+            page_blocks(e, 0, NBLK - 1, 0, NBLK - 1);
+        }
         e->nart = 0;
         e->art_serial = overlay_serial;
+        e->build++; /* the piece setups (fill_for) were for the notes */
     }
     for (i = 0; i < e->nart; i++) {
         pa = &e->art[i];
@@ -1626,7 +1763,7 @@ static void piece_note(Page *e, const GpuVtx *v0, const GpuVtx *v1, const GpuVtx
                pa->piece >= 0 ? art_pieces[pa->piece].name : "not in the pack");
     }
     if (pa->piece >= 0) {
-        piece_paste(e, pa);
+        piece_paste(e, e->nart - 1, 0, 0, 256, 256);
     }
 }
 
@@ -1649,45 +1786,210 @@ static void pieces_release(int forget)
     }
 }
 
-/* The noted pieces back into a rebuilt page copy (a new palette, a VRAM write). */
-static void pieces_repaste(Page *e)
+/* Page e's palette in VRAM now (16 or 256 colours, read as page_texel does) into pal; returns the count. */
+static int page_palette(const Page *e, uint16_t *pal)
 {
-    int i;
+    int n = e->mode ? 256 : 16, i;
 
-    if (!art_on || e->art == NULL || !in_overlay(e)) {
-        return;
+    for (i = 0; i < n; i++) {
+        pal[i] = Gpu_Vram[e->cy & (GPU_VRAM_H - 1)][(e->cx + i) & (GPU_VRAM_W - 1)];
     }
-    if (e->art_serial != overlay_serial) {
-        e->nart = 0; /* new map images: noted again as they are drawn */
+    return n;
+}
+
+/* A rebuild: nothing of the copy is made yet (page_blocks makes what the primitives need); the tiles' upscaled
+ * pictures chosen now, the overlay pieces' notes dropped after new map images, the palette kept (pal_check). */
+static void page_reset(Page *e)
+{
+    int slot[4], q;
+
+    e->qart = art_on && in_tiles(e) ? art_quarters(e, slot) : 0;
+    for (q = 0; q < 4; q++) {
+        if (e->qart & 1 << q) {
+            e->amap[q] = slot_map[slot[q]];
+            e->akey[q] = slot_key[slot[q]];
+        }
+    }
+    if (e->art != NULL && in_overlay(e) && e->art_serial != overlay_serial) {
+        e->nart = 0; /* new map images: noted again as they are drawn (also with the art off: the palette check) */
         e->art_serial = overlay_serial;
+    }
+    e->sep = -1;
+    memset(e->made, 0, sizeof(e->made));
+    e->build++;
+    page_palette(e, e->pal);
+    e->pal_check = 0;
+    e->dirty = 0;
+}
+
+/* The blocks [bx, bx + bw) x [by, by + bh) of page e made: for a tile page per quarter, the upscaled picture or the
+ * smooth copy (a quarter with a picture is wholly painted by it); else the smooth copy, then the noted overlay pieces
+ * over it in the order they were noted. */
+static void make_rect(Page *e, int bx, int by, int bw, int bh)
+{
+    int u0 = bx * BLK, v0 = by * BLK, u1 = (bx + bw) * BLK, v1 = (by + bh) * BLK, q, i;
+
+    if (in_tiles(e)) {
+        for (q = 0; q < 4; q++) {
+            int qu = (q & 1) * 128, qv = (q >> 1) * 128;
+            int a0 = u0 > qu ? u0 : qu, a1 = u1 < qu + 128 ? u1 : qu + 128;
+            int c0 = v0 > qv ? v0 : qv, c1 = v1 < qv + 128 ? v1 : qv + 128;
+            if (a0 >= a1 || c0 >= c1) {
+                continue;
+            }
+            if ((e->qart & 1 << q) && art_rect(e, q, a0 - qu, c0 - qv, a1 - a0, c1 - c0)) {
+                /* painted from the upscaled picture */
+            } else if (page_source(e)) {   /* no picture (or it could not be had again): the smooth copy */
+                smooth_rect(e, a0, c0, a1 - a0, c1 - c0);
+            }
+        }
+    } else {
+        if (page_source(e)) {
+            smooth_rect(e, u0, v0, u1 - u0, v1 - v0);
+        }
+        if (art_on && e->art != NULL && in_overlay(e)) { /* the notes of this build (page_reset, piece_note) */
+            for (i = 0; i < e->nart; i++) {
+                if (e->art[i].piece >= 0) {
+                    piece_paste(e, i, u0, v0, u1 - u0, v1 - v0);
+                }
+            }
+        }
+    }
+    for (i = by; i < by + bh; i++) {
+        e->made[i] |= (uint16_t)(((1u << bw) - 1) << bx);
+    }
+}
+
+/* The blocks [bx0, bx1] x [by0, by1] of page e made where they are not: as one rect when none is, else in runs. */
+static void page_blocks(Page *e, int bx0, int bx1, int by0, int by1)
+{
+    uint16_t mask = (uint16_t)(((2u << bx1) - 1) & ~((1u << bx0) - 1));
+    int by, bx, none = 1, all = 1;
+
+    for (by = by0; by <= by1; by++) {
+        none &= (e->made[by] & mask) == 0;
+        all &= (e->made[by] & mask) == mask;
+    }
+    if (all) {
         return;
     }
-    for (i = 0; i < e->nart; i++) {
-        if (e->art[i].piece >= 0) {
-            piece_paste(e, &e->art[i]);
+    if (none) {
+        make_rect(e, bx0, by0, bx1 - bx0 + 1, by1 - by0 + 1);
+        return;
+    }
+    for (by = by0; by <= by1; by++) {
+        for (bx = bx0; bx <= bx1;) {
+            int b2 = bx;
+            if (e->made[by] >> bx & 1) {
+                bx++;
+                continue;
+            }
+            while (b2 < bx1 && !(e->made[by] >> (b2 + 1) & 1)) {
+                b2++;
+            }
+            make_rect(e, bx, by, b2 - bx + 1, 1);
+            bx = b2 + 1;
         }
     }
 }
 
-static void build_page(Page *e)
-{
-    int slot[4], art = art_on && in_tiles(e) ? art_quarters(e, slot) : 0;
+static int tri_map(const GpuVtx *v0, const GpuVtx *v1, const GpuVtx *v2, double m[6]);
 
-    if (art != 15) {
-        build_smooth(e);
+/* The blocks (at most 2 ranges, wrapping) of the texels [lo, hi], lo down to -1, hi up to 256. */
+static int block_ranges(int lo, int hi, int r[2][2])
+{
+    if (hi - lo >= 255) {
+        r[0][0] = 0;
+        r[0][1] = NBLK - 1;
+        return 1;
     }
-    if (art) {
-        art_page(e, art, slot);
+    lo &= 255;
+    hi &= 255;
+    if (lo <= hi) {
+        r[0][0] = lo / BLK;
+        r[0][1] = hi / BLK;
+        return 1;
     }
-    pieces_repaste(e);
-    e->dirty = 0;
+    r[0][0] = lo / BLK;
+    r[0][1] = NBLK - 1;
+    r[1][0] = 0;
+    r[1][1] = hi / BLK;
+    return 2;
 }
 
-/* The smooth copy of texture t's page (built or rebuilt now), or NULL. May draw the queue first. */
-static const uint16_t *smooth_page(const GpuTex *t)
+/* The texels a primitive drawn from a smooth page can sample: span[0..1] its u range, span[2..3] its v range, the
+ * low end down to -1 and the high end up to 256 (wrapping as draw_tri does); 0, span untouched: none (nothing of it
+ * is inside the draw area). draw_tri reads the page at hu = (u24 * S) >> 24, u24 the fixed-point u at the pixel:
+ * where the row starts, the exact u floored to 2^-16 plus 2^-17, then stepped by the exact step floored to 2^-24.
+ * So hu / S is at most 2^-17 above the exact u, and not below the floor of the exact u at the row's first pixel where
+ * u does not fall along the row (else at most 2^-12 below it). The exact u at a drawn pixel is within the corners'
+ * range (the primitive is convex, u affine on the screen) and, the pixel being inside the draw area, within u's range
+ * over the corners of the part of the primitive's box inside it; the same for v. */
+static int page_span(const GpuState *st, const GpuVtx *v0, const GpuVtx *v1, const GpuVtx *v2, int span[4])
+{
+    const GpuVtx *v[3] = { v0, v1, v2 };
+    double m[6], bx[2], by[2];
+    int c[4], k, i, j;
+
+    bx[0] = bx[1] = v0->x;
+    by[0] = by[1] = v0->y;
+    for (i = 1; i < 3; i++) {
+        bx[0] = v[i]->x < bx[0] ? v[i]->x : bx[0];
+        bx[1] = v[i]->x > bx[1] ? v[i]->x : bx[1];
+        by[0] = v[i]->y < by[0] ? v[i]->y : by[0];
+        by[1] = v[i]->y > by[1] ? v[i]->y : by[1];
+    }
+    bx[0] = bx[0] > st->clip_x0 ? bx[0] : st->clip_x0;
+    bx[1] = bx[1] < st->clip_x1 + 1 ? bx[1] : st->clip_x1 + 1;
+    by[0] = by[0] > st->clip_y0 ? by[0] : st->clip_y0;
+    by[1] = by[1] < st->clip_y1 + 1 ? by[1] : st->clip_y1 + 1;
+    if (bx[0] > bx[1] || by[0] > by[1]) {
+        return 0;
+    }
+    for (k = 0; k < 2; k++) { /* the corners' range */
+        c[2 * k] = c[2 * k + 1] = k ? v0->v : v0->u;
+        for (i = 1; i < 3; i++) {
+            int t = k ? v[i]->v : v[i]->u;
+            c[2 * k] = t < c[2 * k] ? t : c[2 * k];
+            c[2 * k + 1] = t > c[2 * k + 1] ? t : c[2 * k + 1];
+        }
+        span[2 * k] = c[2 * k] - 1;
+        span[2 * k + 1] = c[2 * k + 1];
+    }
+    if (!tri_map(v0, v1, v2, m)) {
+        return 1; /* no mapping: the corners' range, one texel lower */
+    }
+    for (k = 0; k < 2; k++) {
+        const double *a = &m[3 * k];
+        double lo = 1e30, hi = -1e30;
+        int ilo, ihi;
+        for (i = 0; i < 2; i++) {
+            for (j = 0; j < 2; j++) {
+                double t = a[0] + a[1] * bx[i] + a[2] * by[j];
+                lo = t < lo ? t : lo;
+                hi = t > hi ? t : hi;
+            }
+        }
+        lo = lo - 1e-6 > c[2 * k] ? lo - 1e-6 : c[2 * k];
+        hi = hi + 1e-6 < c[2 * k + 1] ? hi + 1e-6 : c[2 * k + 1];
+        ilo = (int)floor(lo) - (a[1] < 0 ? 1 : 0);
+        ihi = (int)floor(hi + 1.0 / 65536);
+        ilo = ilo > c[2 * k] - 1 ? ilo : c[2 * k] - 1;
+        ihi = ihi < c[2 * k + 1] ? ihi : c[2 * k + 1];
+        if (ilo <= ihi) { /* else rounding: the corners' range */
+            span[2 * k] = ilo;
+            span[2 * k + 1] = ihi;
+        }
+    }
+    return 1;
+}
+
+/* The smooth copy of texture t's page, or NULL; need: the texels a primitive drawn from it can sample (page_span),
+ * made now where they are not (NULL: all of them; need[0] > need[1]: none). May draw the queue first. */
+static const uint16_t *smooth_page(const GpuTex *t, const int *need)
 {
     Page *e = NULL;
-    int i;
+    int i, j, nu, nv, ru[2][2], rv[2][2];
 
     for (i = 0; i < MAX_PAGES; i++) {
         Page *p = &pages[i];
@@ -1724,11 +2026,31 @@ static const uint16_t *smooth_page(const GpuTex *t)
         e->dirty = 1;
         e->nart = 0;
     }
+    if (!e->dirty && e->pal_check) {
+        /* a write to its palette since it was built: rebuilt only if the colours differ (or overlay pieces noted
+           before new map images, which a rebuild drops) */
+        uint16_t now[256];
+        int n = page_palette(e, now);
+        e->pal_check = 0;
+        if (memcmp(now, e->pal, (size_t)n * sizeof(uint16_t)) != 0 ||
+            (e->nart > 0 && e->art_serial != overlay_serial)) {
+            e->dirty = 1;
+        }
+    }
     if (e->dirty) {
-        build_page(e);
+        page_reset(e);
     }
     e->last = frame_no;
     last_page = e;
+    if (need == NULL || need[0] <= need[1]) {
+        nu = block_ranges(need != NULL ? need[0] : 0, need != NULL ? need[1] : 255, ru);
+        nv = block_ranges(need != NULL ? need[2] : 0, need != NULL ? need[3] : 255, rv);
+        for (i = 0; i < nv; i++) {
+            for (j = 0; j < nu; j++) {
+                page_blocks(e, ru[j][0], ru[j][1], rv[i][0], rv[i][1]);
+            }
+        }
+    }
     return e->px;
 }
 
@@ -1755,9 +2077,10 @@ static void pages_touched(int x, int y, int w, int h)
             continue;
         }
         if (overlap(x, y, w, h, e->tx, e->ty, e->mode ? 128 : 64, 256) ||
-            overlap(x, y, w, h, e->cx, e->cy, e->mode ? 256 : 16, 1) ||
             (in_tiles(e) && overlap(x, y, w, h, TILE_X, 0, TILE_W, TILE_H))) {
             e->dirty = 1;
+        } else if (overlap(x, y, w, h, e->cx, e->cy, e->mode ? 256 : 16, 1)) {
+            e->pal_check = 1; /* its palette: smooth_page compares the colours */
         }
     }
 }
@@ -2002,10 +2325,29 @@ static void note_tile(const GpuState *st, const GpuVtx *v0, const GpuVtx *v1, co
     nbgq++;
 }
 
-static uint16_t map_texel(const GpuState *st, const GpuTex *t, const double m[6], int x, int y)
+/* The map's day colours (setupMap's palette 0, CLUT row 481) as setupMap loaded them (one 256-colour row: LoadClut):
+ * an evolution's palette fade (fadeoutCLUT1) uploads rows 480-486 together with rows 481-483 left uninitialised (it
+ * only fades 480 and 484-486; retail never draws with 481-483), so VRAM's row 481 holds garbage until the next map
+ * load. day_ok: a snapshot was taken (else row 481 itself). GpuHd_Refresh keeps it. */
+static uint16_t day_clut[256];
+static int day_ok;
+
+/* day: the map's time-of-day palette (CLUT row 480) read as its day colours (row 481, setupMap's palette 0) */
+static uint16_t map_texel(const GpuState *st, const GpuTex *t, const double m[6], int x, int y, int day)
 {
-    return texel(st, t, (int)floor(m[0] + m[1] * x + m[2] * y + 1.0 / 512),
-                 (int)floor(m[3] + m[4] * x + m[5] * y + 1.0 / 512));
+    GpuTex d = *t;
+    int u = (int)floor(m[0] + m[1] * x + m[2] * y + 1.0 / 512);
+    int v = (int)floor(m[3] + m[4] * x + m[5] * y + 1.0 / 512);
+
+    if (day && d.cy == 480 && day_ok && d.mode < 2) {   /* the index from the texture, the colour from the snapshot */
+        int vy = (d.ty + (((v & ~st->tw_mask_y) | (st->tw_off_y & st->tw_mask_y)) & 0xFF)) & (GPU_VRAM_H - 1);
+        int uu = ((u & ~st->tw_mask_x) | (st->tw_off_x & st->tw_mask_x)) & 0xFF;
+        uint16_t w = Gpu_Vram[vy][(d.tx + (d.mode == 0 ? uu >> 2 : uu >> 1)) & (GPU_VRAM_W - 1)];
+        int ix = d.mode == 0 ? (w >> ((uu & 3) * 4)) & 0xF : (w >> ((uu & 1) * 8)) & 0xFF;
+        return day_clut[(d.cx + ix) & 0xFF];
+    }
+    d.cy = day && d.cy == 480 ? 481 : d.cy;
+    return texel(st, &d, u, v);
 }
 
 /* Decisions per overlay picture (its texture rect and palette), kept across frames: a picture is judged again only
@@ -2066,6 +2408,7 @@ static int overlay_cutout(const GpuState *st, const GpuVtx *v0, const GpuVtx *v1
     static int last[9]; /* the quad's other half: box, page, palette, frame; and the answer */
     double m[6];
     int b[4], bx, by, blocks = 0, alike = 0, hint = 0, cut, fresh;
+    int day = t->cy == 480; /* judged in day colours: night art is too dark to tell apart (File City's dock, water) */
     CutMemo *memo;
     int inner = 0, hist[5] = { 0 }; /* blocks wholly inside the overlay's art; their worst channel's mean
                                        difference in 5-bit steps: <=2, <=4, <=6, <=10, more */
@@ -2096,11 +2439,11 @@ static int overlay_cutout(const GpuState *st, const GpuVtx *v0, const GpuVtx *v1
                             continue;
                         }
                     }
-                    o = map_texel(st, t, m, x, y);
+                    o = map_texel(st, t, m, x, y, day);
                     if (EMPTY(o)) {
                         continue;
                     }
-                    g = map_texel(&q->st, &q->t, q->m, x, y);
+                    g = map_texel(&q->st, &q->t, q->m, x, y, day);
                     for (k = 0; k < 3; k++) {
                         so[k] += (o >> (5 * k)) & 31;
                         sb[k] += (g >> (5 * k)) & 31;
@@ -2184,7 +2527,15 @@ void GpuHd_Triangle(const GpuState *st, const GpuVtx *v0, const GpuVtx *v1, cons
         if (hd_debug < 0) {
             hd_debug = getenv("DW1_HD_DEBUG") != NULL ? (atoi(getenv("DW1_HD_DEBUG")) > 1 ? 2 : 1) : 0;
         }
-        page = smooth_page(t); /* before push: it may draw the queue */
+        {
+            int span[4] = { 1, 0, 1, 0 }; /* none */
+            if (precise) {
+                page = smooth_page(t, NULL); /* before push: it may draw the queue */
+            } else {
+                page_span(st, v0, v1, v2, span); /* 0: nothing of it inside the draw area, span stays none */
+                page = smooth_page(t, span);
+            }
+        }
         if (page != NULL && st->smooth == 2) {
             piece_note(last_page, v0, v1, v2);
         }
@@ -2679,6 +3030,10 @@ void GpuHd_Refresh(int x, int y, int w, int h)
 
     flush();
     pages_touched(x, y, w, h);
+    if (y == 481 && h == 1 && x == 0 && w >= 256) {   /* setupMap's palette 0 (LoadClut): the day colours (map_texel) */
+        memcpy(day_clut, Gpu_Vram[481], sizeof(day_clut));
+        day_ok = 1;
+    }
     for (i = 0; i < nsurf; i++) {
         Surf *s = &surf[i];
         int fx = x, fy = y, fw = w, fh = h;

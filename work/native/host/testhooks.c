@@ -1,7 +1,7 @@
 /* Test hooks of the native DW1 build: PNG screenshots of the display area at chosen VBlanks, a
  * VBlank limit, and scripted pad input, so runs can be checked without watching the window.
  *   --shot N[,N...]       save shot_<N>.png at VBlank N (to --shot-dir, default .)
- *   --shot-every N        save one every N VBlanks
+ *   --shot-every N[:FROM[:TO]]  save one every N VBlanks (only from VBlank FROM to TO: footage for a video)
  *   --dump-vram N         save the 1x VRAM at VBlank N (vram_<N>.bin: 1024 x 512 16-bit words, to --shot-dir)
  *   --menu N:KEYS         at VBlank N, press KEYS in the test menu (SDL key names, commas, Shift- prefix; F1
  *                         opens it) and save the window as menu_<N>.png (960 x 720, the menu over the picture)
@@ -14,7 +14,7 @@
  *   --give N:ITEM:COUNT   at VBlank N, put COUNT of item ITEM (0x47: Grey Claws) in the inventory
  *   --time N:HH:MM        from VBlank N, once the Tamer walks freely, set the clock (earlier = next day)
  *   --dump-tiles N        at VBlank N, list the map's trigger tiles (value, count, centre)
- *   --trigger N:ID        at VBlank N, set story trigger ID (45: has the Old Rod)
+ *   --trigger N:ID        at VBlank N, set story trigger ID (45: has the Old Rod); -ID clears it
  *   --pstat N:ID:VALUE    at VBlank N, set script variable ID (0x71 = 1: curling paid for)
  *   --lifetime N:HOURS    at VBlank N, set the partner's remaining lifetime (0: dies of old age)
  *   --stat N:NAME=V,...   at VBlank N, set partner values as the test menu's Partner page does (names: the start
@@ -57,7 +57,7 @@
 #define MAX_SHOTS 256
 #define MAX_PRESSES 1024
 
-static unsigned shots[MAX_SHOTS], n_shots, shot_every, quit_at, log_pos, trace_gs;
+static unsigned shots[MAX_SHOTS], n_shots, shot_every, shot_from, shot_to, quit_at, log_pos, trace_gs;
 extern int GS_TRACE;
 static unsigned vram_dumps[16], n_vram_dumps;
 static struct {
@@ -253,7 +253,13 @@ int Host_TestOption(int argc, char **argv, int *i)
         }
         return 1;
     }
-    if (strcmp(a, "--shot-every") == 0) { shot_every = (unsigned)strtoul(argv[++*i], NULL, 0); return 1; }
+    if (strcmp(a, "--shot-every") == 0) {   /* N[:FROM[:TO]] */
+        char *end;
+        shot_every = (unsigned)strtoul(argv[++*i], &end, 0);
+        if (*end == ':') shot_from = (unsigned)strtoul(end + 1, &end, 0);
+        if (*end == ':') shot_to = (unsigned)strtoul(end + 1, &end, 0);
+        return 1;
+    }
     if (strcmp(a, "--trace-gs") == 0) { trace_gs = (unsigned)strtoul(argv[++*i], NULL, 0); return 1; }
     if (strcmp(a, "--menu") == 0) {
         char *colon;
@@ -664,7 +670,7 @@ void Host_TestTick(void)
     for (k = 0; k < n_vram_dumps; k++) {
         if (vram_dumps[k] == v) dump_vram(v);
     }
-    if (shot_every && v % shot_every == 0) shot(v);
+    if (shot_every && v % shot_every == 0 && v >= shot_from && (shot_to == 0 || v <= shot_to)) shot(v);
     GS_TRACE = trace_gs != 0 && v >= trace_gs && v < trace_gs + 3;   /* --trace-gs: the drawing of the next frames (the game draws every 2nd VBlank) */
     if (log_pos && v % log_pos == 0) Game_LogPosition(v);
     for (k = 0; k < n_warps; k++) {

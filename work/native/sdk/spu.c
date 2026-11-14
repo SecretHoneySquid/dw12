@@ -435,8 +435,15 @@ static void reverb_step(int inl, int inr, int *outl, int *outr) {
         ro = clamp16(ro - mul(vapf2, t));
         rev_write(raddr(0x1D), ro);
         ro = clamp16(mul(ro, vapf2) + t);
-        rev_out[0][rev_pos & 63] = (int16_t)lo;
-        rev_out[1][rev_pos & 63] = (int16_t)ro;
+        /* Reverb master enable (SPUCNT bit 7) off: no reverb output either. With only the writes stopped, the
+           frozen work area went round as a loop (DW1's Studio B: 0x4840 bytes, 0.42 s): CdInit sets SPUCNT
+           to 0xC001 for every movie while the music's reverb depth stays on, so the last moment of the
+           ending's music repeated under the credits (DW1 never turns reverb off otherwise; initializeMusic
+           clears the work area before it turns it back on). */
+        if (regs[0x1AA >> 1] & 0x80) {
+            rev_out[0][rev_pos & 63] = (int16_t)lo;
+            rev_out[1][rev_pos & 63] = (int16_t)ro;
+        }
         rev_addr = rev_addr + 2 > 0x7FFFE ? esa : rev_addr + 2;
         if (rev_addr < esa) rev_addr = esa;
     }

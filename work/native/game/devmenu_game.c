@@ -9,6 +9,7 @@
 #include <dw/btl.h>
 #include <dw/clock.h>
 #include <dw/entity.h>
+#include <dw/evl.h>
 #include <dw/item.h>
 #include <dw/params.h>
 #include <dw/script.h>
@@ -237,10 +238,34 @@ void Dev_Inventory(int *used, int *size)
 /* ---- evolution ---- */
 
 /* The evolution timer the partner's level needs before the game checks the requirements (partner_impl.c), or -1. */
+/* An Ultimate with an evolution of its own (the mod's Infermon since the 2026-11-12 restage): the game checks it once
+ * per in-game day (g10_line_patch_sources.py: tickConditions, the day last checked in PARTNER_PARA.unused5 as
+ * age + 1), not by the timer. 0 in a build without the mod's partner rows. */
+int Dev_DailyEvolver(int type)
+{
+#ifdef PARTNER_ROW
+    int i;
+    if (type <= 0 || type >= NUM_DIGIMON || Dev_DigimonLevel(type) != 5) {
+        return 0;
+    }
+    for (i = 0; i < 6; i++) {
+        if ((uint8_t)EVOLUTION_PATHS[PARTNER_ROW(type) - 1].to[i] != 0xFF) {
+            return 1;
+        }
+    }
+#else
+    (void)type;
+#endif
+    return 0;
+}
+
 int Dev_EvoThreshold(void)
 {
     static const int hours[6] = { -1, 6, 24, 72, 144, -1 };
     int level = Dev_InGame() ? Dev_DigimonLevel(Dev_PartnerType()) : 0;
+    if (level == 5 && Dev_DailyEvolver(Dev_PartnerType())) {
+        return 0;   /* checked once a day, whatever the timer */
+    }
     return level >= 1 && level <= 5 ? hours[level] : -1;
 }
 
@@ -264,6 +289,7 @@ int Dev_EvoPreview(void)
     case 2: r = getInTrainingEvolutionTarget(type); break;
     case 3: r = getRookieEvolutionTarget(type); break;
     case 4: r = getChampionEvolutionTarget(type); break;
+    case 5: r = Dev_DailyEvolver(type) ? getChampionEvolutionTarget(type) : -1; break;   /* the daily check's */
     default: break;
     }
     PARTNER_PARA.evoTimer = timer;
@@ -285,6 +311,9 @@ int Dev_EvolveCheck(void)
     int t = Dev_EvoThreshold();
     if (t < 0) {
         return -1;
+    }
+    if (Dev_DailyEvolver(Dev_PartnerType())) {
+        PARTNER_PARA.unused5 = 0;   /* today's check not done yet: the game runs it at once */
     }
     if (PARTNER_PARA.evoTimer < t) {
         PARTNER_PARA.evoTimer = (int16_t)t;
@@ -313,6 +342,44 @@ int Dev_PartnerTypeStep(int type, int dir)
         }
     }
     return type;
+}
+
+/* The Megas a partner can be (the user, 2026-10-31: "add to the f1 board ability to evolve into the megas"): DW1 has
+   no Mega level, so they go by name; a name the build lacks (vanilla) is skipped, and a name used twice (the final
+   boss's 1.5x Diaboromon) counts once, its first type. Machinedramon is left out: an enemy type, no partner data. */
+static const char *const MEGA_NAMES[] = {"WarGreymon", "SaberLeomon", "Diaboromon", "MetalGarurumon", "Seraphimon",
+                                         "Magnadramon", "Phoenixmon", "H-Kabuterimon", "HerculesKabuterimon",
+                                         "MetalEtemon"};
+
+static int mega_type(int k)
+{
+    int t;
+    for (t = 1; t < NUM_DIGIMON; t++) {
+        if (partner_type(t) && strcmp(DIGIMON_NAME(t), MEGA_NAMES[k]) == 0) {
+            return t;
+        }
+    }
+    return -1;
+}
+
+/* The next Mega after `type` going `dir` (+1 or -1) in MEGA_NAMES' order, wrapping; -1 when there is none. A type
+   that is not a Mega starts the walk from the list's end. */
+int Dev_MegaStep(int type, int dir)
+{
+    int n = (int)(sizeof(MEGA_NAMES) / sizeof(MEGA_NAMES[0])), k, i, cur = -1;
+    for (k = 0; k < n; k++) {
+        if (type >= 0 && mega_type(k) == type) {
+            cur = k;
+            break;
+        }
+    }
+    for (i = 1; i <= n; i++) {
+        k = cur < 0 ? (dir > 0 ? i - 1 : n - i) : ((cur + dir * i) % n + n) % n;
+        if (mega_type(k) >= 0) {
+            return mega_type(k);
+        }
+    }
+    return -1;
 }
 
 /* Evolves the partner into `type` the way an evolution item does (item.c: EVOLUTION_TARGET, Tamer state 6 so he
@@ -346,7 +413,7 @@ int Dev_Lives(void)
 
 /* All three lives lost: lives 0 and lifetime 0, as the game does when the last one goes (script_interp.c after a lost
    story battle). It dies once the Tamer is back in control, and with no lives left the game picks the egg itself (a
-   Numemon may leave Tsumemon's secret egg). */
+   Numemon may leave the secret egg: Kuramon since the 2026-11-12 restage). */
 int Dev_LoseAllLives(void)
 {
     if (!Dev_InGame()) {
