@@ -53,9 +53,46 @@ int Dev_Prosperity(void);
 int Dev_SetProsperity(int value);
 int Dev_ProsperityFixed(void);
 int Dev_ClearProsperity(void);
+int Dev_EvolveInstant(int type);
 
-enum { PAGE_ITEMS, PAGE_PARTNER, PAGE_EVOLUTION, PAGE_WORLD, PAGE_WARP, PAGES };
-static const char *const PAGE_NAMES[PAGES] = { "Items", "Partner", "Evolution", "World", "Warp" };
+/* game/anim_viewer_game.c: the Anims page (any Digimon in the partner's place at once, its slots played in turn) */
+const char *Dev_AnimWhyNot(int type);
+int Dev_AnimTypeStep(int type, int dir, int added_only);
+const char *Dev_AnimSlotLabel(int type, int slot);
+int Dev_AnimSlotStep(int type, int slot, int dir);
+int Dev_AnimSlots(int type, unsigned char *out, int max, int techs_only);
+int Dev_AnimStart(const short *types, const unsigned char *slots, int n, int first);
+void Dev_AnimTick(void);
+void Dev_AnimControl(int cmd);
+void Dev_AnimSetOptions(int root, int facing);
+const char *Dev_AnimFacingName(int f);
+int Dev_AnimActive(void);
+int Dev_AnimIndex(void);
+int Dev_AnimCount(void);
+int Dev_AnimPaused(void);
+int Dev_AnimPhase(void);
+int Dev_AnimType(void);
+int Dev_AnimSlot(void);
+const char *Dev_AnimNote(void);
+void Dev_AnimCycles(int *cycle, int *want);
+enum { AV_NEXT, AV_PREV, AV_NEXT_TYPE, AV_PREV_TYPE, AV_PAUSE, AV_REPLAY, AV_STOP };   /* Dev_AnimControl */
+enum { PH_LEAD = 1, PH_PLAY, PH_HOLD };                                              /* Dev_AnimPhase */
+#define FACINGS 5
+
+/* gen/anim_review_gen.c (native_build.py gen_anim_review, from work/species/anim_review.json): the review list, one
+   row per slot (0xFE: every tech slot of the type); its parts (groups) in the file's order */
+extern const int DW12_REVIEW_COUNT, DW12_REVIEW_GROUPS;
+extern const char *const DW12_REVIEW_GROUP_NAME[];
+extern const short DW12_REVIEW_TYPE[];
+extern const unsigned char DW12_REVIEW_SLOT[];
+extern const signed char DW12_REVIEW_GROUP[];
+extern const unsigned char DW12_REVIEW_PENDING[];
+extern const char *const DW12_REVIEW_STEM[];
+extern const char *const DW12_REVIEW_NOTE[];
+#define REVIEW_TECHS 0xFE
+
+enum { PAGE_ITEMS, PAGE_PARTNER, PAGE_EVOLUTION, PAGE_WORLD, PAGE_WARP, PAGE_ANIMS, PAGES };
+static const char *const PAGE_NAMES[PAGES] = { "Items", "Partner", "Evolution", "World", "Warp", "Anims" };
 
 /* gen/warps_gen.c (native_build.py gen_warps): places first, then every screen; screen and arrival exit per row */
 extern const int DW12_WARP_COUNT, DW12_WARP_PLACES;
@@ -74,6 +111,7 @@ static int all_items;      /* items page: every item, not only the evolution ite
 static int evo_choice = -1; /* evolution page: the type to evolve into */
 static int mega_choice = -1; /* evolution page: the Mega to evolve into */
 static int confirm_die;
+static int evo_scene = 1;  /* evolution page: evolve with the game's scene (1) or at once (0) */
 static int block_pad;      /* after closing: the game sees no buttons until they are all released */
 static int pad_l3, pad_r3;
 static char status[200];
@@ -112,13 +150,222 @@ void DevMenu_Toggle(void)
     printf("[host] test menu %s\n", open ? "open" : "closed");
 }
 
-/* The game's buttons are ignored after the menu closes until none is held (no stray Cross or Start). */
+/* The game's buttons are ignored after the menu closes until none is held (no stray Cross or Start), and while an
+   Anims run plays (its buttons are the run's: DevMenu_PadButton). */
 int DevMenu_BlockPad(unsigned bits)
 {
+    if (Dev_AnimActive()) {
+        block_pad = 1;   /* and after it, until they are let go */
+        return 1;
+    }
     if (block_pad && bits == 0) {
         block_pad = 0;
     }
     return block_pad;
+}
+
+/* Every VBlank (host/main.c): an Anims run's step; when it ends, the menu's message says how. */
+void DevMenu_Tick(void)
+{
+    static int was;
+    int now;
+    Dev_AnimTick();
+    now = Dev_AnimActive();
+    if (was && !now) {
+        say(0, "Animation run over (%s): %s is the partner again.", Dev_AnimNote(), Dev_DigimonName(Dev_PartnerType()));
+    }
+    was = now;
+}
+
+/* ---- the Anims page ----
+ * Plays animation slots on the partner without evolving it: game/anim_viewer_game.c shows the chosen Digimon in its
+ * place at once, holds the partner, the Tamer and the clock while the slots play, and gives everything back at the
+ * end. Rows: the review tour ("Play the fixed animations", a part of the list or all of it), the Digimon and one slot,
+ * every slot of that Digimon, the options; then the review list (Enter on an entry: the tour from there). While a run
+ * plays (menu closed) the keys below control it and a caption names what plays (draw_caption). */
+enum { AR_TOUR, AR_TYPE, AR_ADDED, AR_SLOT, AR_ALL, AR_ROOT, AR_FACING, AR_FIXED };
+#define REVIEW_ROWS 11   /* review entries shown at once */
+#define PL_MAX 512
+
+static int anim_part;            /* 0: every part of the review list; k: part k - 1 */
+static int anim_type = -1, anim_slot, anim_added = 1, anim_root = 1, anim_facing = 1, anim_top;
+static short pl_type[PL_MAX], pl_row[PL_MAX];   /* the run's playlist; pl_row: its review row, or -1 */
+static unsigned char pl_slot[PL_MAX];
+static int pl_n;
+
+/* How many review rows the chosen part has. */
+static int part_rows(void)
+{
+    int r, n = 0;
+    for (r = 0; r < DW12_REVIEW_COUNT; r++) {
+        n += anim_part == 0 || DW12_REVIEW_GROUP[r] == anim_part - 1;
+    }
+    return n;
+}
+
+/* The chosen part's k-th review row, or -1. */
+static int part_row(int k)
+{
+    int r, n = 0;
+    for (r = 0; r < DW12_REVIEW_COUNT; r++) {
+        if ((anim_part == 0 || DW12_REVIEW_GROUP[r] == anim_part - 1) && n++ == k) {
+            return r;
+        }
+    }
+    return -1;
+}
+
+/* The review row that covers type / slot, or -1. */
+static int review_row(int type, int slot)
+{
+    int r;
+    for (r = 0; r < DW12_REVIEW_COUNT; r++) {
+        if (DW12_REVIEW_TYPE[r] == type &&
+            (DW12_REVIEW_SLOT[r] == slot || (DW12_REVIEW_SLOT[r] == REVIEW_TECHS && slot >= 0x2E))) {
+            return r;
+        }
+    }
+    return -1;
+}
+
+static void pl_add(int type, int slot, int row)
+{
+    if (pl_n < PL_MAX) {
+        pl_type[pl_n] = (short)type;
+        pl_slot[pl_n] = (unsigned char)slot;
+        pl_row[pl_n] = (short)row;
+        pl_n++;
+    }
+}
+
+/* The tour of the chosen part; returns the playlist place of review row `from` (0 when -1). */
+static int build_tour(int from)
+{
+    int k, j, r, first = 0, n, rows_n = part_rows();
+    unsigned char techs[16];
+    pl_n = 0;
+    for (k = 0; k < rows_n; k++) {
+        r = part_row(k);
+        if (r == from) first = pl_n;
+        if (DW12_REVIEW_SLOT[r] != REVIEW_TECHS) {
+            pl_add(DW12_REVIEW_TYPE[r], DW12_REVIEW_SLOT[r], r);
+            continue;
+        }
+        n = Dev_AnimSlots(DW12_REVIEW_TYPE[r], techs, 16, 1);
+        if (n == 0) pl_add(DW12_REVIEW_TYPE[r], 0x2E, r);   /* not in this build: the run says why it skips it */
+        for (j = 0; j < n; j++) pl_add(DW12_REVIEW_TYPE[r], techs[j], r);
+    }
+    return first;
+}
+
+static const char *anim_name(int type, int row)
+{
+    const char *s = Dev_DigimonName(type);
+    return s[0] != '?' || row < 0 ? s : DW12_REVIEW_STEM[row];
+}
+
+/* Starts the playlist from `first` and closes the menu; says why not when it cannot start. */
+static void start_run(int first, const char *what)
+{
+    if (pl_n == 0) {
+        say(1, "Nothing to play.");
+        return;
+    }
+    Dev_AnimSetOptions(anim_root, anim_facing);
+    if (!Dev_AnimStart(pl_type, pl_slot, pl_n, first)) {
+        say(1, "Only while walking around in the field (not in a menu, battle, talk or evolution).");
+        return;
+    }
+    say(0, "Playing %s (%d slots): Right/Left next/previous, Down/Up Digimon, Space pause, R replay, Esc stop.",
+        what, pl_n - first);
+    if (open) {
+        DevMenu_Toggle();
+    }
+}
+
+static void anim_fix_choice(void)
+{
+    if (anim_type < 0 || (anim_added && Dev_AnimTypeStep(anim_type - 1, 1, 1) != anim_type)) {
+        anim_type = Dev_AnimTypeStep((anim_type < 0 ? Dev_PartnerType() : anim_type) - 1, 1, anim_added);
+    }
+    if (Dev_AnimSlotStep(anim_type, anim_slot - 1, 1) != anim_slot) {
+        anim_slot = 0;
+    }
+}
+
+static void act_anims(int s, int dir, int big)
+{
+    char what[96];
+    int k;
+    if (Dev_AnimActive()) {   /* a run is playing (the menu was opened over it) */
+        if (s == AR_TOUR && dir == 0) {
+            Dev_AnimControl(AV_STOP);
+            say(0, "Stopped: %s is the partner again.", Dev_DigimonName(Dev_PartnerType()));
+        } else {
+            say(1, "A run is playing: Enter on the first line stops it, or close the menu (F1) to watch.");
+        }
+        return;
+    }
+    anim_fix_choice();
+    switch (s) {
+    case AR_TOUR:
+        if (dir != 0) {
+            anim_part = (anim_part + dir + DW12_REVIEW_GROUPS + 1) % (DW12_REVIEW_GROUPS + 1);
+            anim_top = 0;
+        } else {
+            k = build_tour(-1);
+            snprintf(what, sizeof(what), "the fixed animations%s%s", anim_part ? ", " : "",
+                     anim_part ? DW12_REVIEW_GROUP_NAME[anim_part - 1] : "");
+            start_run(k, what);
+        }
+        break;
+    case AR_TYPE:
+        if (dir != 0) {
+            for (k = 0; k < (big ? 10 : 1); k++) anim_type = Dev_AnimTypeStep(anim_type, dir, anim_added);
+            anim_fix_choice();
+            break;
+        }
+        /* fall through: Enter plays the slot */
+    case AR_SLOT:
+        if (dir != 0) {
+            for (k = 0; k < (big ? 10 : 1); k++) anim_slot = Dev_AnimSlotStep(anim_type, anim_slot, dir);
+        } else {
+            pl_n = 0;
+            pl_add(anim_type, anim_slot, review_row(anim_type, anim_slot));
+            snprintf(what, sizeof(what), "%s's %s", Dev_DigimonName(anim_type), Dev_AnimSlotLabel(anim_type, anim_slot));
+            start_run(0, what);
+        }
+        break;
+    case AR_ADDED:
+        anim_added = !anim_added;
+        anim_fix_choice();
+        break;
+    case AR_ALL:
+        if (dir == 0) {
+            unsigned char slots[64];
+            int n = Dev_AnimSlots(anim_type, slots, 64, 0);
+            pl_n = 0;
+            for (k = 0; k < n; k++) pl_add(anim_type, slots[k], review_row(anim_type, slots[k]));
+            snprintf(what, sizeof(what), "every slot of %s", Dev_DigimonName(anim_type));
+            start_run(0, what);
+        }
+        break;
+    case AR_ROOT:
+        anim_root = !anim_root;
+        break;
+    case AR_FACING:
+        anim_facing = (anim_facing + (dir < 0 ? FACINGS - 1 : 1)) % FACINGS;
+        break;
+    default:
+        if (dir == 0 && part_row(s - AR_FIXED) >= 0) {
+            int r = part_row(s - AR_FIXED);
+            k = build_tour(r);
+            snprintf(what, sizeof(what), "the fixed animations from %s's %s", anim_name(DW12_REVIEW_TYPE[r], r),
+                     DW12_REVIEW_SLOT[r] == REVIEW_TECHS ? "techs" : Dev_AnimSlotLabel(DW12_REVIEW_TYPE[r], DW12_REVIEW_SLOT[r]));
+            start_run(k, what);
+        }
+        break;
+    }
 }
 
 /* ---- the list on each page ---- */
@@ -140,8 +387,9 @@ static int rows(int p)
     switch (p) {
     case PAGE_ITEMS: return items(list);
     case PAGE_PARTNER: return Dev_FieldCount() + 2; /* + full heal, learn every technique */
-    case PAGE_EVOLUTION: return 5; /* check, evolve into, evolve into a Mega, old age, lose all lives */
+    case PAGE_EVOLUTION: return 6; /* check, evolve into, evolve into a Mega, old age, lose all lives, scene on/off */
     case PAGE_WARP: return DW12_WARP_COUNT;
+    case PAGE_ANIMS: return AR_FIXED + part_rows();
     default: return 11; /* world: bits, clock, game beaten, Triceramon joined, tower floors, recruit all, tower
                            opened, market greeting, prosperity, tower story stage, Gabumon joined (the library) */
     }
@@ -369,7 +617,10 @@ static void act(int dir, int big)
                     t = Dev_PartnerTypeStep(t, dir);
                 }
                 evo_choice = t;
-            } else if (Dev_EvolveInto(evo_choice)) {
+            } else if (!evo_scene && Dev_EvolveInstant(evo_choice)) {
+                say(0, "Now %s: evolved at once, without the scene (stats, techs and the chart as an evolution).",
+                    Dev_DigimonName(Dev_PartnerType()));
+            } else if (evo_scene && Dev_EvolveInto(evo_choice)) {
                 say(0, "Evolving into %s: close the menu (F1) to watch.", Dev_DigimonName(evo_choice));
             } else {
                 say(1, "Only while walking around in the field (not in a menu, battle, talk or evolution).");
@@ -377,7 +628,9 @@ static void act(int dir, int big)
         } else if (s == 2) {   /* the Megas only (Left/Right), Enter evolves */
             if (dir != 0) {
                 mega_choice = Dev_MegaStep(mega_choice, dir);
-            } else if (mega_choice >= 0 && Dev_EvolveInto(mega_choice)) {
+            } else if (mega_choice >= 0 && !evo_scene && Dev_EvolveInstant(mega_choice)) {
+                say(0, "Now %s: evolved at once, without the scene.", Dev_DigimonName(Dev_PartnerType()));
+            } else if (mega_choice >= 0 && evo_scene && Dev_EvolveInto(mega_choice)) {
                 say(0, "Evolving into %s: close the menu (F1) to watch.", Dev_DigimonName(mega_choice));
             } else if (mega_choice < 0) {
                 say(1, "This build has no Megas a partner can be.");
@@ -405,7 +658,13 @@ static void act(int dir, int big)
                 confirm_die = 0;
                 say(1, "No game loaded yet: load your save first.");
             }
+        } else if (s == 5) {   /* the evolution scene on / off for the two "Evolve into" lines */
+            evo_scene = !evo_scene;
+            say(0, evo_scene ? "Evolution scene on: \"Evolve into\" plays the game's evolution scene."
+                             : "Evolution scene off: \"Evolve into\" changes the partner at once.");
         }
+    } else if (page == PAGE_ANIMS) {
+        act_anims(s, dir, big);
     } else if (page == PAGE_WARP) {
         if (dir == 0) {
             if (Game_Warp(DW12_WARP_SCREEN[s], DW12_WARP_EXIT[s])) {
@@ -484,17 +743,20 @@ static void act(int dir, int big)
             }
         } else if (s == 10 && dir != 0) {
             /* trigger 217 (retail: Gabumon has joined the city): the mod's library only exists with him (the meadow's
-               library looks, the "also": 217 rows; FCS01.dws, LIBRARY.dws, room 209). On: his first lines replay
-               (634 the library's welcome, 635 the building site's line cleared) */
+               library looks, the "also": 217 rows; FCS01.dws, LIBRARY.dws; before 60 Jijimon's house: jijimon_house.dws,
+               jijimon_house2.dws). On: his first lines replay
+               (634 the library's welcome, 635 the building site's line cleared) and the first look at the finished
+               library (764: FCS01.dws section 55, the camera pan) */
             if (Dev_SetTrigger(217, !Dev_Trigger(217))) {
                 if (Dev_Trigger(217)) {
                     Dev_SetTrigger(634, 0);
                     Dev_SetTrigger(635, 0);
+                    Dev_SetTrigger(764, 0);
                 }
                 say(0, "Gabumon joined: %s (%s; change screens to see it)", Dev_Trigger(217) ? "yes" : "no",
                     !Dev_Trigger(217) ? "no library in the meadow" : Dev_Prosperity() >= 70 || Dev_Trigger(717) ||
                     Dev_Trigger(790) ? "the library finished, he is inside" : Dev_Prosperity() >= 60 ?
-                    "the library being built, he is outside" : "he is in the Treasure Hunt room until 60");
+                    "the library being built, he is outside" : "he is in Jijimon's house until 60");
             } else {
                 say(1, "Load a game first.");
             }
@@ -530,7 +792,22 @@ static void act(int dir, int big)
     }
 }
 
-/* Keyboard while open; returns 1 when the key was the menu's. */
+/* An Anims run's keys while the menu is closed; 1 when the key was one. */
+static int run_key(unsigned key)
+{
+    switch (key) {
+    case SDLK_RIGHT: case SDLK_N: Dev_AnimControl(AV_NEXT); return 1;
+    case SDLK_LEFT: case SDLK_P: Dev_AnimControl(AV_PREV); return 1;
+    case SDLK_DOWN: case SDLK_PAGEDOWN: Dev_AnimControl(AV_NEXT_TYPE); return 1;
+    case SDLK_UP: case SDLK_PAGEUP: Dev_AnimControl(AV_PREV_TYPE); return 1;
+    case SDLK_SPACE: Dev_AnimControl(AV_PAUSE); return 1;
+    case SDLK_R: Dev_AnimControl(AV_REPLAY); return 1;
+    case SDLK_ESCAPE: case SDLK_BACKSPACE: Dev_AnimControl(AV_STOP); return 1;
+    default: return 0;
+    }
+}
+
+/* Keyboard while open (and an Anims run's keys while it plays); returns 1 when the key was the menu's. */
 int DevMenu_Key(unsigned key, unsigned mod)
 {
     int big = (mod & SDL_KMOD_SHIFT) != 0;
@@ -539,12 +816,15 @@ int DevMenu_Key(unsigned key, unsigned mod)
         return 1;
     }
     if (!open) {
-        return 0;
+        return Dev_AnimActive() ? run_key(key) : 0;
     }
     switch (key) {
     case SDLK_ESCAPE: DevMenu_Toggle(); break;
     case SDLK_TAB: page = (page + (big ? PAGES - 1 : 1)) % PAGES; confirm_die = 0; break;
-    case SDLK_1: case SDLK_2: case SDLK_3: case SDLK_4: case SDLK_5: page = (int)(key - SDLK_1); confirm_die = 0; break;
+    case SDLK_1: case SDLK_2: case SDLK_3: case SDLK_4: case SDLK_5: case SDLK_6:
+        page = (int)(key - SDLK_1);
+        confirm_die = 0;
+        break;
     case SDLK_UP: move(-1); break;
     case SDLK_DOWN: move(1); break;
     case SDLK_PAGEUP: move(-LIST_ROWS); break;
@@ -599,6 +879,18 @@ int DevMenu_PadButton(int button, int down)
     if (down && pad_l3 && pad_r3 && (button == SDL_GAMEPAD_BUTTON_LEFT_STICK || button == SDL_GAMEPAD_BUTTON_RIGHT_STICK)) {
         DevMenu_Toggle();
         return 1;
+    }
+    if (!open && down && Dev_AnimActive()) {   /* an Anims run's buttons */
+        switch (button) {
+        case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: Dev_AnimControl(AV_NEXT); return 1;
+        case SDL_GAMEPAD_BUTTON_DPAD_LEFT: Dev_AnimControl(AV_PREV); return 1;
+        case SDL_GAMEPAD_BUTTON_DPAD_DOWN: Dev_AnimControl(AV_NEXT_TYPE); return 1;
+        case SDL_GAMEPAD_BUTTON_DPAD_UP: Dev_AnimControl(AV_PREV_TYPE); return 1;
+        case SDL_GAMEPAD_BUTTON_SOUTH: Dev_AnimControl(AV_PAUSE); return 1;
+        case SDL_GAMEPAD_BUTTON_WEST: Dev_AnimControl(AV_REPLAY); return 1;
+        case SDL_GAMEPAD_BUTTON_EAST: Dev_AnimControl(AV_STOP); return 1;
+        default: return 1;
+        }
     }
     if (!open || !down) {
         return open;
@@ -767,10 +1059,83 @@ static void draw_evolution(int r0)
     }
     textf(2, r0 + 7, confirm_die == 4 ? "Lose all 3 lives now: press Enter again to confirm"
                                       : "Lose all 3 lives now (lives %d; dies, the game picks the egg)", Dev_Lives());
+    draw_row(r0 + 8, sel[page] == 5);
+    textf(2, r0 + 8, "Evolution scene  %s", evo_scene ? "on (\"Evolve into\" plays the game's scene)"
+                                                      : "off (\"Evolve into\" changes it at once)");
     color(150, 150, 150);
-    wrapped(2, r0 + 9, COLS - 4, 5, "Enter does the selected line; Left/Right picks the Digimon. Evolving "
-            "happens in the field: close the menu while walking around. Items for an original Digimon work only "
-            "one level below it; the mod's new Digimon accept any partner.");
+    wrapped(2, r0 + 10, COLS - 4, 8, "Enter does the selected line; Left/Right picks the Digimon. Evolving "
+            "happens in the field: close the menu while walking around (with the scene off it happens at once, "
+            "the menu still open). Items for an original Digimon work only one level below it; the mod's new "
+            "Digimon accept any partner. To only look at a Digimon's animations: page 6, Anims.");
+}
+
+static void draw_anims(int r0)
+{
+    int i, n = part_rows(), s = sel[page], type, row, active = Dev_AnimActive();
+    char slotname[64];
+    if (Dev_InGame()) {
+        anim_fix_choice();
+    }
+    type = anim_type;
+    color(170, 200, 255);
+    text(2, r0, "Plays animations on the partner without evolving it;");
+    text(2, r0 + 1, "the partner it was comes back after. Field only.");
+    draw_row(r0 + 3, s == AR_TOUR);
+    if (active) {
+        color(255, 220, 120);
+        textf(2, r0 + 3, "Stop the run now (%d of %d playing)", Dev_AnimIndex() + 1, Dev_AnimCount());
+    } else {
+        textf(2, r0 + 3, "Play the fixed animations: < %.24s (%d) >", anim_part ? DW12_REVIEW_GROUP_NAME[anim_part - 1]
+                                                                           : "every part", n);
+    }
+    draw_row(r0 + 4, s == AR_TYPE);
+    if (type > 0) {
+        const char *why = Dev_AnimWhyNot(type);
+        textf(2, r0 + 4, "Digimon  < %s (%d, %s) >", Dev_DigimonName(type), type,
+              LEVELS[Dev_DigimonLevel(type) >= 0 && Dev_DigimonLevel(type) <= 5 ? Dev_DigimonLevel(type) : 0]);
+        if (why != NULL) {
+            color(255, 140, 140);
+            textf(2, r0 + 10, "Can't be shown: %.40s", why);
+        }
+    } else {
+        text(2, r0 + 4, "Digimon  < load your save first >");
+    }
+    draw_row(r0 + 5, s == AR_ADDED);
+    textf(2, r0 + 5, "Only the added Digimon  %s", anim_added ? "yes" : "no (every one with a model)");
+    draw_row(r0 + 6, s == AR_SLOT);
+    snprintf(slotname, sizeof(slotname), "%s", type > 0 ? Dev_AnimSlotLabel(type, anim_slot) : "-");
+    textf(2, r0 + 6, "Slot  < 0x%02X %.30s >   Enter: play it", anim_slot, slotname);
+    draw_row(r0 + 7, s == AR_ALL);
+    {
+        unsigned char slots[64];
+        textf(2, r0 + 7, "Play every slot of %s (%d)", type > 0 ? Dev_DigimonName(type) : "-",
+              type > 0 ? Dev_AnimSlots(type, slots, 64, 0) : 0);
+    }
+    draw_row(r0 + 8, s == AR_ROOT);
+    textf(2, r0 + 8, "Root motion  %s", anim_root ? "moves it (the camera follows), back after"
+                                                  : "in place (no root motion)");
+    draw_row(r0 + 9, s == AR_FACING);
+    textf(2, r0 + 9, "Facing  < %s >", Dev_AnimFacingName(anim_facing));
+    color(150, 150, 150);
+    text(2, r0 + 11, "Review list (anim_review.json): Enter = tour from there");
+    if (s >= AR_FIXED) {   /* keep the selected entry in view */
+        if (s - AR_FIXED < anim_top) anim_top = s - AR_FIXED;
+        if (s - AR_FIXED >= anim_top + REVIEW_ROWS) anim_top = s - AR_FIXED - REVIEW_ROWS + 1;
+    }
+    for (i = 0; i < REVIEW_ROWS && anim_top + i < n; i++) {
+        int k = anim_top + i, y = r0 + 12 + i;
+        char slot_txt[8];
+        row = part_row(k);
+        draw_row(y, s == AR_FIXED + k);
+        if (DW12_REVIEW_PENDING[row]) color(255, 200, 120);
+        if (DW12_REVIEW_SLOT[row] == REVIEW_TECHS) snprintf(slot_txt, sizeof(slot_txt), "techs");
+        else snprintf(slot_txt, sizeof(slot_txt), "0x%02X", DW12_REVIEW_SLOT[row]);
+        textf(2, y, "%-11.11s %-5s %.35s", anim_name(DW12_REVIEW_TYPE[row], row), slot_txt, DW12_REVIEW_NOTE[row]);
+    }
+    if (n == 0) {
+        color(255, 140, 140);
+        text(2, r0 + 12, "empty: no work/species/anim_review.json in this build");
+    }
 }
 
 static void draw_warp(int r0)
@@ -824,13 +1189,84 @@ static void draw_world(int r0)
     textf(2, r0 + 12, "Gabumon joined  %s   (trigger 217: the library)", Dev_Trigger(217) ? "yes" : "no");
 }
 
+/* An Anims run's caption at the bottom of the game picture while the menu is closed: who and which slot plays, the
+   review note, how far through the list, the run's state, the keys. */
+static void draw_caption(SDL_Renderer *renderer, int ww, int wh)
+{
+    static const char *const KEYS[2] = {
+        "Right/Left: next/previous   Down/Up: next/previous Digimon   Space: pause   R: replay   Esc: stop   F1: menu",
+        "Gamepad: D-pad the same   A/Cross: pause   X/Square: replay   B/Circle: stop   L3+R3: menu",
+    };
+    char l1[400], l2[200], part[2][256];
+    int i = Dev_AnimIndex(), n = Dev_AnimCount(), type = Dev_AnimType(), slot = Dev_AnimSlot();
+    int row = i >= 0 && i < pl_n ? pl_row[i] : -1, cycle, want, s, width, lines, k, cut, len;
+    SDL_FRect bar;
+    snprintf(l1, sizeof(l1), "%s - %s (0x%02X)%s%s%s - %d/%d", anim_name(type, row), Dev_AnimSlotLabel(type, slot),
+             slot, row >= 0 ? " - " : "", row >= 0 ? (DW12_REVIEW_PENDING[row] ? "fix pending: " : "fixed: ") : "",
+             row >= 0 ? DW12_REVIEW_NOTE[row] : "", i + 1, n);
+    Dev_AnimCycles(&cycle, &want);
+    if (Dev_AnimPaused()) {
+        snprintf(l2, sizeof(l2), "PAUSED - Space (or A) goes on");
+    } else if (Dev_AnimNote()[0]) {
+        snprintf(l2, sizeof(l2), "%s", Dev_AnimNote());
+    } else if (Dev_AnimPhase() == PH_LEAD) {
+        snprintf(l2, sizeof(l2), "%s pose first, then the slot", slot >= 0x21 ? "battle stance" : "idle");
+    } else if (Dev_AnimPhase() == PH_PLAY && cycle > 1) {
+        snprintf(l2, sizeof(l2), "loop: cycle %d of %d, then its end", cycle, want);
+    } else {
+        snprintf(l2, sizeof(l2), Dev_AnimPhase() == PH_PLAY ? "playing" : "its last frame");
+    }
+    if (!anim_root) {
+        snprintf(l2 + strlen(l2), sizeof(l2) - strlen(l2), "   (root motion off: in place)");
+    }
+    s = ww >= 1600 ? 2 : 1;
+    width = ww / (8 * s) - 2;
+    width = width > 250 ? 250 : width < 20 ? 20 : width;
+    /* the first line wrapped once at a space */
+    len = (int)strlen(l1);
+    cut = len;
+    if (len > width) {
+        for (cut = width; cut > 0 && l1[cut] != ' '; cut--) {
+        }
+        if (cut == 0) cut = width;
+    }
+    snprintf(part[0], sizeof(part[0]), "%.*s", cut, l1);
+    snprintf(part[1], sizeof(part[1]), "%.*s", width, l1 + cut + (l1[cut] == ' '));
+    lines = (part[1][0] ? 2 : 1) + 3;
+    rd = renderer;
+    SDL_SetRenderScale(rd, (float)s, (float)s);
+    SDL_SetRenderDrawBlendMode(rd, SDL_BLENDMODE_BLEND);
+    ox = 0;
+    oy = (float)(wh / s - lines * 10 - 4);
+    bar.x = 0;
+    bar.y = oy - 3;
+    bar.w = (float)(ww / s);
+    bar.h = (float)(lines * 10 + 7);
+    SDL_SetRenderDrawColor(rd, 0, 0, 0, 175);
+    SDL_RenderFillRect(rd, &bar);
+    k = 0;
+    color(255, 230, 120);
+    text(1, k++, part[0]);
+    if (part[1][0]) text(1, k++, part[1]);
+    color(Dev_AnimPaused() ? 255 : 140, Dev_AnimPaused() ? 140 : 230, 140);
+    textf(1, k++, "%.*s", width, l2);
+    color(170, 170, 170);
+    textf(1, k++, "%.*s", width, KEYS[0]);
+    textf(1, k++, "%.*s", width, KEYS[1]);
+    SDL_SetRenderScale(rd, 1, 1);
+}
+
 void DevMenu_Draw(SDL_Renderer *renderer, int ww, int wh)
 {
     SDL_FRect panel;
     float s;
     int i, tx;
     char tab[24];
+    int compact = 0, width = 0;
     if (!open) {
+        if (Dev_AnimActive()) {
+            draw_caption(renderer, ww, wh);
+        }
         return;
     }
     rd = renderer;
@@ -853,8 +1289,12 @@ void DevMenu_Draw(SDL_Renderer *renderer, int ww, int wh)
     text(2, 1, "DW12 TEST MENU  (game paused)");
     color(150, 150, 150);
     text(COLS - 17, 1, "F1 / Esc: close");
-    for (i = 0, tx = 2; i < PAGES; i++, tx += (int)strlen(tab) + 1) {   /* tabs end to end */
-        snprintf(tab, sizeof(tab), " %d %s ", i + 1, PAGE_NAMES[i]);
+    for (i = 0; i < PAGES; i++) {   /* the tabs' width padded; when it does not fit, closer together */
+        width += (int)strlen(PAGE_NAMES[i]) + 5;
+    }
+    compact = 2 + width - 1 > COLS;
+    for (i = 0, tx = 2; i < PAGES; i++, tx += (int)strlen(tab) + 1) {   /* end to end */
+        snprintf(tab, sizeof(tab), compact ? "%d %s" : " %d %s ", i + 1, PAGE_NAMES[i]);
         if (i == page) {
             SDL_FRect f = { ox + tx * 8.0f - 2, oy + 30, (float)strlen(tab) * 8 + 4, 10 };
             SDL_SetRenderDrawColor(rd, 90, 140, 230, 255);
@@ -870,6 +1310,7 @@ void DevMenu_Draw(SDL_Renderer *renderer, int ww, int wh)
     case PAGE_PARTNER: draw_partner(5); break;
     case PAGE_EVOLUTION: draw_evolution(5); break;
     case PAGE_WARP: draw_warp(5); break;
+    case PAGE_ANIMS: draw_anims(5); break;
     default: draw_world(5); break;
     }
     if (status_bad) color(255, 140, 140); else color(140, 230, 140);

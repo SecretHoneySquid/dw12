@@ -6,11 +6,13 @@
 
 #include <libgs.h>
 
+#include <dw/anim.h>
 #include <dw/btl.h>
 #include <dw/clock.h>
 #include <dw/entity.h>
 #include <dw/evl.h>
 #include <dw/item.h>
+#include <dw/model.h>
 #include <dw/params.h>
 #include <dw/script.h>
 
@@ -322,12 +324,19 @@ int Dev_EvolveCheck(void)
     return t;
 }
 
-/* A type the partner can be: a raisable original (1..65, with a model) or one of the mod's added types. */
+/* A type the partner can be: a raisable original (1..65, with a model) or one of the mod's added types, but not a
+   retired one (G3's DW12_RETIRED_TYPE, species.json "retired_to": Crabmon, a stub since 2026-11-19; a saved one loads
+   as its stand-in, so the menu does not offer it either). */
 static int partner_type(int t)
 {
     if (t <= 0 || t >= NUM_DIGIMON || (t >= NUM_PARTNER_DIGIMON && t < NUM_ORIGINAL_DIGIMON)) {
         return 0;
     }
+#ifdef DW12_RETIRED_TYPE
+    if (DW12_RETIRED_TYPE(t)) {
+        return 0;
+    }
+#endif
     return DIGIMON_DATA[t].boneCount > 0 && DIGIMON_DATA[t].level >= 1 && DIGIMON_DATA[t].level <= 5;
 }
 
@@ -392,6 +401,58 @@ int Dev_EvolveInto(int type)
     EVOLUTION_TARGET = (int16_t)type;
     tamerSetState(6);
     partnerSetState(13);
+    return 1;
+}
+
+/* The Evolution page's "Evolution scene: off": the same evolution without the scene, at once. What the scene does
+   besides its pictures (evl.c getEvoSequenceState, EVL_tickEvoSequence, partner.c partnerTickEvolving): the new
+   Digimon's TIM and MMD staged in the evolution buffer (loadMMDAsync, waited for as the scene does at frame 0x11c),
+   EVL_applyEvolution (stats, weight, lifetime, techs, the model through initializeEvolvedPartner, the raised flag,
+   the evolution timer), its voice and battle sounds (the scene's loadVLALL + readVBALLSection: loadPartnerSounds),
+   the map's TFS read again into GENERAL_BUFFER, which the sounds passed through, EVOLUTION_TARGET back to -1 and the
+   partner back to its normal state. The game clock, the Tamer and the camera are not stopped, so nothing to give
+   back. Returns 0 when not walking freely in the field or the type is not one a partner can be. */
+extern EvoSequenceData EVO_SEQUENCE_DATA;
+extern unsigned char Native_EvoModelBuffer[];   /* game/model_room.c: the evolution's staging area */
+extern uint8_t CURRENT_SCREEN;
+void EVL_applyEvolution(Entity *entity, Stats *stats, PartnerPara *para, int16_t digimonId);
+int32_t loadPartnerSounds(int32_t type);
+void readMapTFS(int32_t mapId);
+void tickFileReadQueue(int32_t unused);
+int Dev_AnimActive(void);
+
+int Dev_EvolveInstant(int type)
+{
+    uint8_t loading = 0;
+    int target, k;
+    if (!Dev_InField() || !partner_type(type) || Dev_AnimActive()) {
+        return 0;
+    }
+#ifdef PARTNER_ROW
+    target = EVOLUTION_STATS_GAINS[PARTNER_ROW(type)].targetDigimon;   /* the scene's digimonId */
+#else
+    target = EVOLUTION_STATS_GAINS[type].targetDigimon;
+#endif
+    if (target <= 0 || target >= NUM_DIGIMON) {
+        return 0;
+    }
+    EVOLUTION_TARGET = (int16_t)type;
+    loadMMDAsync(target, 3, (int32_t)(uintptr_t)Native_EvoModelBuffer, &EVO_SEQUENCE_DATA.modelData, &loading);
+    for (k = 0; loading != 0 && k < 1000000; k++) {
+        tickFileReadQueue(0);
+    }
+    if (loading != 0) {
+        printf("[dev] instant evolution: the model of type %d did not load\n", target);
+        EVOLUTION_TARGET = -1;
+        return 0;
+    }
+    EVL_applyEvolution(ENTITY_TABLE[1], &PARTNER_ENTITY.digimonEntity.stats, &PARTNER_PARA, (int16_t)type);
+    loadPartnerSounds(target);
+    readMapTFS(CURRENT_SCREEN);
+    EVOLUTION_TARGET = -1;
+    partnerSetState(1);
+    startAnimation(&PARTNER_ENTITY.digimonEntity.entity, 0);
+    printf("[dev] instant evolution into %s (type %d)\n", DIGIMON_NAME(Dev_PartnerType()), Dev_PartnerType());
     return 1;
 }
 

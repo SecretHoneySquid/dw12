@@ -221,6 +221,9 @@ void Host_PumpEvents(void)
                 }
                 break;
             }
+            if (!ev.key.repeat && DevMenu_Key(ev.key.key, ev.key.mod)) { /* an Anims run's keys (host/devmenu.c) */
+                break;
+            }
             if (ev.key.key == SDLK_F3 && !ev.key.repeat) { /* background art: upscaled, smooth, blocky (gpu_hd.h) */
                 if (!GpuHd_SmoothMaps()) {
                     GpuHd_SetSmoothMaps(1);
@@ -326,7 +329,7 @@ uint16_t Host_PadButtons(int port)
         if (ly > 16000) bits |= PAD_DOWN;
     }
     if (DevMenu_IsOpen() || DevMenu_BlockPad(bits)) {
-        return 0; /* the test menu has the keys; after it closes, nothing until they are let go */
+        return 0; /* the test menu has the keys (or an Anims run plays); after it, nothing until they are let go */
     }
     if (bits != 0 && getenv("DW1_LOG_PAD") != NULL) {
         static int logged;

@@ -44,6 +44,7 @@ int DevMenu_Key(unsigned key, unsigned mod);    /* SDL keycode and modifiers; 1:
 int DevMenu_PadButton(int button, int down);    /* SDL gamepad button; 1: the menu's button */
 int DevMenu_BlockPad(unsigned bits);            /* 1: hide the game's buttons (just closed, still held) */
 int DevMenu_TestKeys(const char *keys);         /* test runs: SDL key names separated by commas */
+void DevMenu_Tick(void);                        /* every VBlank: the Anims page's run (game/anim_viewer_game.c) */
 
 /* host/video.c */
 void Host_VideoInit(int hidden);   /* hidden: no visible window, no keyboard or gamepads (test runs) */

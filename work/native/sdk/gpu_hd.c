@@ -2711,8 +2711,14 @@ static void draw_tri(const Cmd *c, int part, int parts)
                          att[3][2] * (nr[2] + step[2] * xl);
             int64_t nv = att[4][0] * (nr[0] + step[0] * xl) + att[4][1] * (nr[1] + step[1] * xl) +
                          att[4][2] * (nr[2] + step[2] * xl);
-            u24 = (fdiv(nu << 16, area) << 8) + 0x80;
-            v24 = (fdiv(nv << 16, area) << 8) + 0x80;
+            /* dw12 2026-11-27: the start carries a bias of 1/4096 texel (was 0x80). At 3x the texel position of an
+               HD pixel corner is an exact third; the 16-bit division above and the truncated step below land
+               a hair under it, and the smooth page's index (u24 * scale >> 24) then fell one HD pixel short
+               on spans that start mid-quad (a sprite's second triangle): its edges stepped row by row (own-art
+               overlays, e.g. the Drill Tunnel sign in Ogremon's scene). The bias covers both, so exact
+               positions read as exact; it moves nothing by a visible amount. */
+            u24 = (fdiv(nu << 16, area) << 8) + 0x1000;
+            v24 = (fdiv(nv << 16, area) << 8) + 0x1000;
             du24 = fdiv(dn[3] << 24, area);
             dv24 = fdiv(dn[4] << 24, area);
         } else if (t != NULL) {

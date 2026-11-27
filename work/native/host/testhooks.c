@@ -4,7 +4,11 @@
  *   --shot-every N[:FROM[:TO]]  save one every N VBlanks (only from VBlank FROM to TO: footage for a video)
  *   --dump-vram N         save the 1x VRAM at VBlank N (vram_<N>.bin: 1024 x 512 16-bit words, to --shot-dir)
  *   --menu N:KEYS         at VBlank N, press KEYS in the test menu (SDL key names, commas, Shift- prefix; F1
- *                         opens it) and save the window as menu_<N>.png (960 x 720, the menu over the picture)
+ *                         opens it; with the menu closed, an Anims run's keys) and save the window as menu_<N>.png
+ *                         (960 x 720, the menu over the picture)
+ *   --wshot N[,N...]      save the window as wshot_<N>.png at VBlank N (960 x 720: what the player sees, the test
+ *                         menu or an Anims run's caption over the picture)
+ *   --wshot-every N[:FROM[:TO]]  the same every N VBlanks (from VBlank FROM to TO)
  *   --quit-at N           exit at VBlank N
  *   --press N:BUTTONS:LEN hold BUTTONS (start, cross, circle, square, triangle, up, down, left, right,
  *                         l1, r1, l2, r2, select; joined with +) from VBlank N for LEN VBlanks
@@ -38,7 +42,10 @@
  *                         is LO..HI (80..109: press Cross there, 110..119: exits) and tap Cross
  *   --moves N:S0,S1,S2[,S3]  at VBlank N, equip the partner's moves (animation slots 0x2E +; -1 = none; S3 the
  *                         finisher, unchanged when left out)
- *   --log-pos N           log the screen and the entity positions every N VBlanks
+ *   --log-pos N           log the screen and the entity positions every N VBlanks; for the Tamer and the partner also
+ *                         the view (H, offset), the camera depth, the floor point under them and their lowest vertex on
+ *                         the screen, and the bones whose mesh comes within 80 of the floor ([pos]   Tamer: / partner:
+ *                         lines, test_hooks_game.c log_drawn)
  *   --trace-gs N          at VBlank N, log each GsSortObject4 call: triangles drawn, back-facing, dropped (GTE flag)
  *   --monkey SEED:N       from VBlank N, random play: held directions, Cross taps, now and then the
  *                         menu (Triangle) and Circle, rarely Start (crash hunting)
@@ -58,6 +65,7 @@
 #define MAX_PRESSES 1024
 
 static unsigned shots[MAX_SHOTS], n_shots, shot_every, shot_from, shot_to, quit_at, log_pos, trace_gs;
+static unsigned wshots[MAX_SHOTS], n_wshots, wshot_every, wshot_from, wshot_to;   /* --wshot, --wshot-every */
 extern int GS_TRACE;
 static unsigned vram_dumps[16], n_vram_dumps;
 static struct {
@@ -258,6 +266,21 @@ int Host_TestOption(int argc, char **argv, int *i)
         shot_every = (unsigned)strtoul(argv[++*i], &end, 0);
         if (*end == ':') shot_from = (unsigned)strtoul(end + 1, &end, 0);
         if (*end == ':') shot_to = (unsigned)strtoul(end + 1, &end, 0);
+        return 1;
+    }
+    if (strcmp(a, "--wshot") == 0) {
+        char buf[4096], *tok, *save = NULL;
+        snprintf(buf, sizeof(buf), "%s", argv[++*i]);
+        for (tok = strtok_r(buf, ",", &save); tok && n_wshots < MAX_SHOTS; tok = strtok_r(NULL, ",", &save)) {
+            wshots[n_wshots++] = (unsigned)strtoul(tok, NULL, 0);
+        }
+        return 1;
+    }
+    if (strcmp(a, "--wshot-every") == 0) {   /* N[:FROM[:TO]] */
+        char *end;
+        wshot_every = (unsigned)strtoul(argv[++*i], &end, 0);
+        if (*end == ':') wshot_from = (unsigned)strtoul(end + 1, &end, 0);
+        if (*end == ':') wshot_to = (unsigned)strtoul(end + 1, &end, 0);
         return 1;
     }
     if (strcmp(a, "--trace-gs") == 0) { trace_gs = (unsigned)strtoul(argv[++*i], NULL, 0); return 1; }
@@ -636,6 +659,20 @@ static void shot(unsigned v)
     if (save_png(path, px, w, h)) printf("[test] VBlank %u: %s (%dx%d)\n", v, path, w, h);
 }
 
+/* The window as the player sees it (the test menu, or an Anims run's caption, over the picture; --wshot). */
+static void window_shot(unsigned v, const char *prefix)
+{
+    static uint32_t *win;   /* on the heap: the exe's image must stay under 16 MB (native_build.py) */
+    char path[1024];
+    if (win == NULL && (win = malloc(960 * 720 * sizeof(uint32_t))) == NULL) {
+        return;
+    }
+    snprintf(path, sizeof(path), "%s/%s_%05u.png", shot_dir, prefix, v);
+    if (Host_RenderWindow(win, 960, 720) && save_png(path, win, 960, 720)) {
+        printf("[test] VBlank %u: %s\n", v, path);
+    }
+}
+
 /* The 1x VRAM as raw 16-bit words (vram_<N>.bin, 1024 x 512 little-endian; --dump-vram). */
 static void dump_vram(unsigned v)
 {
@@ -658,14 +695,15 @@ void Host_TestTick(void)
     }
     for (k = 0; k < n_menus; k++) {
         if (menus[k].at == v) {
-            static uint32_t win[960 * 720];
-            char path[1024];
             DevMenu_TestKeys(menus[k].keys);
-            snprintf(path, sizeof(path), "%s/menu_%05u.png", shot_dir, v);
-            if (Host_RenderWindow(win, 960, 720) && save_png(path, win, 960, 720)) {
-                printf("[test] VBlank %u: %s\n", v, path);
-            }
+            window_shot(v, "menu");
         }
+    }
+    for (k = 0; k < n_wshots; k++) {
+        if (wshots[k] == v) window_shot(v, "wshot");
+    }
+    if (wshot_every && v % wshot_every == 0 && v >= wshot_from && (wshot_to == 0 || v <= wshot_to)) {
+        window_shot(v, "wshot");
     }
     for (k = 0; k < n_vram_dumps; k++) {
         if (vram_dumps[k] == v) dump_vram(v);

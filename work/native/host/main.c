@@ -516,6 +516,7 @@ void Host_WaitVBlank(void)
         watchdog_vblanks = vblanks;
         Psyq_VBlank();
         Host_TestTick();
+        DevMenu_Tick();   /* an Anims run's step (host/devmenu.c) */
     } else {
         while (now < deadline(clock_next)) {
             SDL_DelayPrecise(deadline(clock_next) - now);
@@ -527,6 +528,7 @@ void Host_WaitVBlank(void)
             watchdog_vblanks = vblanks;
             Psyq_VBlank();
             Host_TestTick();
+            DevMenu_Tick();
             clock_next++;
         }
         if (now >= deadline(clock_next)) {

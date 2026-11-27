@@ -15,6 +15,7 @@
 #include <dw/entity.h>
 #include <dw/evl.h>
 #include <dw/file.h>
+#include <dw/item.h>
 #include <dw/model.h>
 #include <dw/params.h>
 #include <dw/partner.h>
@@ -41,6 +42,92 @@ int16_t getMapRotation(void);
 #define PAD_DOWN (1 << 14)
 #define PAD_LEFT (1 << 15)
 
+/* --log-pos, the Tamer (slot 0) and the partner (slot 1) as drawn (agent AH, 2026-11-25: SaberLeomon's height at the
+ * lake): each bone's world matrix from its GsCOORDINATE2 chain (what GsGetLws multiplies), every mesh vertex through
+ * it; the lowest vertex (world y, up is -y, the floor 0), where it and the floor point under the entity's location
+ * land on the screen (GsWSMATRIX with VIEWPORT_DISTANCE and the field's GsSetOrign DRAWING_OFFSET_X / _Y: PS1
+ * pixels of the 320 x 240 picture), the location's camera depth, and each bone whose mesh comes within 80 of the floor
+ * (its lowest vertex). Read only: nothing of the game's state is written. */
+extern int32_t VIEWPORT_DISTANCE, DRAWING_OFFSET_X, DRAWING_OFFSET_Y;
+
+static void world_of(GsCOORDINATE2 *c, double out[3][4], int depth)
+{
+    double m[3][4], p[3][4];
+    int i, j, k;
+    for (i = 0; i < 3; i++) {
+        for (j = 0; j < 3; j++) m[i][j] = c->coord.m[i][j] / 4096.0;
+        m[i][3] = c->coord.t[i];
+    }
+    if (c->super == NULL || depth > 64) {
+        memcpy(out, m, sizeof m);
+        return;
+    }
+    world_of(c->super, p, depth + 1);
+    for (i = 0; i < 3; i++) {
+        for (j = 0; j < 4; j++) {
+            double s = j == 3 ? p[i][3] : 0;
+            for (k = 0; k < 3; k++) s += p[i][k] * m[k][j];
+            out[i][j] = s;
+        }
+    }
+}
+
+static void screen_of(const double w[3], double *sx, double *sy, double *cz)
+{
+    double c[3], h = VIEWPORT_DISTANCE, ofx = DRAWING_OFFSET_X, ofy = DRAWING_OFFSET_Y;
+    int i;
+    for (i = 0; i < 3; i++)
+        c[i] = GsWSMATRIX.t[i] +
+               (GsWSMATRIX.m[i][0] * w[0] + GsWSMATRIX.m[i][1] * w[1] + GsWSMATRIX.m[i][2] * w[2]) / 4096.0;
+    *cz = c[2];
+    *sx = c[2] > 0 ? ofx + c[0] * h / c[2] : 0;
+    *sy = c[2] > 0 ? ofy + c[1] * h / c[2] : 0;
+}
+
+static void log_drawn(const char *who, Entity *e)
+{
+    int bones, b, v;
+    double low_y = -1e9, low_w[3] = { 0, 0, 0 }, fsx, fsy, fcz, sx, sy, cz, floor_w[3];
+    int low_bone = -1;
+    char near[600];
+    size_t n = 0;
+    if (e == NULL || e->posData == NULL) return;
+    bones = DIGIMON_DATA[e->type].boneCount;
+    if (bones <= 0 || bones > 40) return;
+    near[0] = 0;
+    for (b = 0; b < bones; b++) {
+        PositionData *pd = &e->posData[b];
+        u_long *obj = pd->obj.tmd;
+        double w[3][4], bl = -1e9;
+        if (obj == NULL || obj[0] == 0 || obj[1] == 0 || obj[1] > 4096) continue;
+        world_of(&pd->posMatrix, w, 0);
+        for (v = 0; v < (int)obj[1]; v++) {
+            short *s = (short *)(uintptr_t)obj[0] + v * 4;
+            double p[3];
+            int i;
+            for (i = 0; i < 3; i++) p[i] = w[i][0] * s[0] + w[i][1] * s[1] + w[i][2] * s[2] + w[i][3];
+            if (p[1] > bl) bl = p[1];
+            if (p[1] > low_y) {
+                low_y = p[1];
+                memcpy(low_w, p, sizeof p);
+                low_bone = b;
+            }
+        }
+        if (bl > -80 && n < sizeof near - 24) n += snprintf(near + n, sizeof near - n, " %d:%.0f", b, -bl);
+    }
+    floor_w[0] = e->posData->location.vx;
+    floor_w[1] = 0;
+    floor_w[2] = e->posData->location.vz;
+    screen_of(floor_w, &fsx, &fsy, &fcz);
+    screen_of(low_w, &sx, &sy, &cz);
+    printf("[pos]   %s: type %ld at %ld %ld %ld, rotation %d, anim %u frame %d; camera depth %.0f; floor under it on "
+           "screen %.1f %.1f; lowest vertex (bone %d) %.1f over the floor at %.0f %.0f, on screen %.1f %.1f (depth "
+           "%.0f); bones near the floor (height of their lowest vertex):%s\n",
+           who, (long)e->type, (long)e->posData->location.vx, (long)e->posData->location.vy,
+           (long)e->posData->location.vz, e->posData->rotation.vy, e->anim.animId, (int)e->anim.animFrame, fcz, fsx,
+           fsy, low_bone, -low_y, low_w[0], low_w[2], sx, sy, cz, near);
+}
+
 void Game_LogPosition(unsigned vblank)
 {
     PositionData *p = TAMER_ENTITY.entity.posData;
@@ -61,6 +148,11 @@ void Game_LogPosition(unsigned vblank)
            PARTNER_ENTITY.digimonEntity.stats.base.mp, PARTNER_STATE, PARTNER_PARA.discipline,
            PARTNER_PARA.happiness, PARTNER_PARA.remainingLifetime, PARTNER_ENTITY.digimonEntity.entity.anim.animId,
            (int)PARTNER_ENTITY.digimonEntity.entity.anim.animFrame, ACTIVE_BGM_FONT);
+    printf("[pos]   view: H %ld, offset %ld %ld, GsWSMATRIX t %ld %ld %ld\n", (long)VIEWPORT_DISTANCE,
+           (long)DRAWING_OFFSET_X, (long)DRAWING_OFFSET_Y, (long)GsWSMATRIX.t[0], (long)GsWSMATRIX.t[1],
+           (long)GsWSMATRIX.t[2]);
+    log_drawn("Tamer", &TAMER_ENTITY.entity);
+    log_drawn("partner", &PARTNER_ENTITY.digimonEntity.entity);
     for (i = 2; i < ENTITY_MAX; i++) {
         Entity *e = ENTITY_TABLE[i];
         NPCEntity *n = (NPCEntity *)e;
@@ -382,7 +474,7 @@ extern uint16_t Gpu_Vram[512][1024];             /* sdk/gpu.c: the 1x VRAM */
 void startGameTime(void);
 
 #define SNAP_SIZE 8192
-static char snap_before[SNAP_SIZE];
+static char snap_before[SNAP_SIZE], snap_now[SNAP_SIZE];   /* the start, and a later one (--evolve, --vision, Anims) */
 static int watch_kind;       /* 0 none, 1 vision, 2 evolution */
 static int watch_phase;
 static int watch_last[6];
@@ -568,6 +660,20 @@ static int snap_diff(const char *tag, const char *now, const char *skip)
     return n;
 }
 
+/* The test menu's Anims page (game/anim_viewer_game.c): the partner's state at the start of a run, compared at its
+   end ("[vdiff] TAG" lines for what differs; keys in `skip`, space separated, counted as expected). */
+void Game_SnapBegin(void)
+{
+    snapshot(snap_before);
+}
+
+int Game_SnapCompare(const char *tag, const char *skip)
+{
+    char *now = snap_now;
+    snapshot(now);
+    return snap_diff(tag, now, skip);
+}
+
 static void watch_begin(int kind)
 {
     snapshot(snap_before);
@@ -670,12 +776,114 @@ static void Game_BattleWatch(unsigned vblank)
     }
 }
 
+/* Arena test aid (a tournament: game state 5, its fights 4: the Mega Cup; G16, 2026-11-18), once per VBlank. DW1_STD_LOG:
+ * each fighter's animation as it changes, with both fighters' HP / MP ([std]); each rise of a fighter's HP or MP, less
+ * what still drains ([std+]); both every 300 VBlanks ([stdhp]). DW1_STD_FINISHER=V[,EVERY]: at VBlank V (then every
+ * EVERY VBlanks) fill every opponent's finisher gauge (finisherProgress = finisherGoal): its AI fires the finisher
+ * when next free, as with a gauge filled in play. DW1_STD_FINISHER_PARTNER=V: at VBlank V fill the partner's gauge
+ * (the player then orders the finisher: --press with Square). */
+static void Game_ArenaWatch(unsigned vblank)
+{
+    static int init, logs, fill_every, last_anim[4], last_hp[4], last_mp[4], seen;
+    static unsigned fill_at = 0xFFFFFFFFu, fill_partner = 0xFFFFFFFFu;
+    int i, n;
+    if (!init) {
+        const char *e = getenv("DW1_STD_FINISHER");
+        unsigned at;
+        int every = 0;
+        init = 1;
+        logs = getenv("DW1_STD_LOG") != NULL;
+        if (e != NULL && sscanf(e, "%u,%d", &at, &every) >= 1) fill_at = at, fill_every = every;
+        if ((e = getenv("DW1_STD_FINISHER_PARTNER")) != NULL) fill_partner = (unsigned)strtoul(e, NULL, 0);
+    }
+    if (!logs && fill_at == 0xFFFFFFFFu && fill_partner == 0xFFFFFFFFu) return;
+    if ((GAME_STATE != 4 && GAME_STATE != 5) || COMBAT_DATA_PTR == NULL || ENEMY_COUNT < 1 || ENEMY_COUNT > 3) {
+        seen = 0;
+        return;
+    }
+    n = ENEMY_COUNT;
+    for (i = 0; i <= n; i++) {
+        uint8_t id = COMBAT_DATA_PTR->player.entityIds[i];
+        if (id >= ENTITY_MAX || ENTITY_TABLE[id] == NULL || ENTITY_TABLE[id]->type <= 0) return;
+    }
+    if (!seen) {   /* a fight on screen: start the change tracking afresh */
+        seen = 1;
+        for (i = 0; i < 4; i++) last_anim[i] = -1, last_hp[i] = -1, last_mp[i] = -1;
+    }
+    if (vblank >= fill_partner) {
+        FighterData *f = &COMBAT_DATA_PTR->fighter[0];
+        f->finisherProgress = f->finisherGoal;
+        printf("[stdfill] VBlank %u: fighter 0 (type %ld, the partner) finisher gauge filled (goal %d)\n", vblank,
+               (long)ENTITY_TABLE[COMBAT_DATA_PTR->player.entityIds[0]]->type, f->finisherGoal);
+        fill_partner = 0xFFFFFFFFu;
+    }
+    if (vblank >= fill_at) {
+        for (i = 1; i <= n; i++) {
+            FighterData *f = &COMBAT_DATA_PTR->fighter[i];
+            f->finisherProgress = f->finisherGoal;
+            printf("[stdfill] VBlank %u: fighter %d (type %ld) finisher gauge filled (goal %d)\n", vblank, i,
+                   (long)ENTITY_TABLE[COMBAT_DATA_PTR->player.entityIds[i]]->type, f->finisherGoal);
+        }
+        fill_at = fill_every > 0 ? vblank + (unsigned)fill_every : 0xFFFFFFFFu;
+    }
+    if (!logs) return;
+    for (i = 0; i <= n; i++) {
+        DigimonEntity *e = (DigimonEntity *)ENTITY_TABLE[COMBAT_DATA_PTR->player.entityIds[i]];
+        FighterData *f = &COMBAT_DATA_PTR->fighter[i];
+        int hp = e->stats.current.currentHP - f->hpDamageBuffer, mp = e->stats.current.currentMP - f->mpDamageBuffer;
+        DigimonEntity *o = (DigimonEntity *)ENTITY_TABLE[COMBAT_DATA_PTR->player.entityIds[i == 0 ? 1 : 0]];
+        FighterData *of = &COMBAT_DATA_PTR->fighter[i == 0 ? 1 : 0];
+        if (e->entity.anim.animId != last_anim[i]) {
+            printf("[std] VBlank %u: fighter %d (type %ld) anim 0x%02X (%d frames); HP %d/%d MP %d/%d gauge %d/%d | "
+                   "fighter %d HP %d/%d MP %d/%d\n", vblank, i, (long)e->entity.type, e->entity.anim.animId,
+                   e->entity.anim.frameCount, hp, e->stats.base.hp, mp, e->stats.base.mp, f->finisherProgress,
+                   f->finisherGoal, i == 0 ? 1 : 0, o->stats.current.currentHP - of->hpDamageBuffer, o->stats.base.hp,
+                   o->stats.current.currentMP - of->mpDamageBuffer, o->stats.base.mp);
+            last_anim[i] = e->entity.anim.animId;
+        }
+        if ((last_hp[i] >= 0 && hp > last_hp[i]) || (last_mp[i] >= 0 && mp > last_mp[i])) {
+            printf("[std+] VBlank %u: fighter %d (type %ld) HP %d -> %d/%d, MP %d -> %d/%d (anim 0x%02X frame %d)\n",
+                   vblank, i, (long)e->entity.type, last_hp[i], hp, e->stats.base.hp, last_mp[i], mp, e->stats.base.mp,
+                   e->entity.anim.animId, e->entity.anim.animFrame);
+        }
+        last_hp[i] = hp, last_mp[i] = mp;
+        if (vblank % 300 == 0) {
+            printf("[stdhp] VBlank %u: fighter %d (type %ld) HP %d/%d (draining %d) MP %d/%d gauge %d/%d\n", vblank, i,
+                   (long)e->entity.type, e->stats.current.currentHP, e->stats.base.hp, f->hpDamageBuffer,
+                   e->stats.current.currentMP, e->stats.base.mp, f->finisherProgress, f->finisherGoal);
+        }
+    }
+}
+
+/* DW1_ITEM_AT=V,ITEM (2026-11-18): at VBlank V, once the game is in the field or a field battle (game state 0 or 1),
+ * run the retail item function ITEM_FUNCTIONS[ITEM] on the partner, as the Tamer's thrown or fed item does (main.c,
+ * partner.c): 0-3 the HP recoveries, 7 the Double Floppy (their healing sparkles: particle.c). */
+static void Game_ItemAt(unsigned vblank)
+{
+    static int init, item = -1;
+    static unsigned at;
+    if (!init) {
+        const char *e = getenv("DW1_ITEM_AT");
+        init = 1;
+        if (e == NULL || sscanf(e, "%u,%d", &at, &item) != 2 || item < 0 || item >= 128) item = -1;
+    }
+    if (item < 0 || vblank < at || (GAME_STATE != 0 && GAME_STATE != 1) || ITEM_FUNCTIONS[item] == NULL ||
+        PARTNER_ENTITY.digimonEntity.entity.posData == NULL) return;
+    printf("[item] VBlank %u: ITEM_FUNCTIONS[%d] on the partner (game state %d), HP %d / %d\n", vblank, item, GAME_STATE,
+           PARTNER_ENTITY.digimonEntity.stats.current.currentHP, PARTNER_ENTITY.digimonEntity.stats.base.hp);
+    ITEM_FUNCTIONS[item](item);
+    printf("[item] VBlank %u: after: HP %d\n", vblank, PARTNER_ENTITY.digimonEntity.stats.current.currentHP);
+    item = -1;
+}
+
 /* Once per VBlank (host/testhooks.c): logs the scene's steps and takes the later snapshots. */
 void Game_WatchTick(unsigned vblank)
 {
-    static char now[SNAP_SIZE];
+    char *now = snap_now;
     int cur[6], k, changed = 0, vision = 0;
     Game_BattleWatch(vblank);
+    Game_ArenaWatch(vblank);
+    Game_ItemAt(vblank);
     if (watch_kind == 0) return;
 #ifdef DW12_VISION_ROUTINE
     vision = DW12_VISION;
