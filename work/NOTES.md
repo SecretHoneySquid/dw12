@@ -5831,3 +5831,1539 @@ about 102 hours.
     (ingame_2_walk_and_fight_current_build.png).
   - Not run: a loss and the return visit (the same path [I]), PS1.
 - **Gabumon in the library** watches the Tamer (follow mode 2, range 1600; the agent's §30.106).
+
+### 30.108 The library, round 5: Gabumon at the site's left, the first-look scene, the door up the steps, the room's arrival; WaruMonzaemon's new lines tested (2026-11-15) [agent]
+
+- **The requests (the user, playing g11_play, 2026-11-15; via the coordinator):** (1) "gabumon should be on the left
+  side of the building while it's being built" (and watch the Tamer, follow mode 2); (2) "when we approach the library
+  for the first time, it should pan the camera over it and we should go 'Look! The library is done.'" (once, also in
+  saves that already have the finished library); (3) "we should be able to walk closer to the door before entering the
+  library" (the door step-on up on the landing, the steps walkable); (4) "we should spawn in the library facing like
+  we came from the outside, and just by the door"; (5) the coordinator's market.dws change to test: WaruMonzaemon at
+  the fountain (55, section 0x0F), the Tamer thinking (slot 0x10) instead of objecting, and WaruMonzaemon's new replies
+  ("a different man ... the construction business").
+- All on g11_test, one build; g11_play untouched (the user is playing it). Backups before any change:
+  work/out/library_20261112/backup_20261115_lib5/ (fc_south.json, FCS01.dws, file_city_south.json, market.dws,
+  library.py, library_room.py, make.py, library_dws.py, the L looks' look.json and collision.png, the room's
+  screen.json); the coordinator's own backups of fc_south.json / market.dws: backup_20261115_gabu_waru/.
+- **(1) Gabumon at the building site's left [V data; in-game below].** fc_south.json record 2 (from 209 slot 1): pos
+  (-2250, 1520) (was (-890, 1744), right of the steps), rotation 3584 (down-right, at the meadow), set follow_mode 2,
+  tracking_range 1500. The spot: look 0L cell (27, 34), walkable, on the dirt at the scaffold's lower-left foot,
+  picture (113, 142); the cells below it (tz 35-36) are ones the Tamer's centre can stand on, 100-200 from him; the
+  red disc (a picture feature) is at (-2561, 1245), cell (24, 37), 380 away. The base hash covers only the picture
+  and palettes, so the record moved without remaking any look. FCS01.dws's head comment updated.
+- **(3) The door up the steps [V cells].** fcs_looks/library.py (finished only; the site look 0L is unchanged: its
+  door cells stay at the foot, arrival 4 (-1530, 1578), FCS01's walk-back target (-1550, 1550)):
+  entrance_cells(): the door step-on (54) on the landing, 0-260 out from the doors, |a| <= 250 along the facade
+  (13 cells); a walkable lane over the rest of the landing (|a| <= 250: between the inner columns at +-320, radius
+  48) and down the steps (|a| <= 420); arrival 4 at the foot of the steps, 130 out (-1614, 1759), facing out (3812).
+  The base meadow is blocked under the library (its old trees), and apply_art only ever blocked cells, so look.json
+  has a new optional "open" list (52 cells) that map_kitbash.apply_art clears first (looks without it unchanged;
+  backup of the old map_kitbash.py in the backup folder). make.py: opens them, the door cells, the band (2).
+  Picture check (scale figures, 300 high, drawn at y = 0 along the lane over look 1L): a figure on the landing's door
+  cells stands in the doorway between the inner columns, none of the lane's figures overlaps a column; on the steps
+  a figure shows a few pixels lower than the step's top (the landing is 90 up).
+- **(4) The room's arrival [V data].** library_room.py: ARRIVAL = (-950, 550, 3072): right in front of the back door,
+  facing into the room (3072 = +x, towards the camera); the back door's 0x52 cells now only x < -1000 (the column
+  against the wall, which the Tamer can't stand on, and the one he can), so the arrival is on floor, not on the
+  press-X: pressing Cross on arrival does not send him straight back out. Picture and images byte-identical; static
+  check: all 442 walkable cells reachable from the arrival, 5 door cells he can stand on.
+- **(2) The first look [V cells].** FCS01.dws section 55 (new): once (trigger 764), with 217 and the library finished
+  (70 / 717 / 790): the Tamer is held (PLAY_ANIMATION slot 0x00), MOVE_CAMERA_TO (-1780, 2000) (the ground point under
+  picture (160, 120): the view then holds the whole facade), 50 ticks, a 20-tick hold, Tamer slot 0x18 (retail's
+  curious look, e.g. "Anybody home?" at the big house) and "Look! The library|is done.", then the camera back to him.
+  Section 54 sets 764 too (going in: coming back out never plays it). devmenu.c's "Gabumon joined" row also clears
+  764 (with 634 / 635). Trigger 764: all retail-free bits outside the fragments' 636-639 / 641-649 are taken (NOTES
+  §30.6 / the 11-12 scan; 769 since taken by the visions); 770 (old city speech) and 779 (old arena walk) may be set
+  in old saves, so the user's save might never play it; 764 is the raised-flag slot of type 223 (721 + type - 180),
+  and no species has a type above 210 (NUM_DIGIMON 211): nothing sets it [V g5_patch_sources.py setDigimonRaised].
+  It collides only if species reach type 223.
+  The band: library.first_look_band(), step-on 55 on walkable cells 1150-1320 from the foot of the steps all round
+  (on the right past the facade's line to the trees at the top, between the library and arrival 0), off every
+  arrival by 300+; where the crater comes nearer (3L, 4L) the band comes in so it keeps clear of the crater's cells
+  (it can't be a rim / ring cell): 69 / 69 / 59 / 38 cells in 1L / 2L / 3L / 4L (inner radius 1150 / 1150 / 943 / 637:
+  the crater's nearest cell is 2186 / 1680 / 1233 / 927 from the foot of the steps). Check (flood from arrival 4 over the other walkable cells): reaches no
+  other arrival in 1L-4L, so every walk to the library crosses it. (A first version stopped at the facade's line
+  and left a gap at the top by arrival 0; a second crossed the crater's rim cells in 3L / 4L: both fixed before the
+  build.)
+- **Remade [V]:** make.py 1L 2L 3L 4L (make_looks_lib5.log, 9 min): pictures byte-identical to the backups (so the
+  HD tiles stand), library blocked cells 80 -> 47, door cells 13 on the landing, 52 opened, arrival 4 free in every
+  look. library_room.py A: the room's picture and images byte-identical. 0L not remade (unchanged).
+- **Built g11_test 2026-11-15 00:39 [V]:** g3_build (log g3_build_g11_test_lib5.log; 00:36:55-00:39:30): problems 0,
+  "52 cells opened" on the four L looks, market.dws's new text assembled (WaruMonzaemon's lines); native_build
+  (native_build_g11_test_lib5.log): compiled 1 of 154 (devmenu.c), 0 failed, 0 warnings; exe 00:39:55. One build.
+- **Hidden runs on copies of the g11_test card, that build [V]** (pictures: work/out/library_20261112/tests_phase5/,
+  each labelled with the build):
+  - (1) 217, prosperity 65 (look 0L): Gabumon at (-2250, 1520), the scaffold's left foot, beside the red disc but
+    not on it; his rotation follows the Tamer (3019 -> 3397 -> 3283 -> 3348 as the Tamer walks down, right and back);
+    the Tamer walks up and talks from 260 away: "I'm working on a library!", "Every book in it will be about
+    digivolution...", today's Champion. 1_gabumon_site_left_hd2x.png (HD 2x), 1_gabumon_site_talk.png.
+  - (2) 217, 717, 75, 764 clear, look 1L, from the market path (arrival 0): the band at (-784, 2728), 550 from the
+    arrival; the Tamer held, the camera pans left to the library (the view holds the whole facade), holds, "Ax: Look!
+    The library|is done.", the camera back to him, control back (state 0) at once. Look 4L (798): the band at
+    (-984, 2128) (729 from the steps), the same scene; the Tamer's slot 0x18 is an arm-out "look there" gesture.
+    2_first_look_1L.png, 2_first_look_4L.png. Once: after going in (764 set) the walk away from arrival 4 across the
+    band plays nothing (3_4_out_and_away.png).
+  - (3) from arrival 4 (-1614, 1759, at the foot of the steps, facing out) the seek walks up the steps and across
+    the landing to (-1827, 2321), the door cells between the inner columns, and the library loads; in HD 2x the
+    Tamer stands on the steps and then in the doorway; no column hides him or is drawn over wrongly (the big
+    partner follows him onto the steps). 3_door_up_the_steps_hd2x.png.
+  - (4) in the library: arrival 0 at (-950, 550), facing into the room (3072), right in front of the back door; the
+    partner appears behind him in the doorway, Gabumon at the desk turned to him. 4_room_arrival_hd2x.png. The back
+    door: walking against it reaches (-1050, 550) (the door's press-X) and out to the meadow's arrival 4.
+  - (5) market, 55, 720 / 717 / 790 / 629 cleared: unmet (270 clear): his four lines, the Tamer's thinking pose
+    (slot 0x10, hand to chin, seen from behind as he faces WaruMonzaemon), "Hmm... You're not up to|anything fishy,
+    are you?", "Fishy? Me? I'm a different|man these days.", "I've gone into the|construction business.|Towers are
+    my specialty.", "Come back when the city|has grown a little more..."; met (270 set): "Ah. The Tamer from|Toy
+    Town...", "Toys break so easily...", "A tower, south of here...", "Have you ever listened...", thinking, "...fishy
+    again,|are you?", "Fishy? Not at all. I'm a|different man now, Tamer.", the construction box, "Come back...".
+    (The met path's "WaruMonzaemon?! What are you doing in File City?" (unchanged) went by between my presses.) The
+    DW1 font sets ". " and ", " tight ("all.I'm", "now,Tamer"), as in retail text. 5_waru_unmet.png, 5_waru_met.png.
+  - No crash / assert lines in any run.
+- **Open / for the coordinator:** trigger 764 (see (2)) is my pick: change it if the fragments' range should give one
+  up instead. A save whose Tamer is already inside the band without 764 (only by coming out of the library after
+  going in with an older build) plays the scene when walking away from it. The Tamer is not turned towards the
+  library: he faces the way he walked, which on an approach is towards it. g11_play: its build reads the same art
+  folders (work/out/fcs_looks/look1L-4L, work/out/library_room/LIBRARY), so it picks all of this up.
+
+### 30.109 A visible exit for the Battle Tower's room (2026-11-15) [agent]
+
+- **The request (the user, 2026-11-15, via the coordinator):** "Battletower needs an exit at south of the building
+  with warumanzemon. I'm talking visual, since there is an invisible exit that can be used." Screen 241, BTOWER
+  (green) and BTOWERP (purple, from 9 wins), pictures by work/tools/tower_arena.py (arena_drafts.py draft A); the exit
+  is step-on 52 (the warp pad home to File City South) on cells at the ring's near edge, bottom middle, picture about
+  (300-340, 425-445), with nothing drawn there; arrival 0 just above it, facing up.
+- Plan: 2-3 drafts at that spot in the room's dark-steel style (green / purple), pick one, build it into both
+  folders through tower_arena.py, put the 52 cells on it, keep arrival 0 next to it facing into the room, keep the
+  crowd's eyes (eyes.json) and everything else, HD tiles for both pictures, g11_test, hidden runs.
+- **Baseline [V]:** tower_arena.py run as it was into a scratch folder reproduces both folders byte for byte
+  (background, collision, screen.json, eyes.json, render), so the regenerated pictures differ only by the exit.
+  Backups: work/out/tower_exit_20261115/backup/ (BTOWER, BTOWERP, tower_arena.py, arena_drafts.py, TOWER.dws).
+- **Drafts [V], work/out/tower_exit_20261115/drafts/exit_drafts_2x_labelled.png** (the near edge at 2x, green and purple,
+  today's picture first): new work/tools/tower_exit.py ray-traces the exit at draft A's supersampling into its picture
+  and light (so draft A's bloom lights it like the rest), through its camera; arena_drafts.draft() takes an optional
+  `exit` (None: unchanged; the materials are not touched, so the crowd's eyes stay put).
+  - A: a break in the lip's light strip, a five-step stairway down off the ring towards the picture's bottom edge
+    (each tread's nose lit), two small lamp posts either side of it on the ring's edge (lit caps, light pools), and
+    at its top a lit plate with two chevrons pointing out.
+  - B: a gate frame at the edge (posts, lintel, lit inner edges) over the same plate.
+  - C: the plate alone, three chevrons, the strip brightened under it.
+  - **Picked A.** It is the only one that reads as a way off the ring and down: the stairway leaves the ring at the
+    bottom edge where the user expects the south exit, the gap in the strip and the lit treads catch the eye even at
+    320 x 240, and the plate marks exactly the cells that take you out. B's gate frame is 600 high at the near edge,
+    so its posts and lintel stand in front of the floor behind them where characters (drawn at y = 0 over the
+    picture) would show over it; C is a floor marking only and reads as a pad, which the old invisible pad already
+    was. The posts in A are 320 high and 330 out to each side, clear of a Tamer walking down the middle.
+- **Built into both folders [V]:** tower_arena.py passes exit A. The step-on 52 is now the plate's cells
+  (|x| <= 230, z -2790 .. the edge: cells x -200..200, z -3100..-2800, 12 cells, past WALK_R so they are opened for
+  it); the old pad cells round (0, -2550) are plain floor. Arrival 0 moves from (0, -2150) to (0, -2550), just above
+  the plate, facing into the room (2048). TOWER.dws section 52: the Tamer now walks on to the plate's middle
+  (0, -2950), towards the stairs, before the warp (was back to the old pad (0, -2554)). eyes.json byte-identical in
+  both folders. The render before quantising changes only below y 364 (the exit and its glow); the re-quantised
+  256-colour palette moves 672 / 144 pixels elsewhere by up to two 5-bit steps (BTOWER / BTOWERP).
+- **HD [V]:** the built container's BTOWER / BTOWERP pictures (screen 241 -> MAP17_*) equal the folders' pixel for
+  pixel; RealESRGAN_x4plus (cuda, tile 128 / pad 16), grain 0.7 / 1.5, hd_tiles pack (20 tiles each), merged into
+  work/out/hd/pack (index 15306 -> 15346 lines; backup work/out/tower_exit_20261115/backup/hd_pack_index.txt): the
+  green tiles in MAP17_BTOWER_2 (the old MAP17_BTOWER folder has the old palettes), the purple in MAP17_BTOWERP. The
+  old tiles (MAP17_BTOWER, MAP17_BTOWERAP) stay: g11_play still has the old pictures until it is rebuilt. Work
+  folder work/out/hd/tower_exit_hd_20261115 (extract, x4_grain, pack). In game at 2x with the pack: the exit drawn
+  from the new tiles.
+- **Built g11_test 2026-11-15 21:07 [V]:** g3_build (log work/out/tower_exit_20261115/g3_build_g11_test.log;
+  20:57-21:06, slow: four audit agents were reading work/out/species at the time): problems 0, the ten screen-241
+  files (BTOWER, BTOWERA-D, BTOWERAP-DP, BTOWERP), G11 eyes 62 / 195 pairs as before; native_build
+  (native_build_g11_test.log): compiled 0 of 154, 0 failed, 0 warnings.
+- **Hidden runs on copies of the g11_test card, that build [V]** (pictures in work/out/tower_exit_20261115/tests/,
+  each labelled with the build):
+  - From File City South (arrival 2 at the ramp's foot, 717, look 1) onto the tower's door: screen 241 at arrival 0
+    (0, -2550), facing up; the exit in view below him (HD 2x: 1_exit_in_game_hd2x.png).
+  - Onto the exit: the Tamer reaches (-36, -2836), the plate's first row, step-on 52 walks him on and the room
+    warps to File City South's arrival 2 (723, 203) (2_green_in_and_out.png).
+  - Purple (798 set): BTOWERP with the purple exit, out to the meadow's look 4 the same way (3_purple_in_and_out.png).
+  - A floor's fight (799 cleared so the host is there; host's section 5 run from the test hook): "Welcome to my
+    Battle Tower...", "Floors cleared: 1...", the floor menu, "Then step into the ring!", the warp to arrival 1
+    (0, -900), floor 1's two opponents, "Floor 1! Fight!", the battle HUD (4_fight_still_starts.png).
+  - No crash / assert lines.
+- **Notes:** at arrival 0 a big partner (this card's is the spider-like Infermon) appears behind the Tamer, i.e. on
+  the exit's plate; the stairway and posts still show around it. If that bothers the user, arrival 0 can go up to
+  about (0, -2350) (a 2-minute change: tower_arena.py ARRIVALS, then a build; the pictures would not change). The
+  host stands at (0, 2000), the ring's far side (as before). The old invisible pad's cells round (0, -2550) are plain
+  floor now.
+- **Files changed** (backups in work/out/tower_exit_20261115/backup/): work/tools/tower_arena.py,
+  work/tools/arena_drafts.py (an optional `exit` argument; without it nothing runs differently: the hook is skipped), work/maps/
+  TOWER.dws (section 52's walk target, the header comment); new work/tools/tower_exit.py; regenerated
+  work/out/tower_arena/BTOWER and BTOWERP (eyes.json byte-identical); HD pack as above.
+- **Arrival 0 moved up (the coordinator, 2026-11-15: "move arrival 0 up so a big partner doesn't spawn on the
+  plate"; draft A final) [V data].** Measured on the earlier run's shot: with the Tamer at (0, -2550) this card's
+  Infermon stands about on his spot and its legs reach about 400 towards the camera, to z -2950 (picture y 465),
+  over the plate (top edge z -2790, picture y 454). Arrival 0 is now (0, -2200), facing into the room (2048): the
+  legs should end near z -2670 (picture y 445), clear of the plate and the stairs. Nothing else used the old spot:
+  TOWER.dws's only arrival-0 use is the reset warp after a won fight (WARP_TO 0xF1 0, "the Tamer at the ring's near
+  edge"); the meadow's tower door warps to it too; fights start at arrival 1 (0, -900), unchanged; the ring's middle
+  cells (54 / 55, radius 950 round (0, 100)) are 2300 away. Regenerated: background, render, eyes.json, collision
+  byte-identical to the previous build's folders (so the HD tiles stand); only exit 0's spawn changed. Backups of
+  that state: work/out/tower_exit_20261115/backup/v2/ and tower_arena_v2_before_arrival.py.
+- **Rebuilt g11_test 2026-11-15 21:21 [V]:** g3_build (g3_build_g11_test_v2.log; 21:17:22-21:21:03) problems 0;
+  native_build (native_build_g11_test_v2.log) 0 of 154 compiled, 0 failed, 0 warnings. Hidden run on a copy of the
+  g11_test card (Infermon partner), HD 2x: from the meadow's arrival 2 onto the tower door, screen 241 at (0, -2200)
+  facing up; Infermon stands with him and its legs end above the plate: plate, chevrons, posts and stairs fully in
+  view; the seek walks down to (-36, -2836) on the plate, step-on 52, back in File City South at (723, 203); no
+  crash / assert lines. Picture: work/out/tower_exit_20261115/tests/5_arrival_moved_hd2x.png (labelled with the
+  build). The earlier tests/1-4 pictures are from the 21:07 build (arrival 0 then at (0, -2550)).
+
+### 30.110 Animation audit of the 31 added Digimon (2026-11-15) [agents + me]
+
+- **The user:** "Look for broken or missing animations in all added digimon". There were four read-only agents: a
+  measuring checker (new work/tools/species_anim_check.py: 1,371 slots, 240 flagged, each looked at) and three visual
+  reviewers.
+- **Results:** work/out/anim_audit_20261115/SUMMARY.md, with metrics/report.md and the visual_b / c / d sheets.
+- **Missing slots:** none.
+- **Shared causes** (one fix each covers many species):
+  - Loops drift every cycle (0x13 / 0x19 / 0x17 / 0x18) on the 16 species built 11-01. §29.13's loop fix was never
+    applied to them.
+  - 0x2C get-up = the victory cheer (standard_moveset "0x2c": 10).
+  - The faint 0x2B starts lying.
+  - 0x0B (the DW2 cheer) snaps from the idle pose.
+  - Techs end far from the battle idle.
+- **Checked in game [V]:**
+  - Veemon (type 181) tumbles in 0x13.
+  - Infermon's sleep 0x09 tears apart and sinks.
+  - Note: type 180 is Veedramon (the older G1 species, no drift), not Veemon; species.json counts from 181.
+- **Status:** reported to the user; fixes not started.
+
+### 30.111 Animation fixes, round 1: the shared problems on the 21 DW2 species (2026-11-16) [agent]
+
+
+Scope: DW2-built species VEEM GAZI GIZA FLAM RAID GOMA CAND FLOR CRAB KIWI TRIC TAPI APEM DOLP DEMI MUSH SABR,
+WARG, and the Mega Cup trio MGRU SERA MAGN (battle slots and techs only). Not the glTF ones (KERA INFE DIAB DIAX).
+
+Backups: work/out/anim_fix_20261116/backup/ (coordinator: species/, species.json, standard_moveset.json,
+dw1_new_species.py, glb_skin.py); mine: backup/b/dw1_anim.py.
+
+#### Log
+- started: reading the builder (dw1_new_species.py build_anims), dw1_anim.encode / close_loop, the checker.
+- builder (dw1_new_species.py, DW2 path only, gated `not glb`): complex_loop_back_dw2 (loops with an intro: intro +
+  one template cycle + eased return to frame 1; root returns too), slots_dw2 0x2B fall:22 / 0x2C rise:90 (DW2 knock-down
+  and get-up, eased from / to the battle stance 0x21, lifted onto the floor, at least DW2's own pace), ease_dw2 0x0B /
+  0x2A [8, 6] from / to the home idle, tech_ease_dw2 (linear, in 6 before the strike, out 10 after the strike, the late
+  release and a melee tech's measured hit; frame count kept), share_dw2 0x15 -> 0x2C where the template shares them.
+- standard_moveset.json: those keys; KIWI (0xc6) and MUSH (0xdb) praise with the template's own 0x0B (structural).
+- species.json: WARG max_mmd 524288 (his builds were native-sized since 10-28; at the PS1 budget x1 -> x3).
+- scratch builds work/out/anim_fix_20261116/scratch_b/v6 checked: no loop drift > 7, 0x0B/0x2A/techs start and end
+  0.00 from home, 0x2B starts 0.00, 0x2C ends 0.00-0.02.
+
+#### Final (2026-11-16 ~18:30), rebuilt into work/out/species with build_species_batch.py (V-pet sprites re-applied; TIMs
+byte-identical to the backups; techs / positions / heights / skeletons unchanged except WARG tech_dw2[8] 80 -> 50 in
+the json only: 0x36 plays 0x34's blob)
+Species: VEEM GAZI GIZA FLAM RAID GOMA CAND FLOR CRAB KIWI TRIC TAPI APEM DOLP DEMI MUSH SABR WARG MGRU SERA MAGN.
+Sizes (MMD B, tolerance body/techs) old -> new:
+VEEM 98228 6/8 -> 98110 6/8; GAZI 97098 2/8 -> 98704 2/8; GIZA 96420 1.5/8 -> 96380 1.5/8; FLAM 99752 2.5/8 -> 99060 4/8;
+RAID 99334 2.5/8 -> 99196 3/8; GOMA 74056 -> 76376 (1/1); CAND 72982 -> 78946; FLOR 75486 -> 83658; CRAB 99516 -> 81488;
+KIWI 95926 1/1 -> 99526 1/1.5; TRIC 98404 1/8 -> 96156 2/8; TAPI 76804 -> 87352; APEM 92716 -> 99774; DOLP 97360 1/1 ->
+97350 1/1.5; DEMI 97514 -> 98126 (2.5/8); MUSH 71294 -> 78974; SABR 96376 1/6 -> 99034 1/8; WARG 124366 1/3 -> 136386
+1/1 (native room, species.json max_mmd); MGRU 95608 -> 103444, SERA 148628 -> 163510, MAGN 132298 -> 142596 (512 KB).
+All PS1-budget ones <= 100,352.
+Checker: before check_before_b/, after check_after_b/ (+ compare_vs_before.txt, summary_round1.txt). FLAG 210 -> 165.
+Loop drift (engine port, 6 cycles, every forever loop incl. 0x19): 0.0 units on all 21.
+Before/after sheets: work/out/anim_fix_20261116/b/.
+Open / not done: FLAM 0x2C get-up is DW2's kip-up (a leap with a flip, airborne 200) - FLAG for a 78-degree bone turn;
+RAID 0x35 pop at tick 38 (its DW2 release, was 0.32 now 0.36 of height); weak gestures where the template's are weak
+(GIZA / DEMI / DOLP 0x19, CAND 0x13 / 0x18); APEM victory 0x2A still a held pose (its template slot is complex, so the
+builder holds the cheer's first pose: not one of the five); WARG own slot_frames gestures untouched.
+
+### 30.112 Animation fixes, round 1: Keramon, Infermon, Diaboromon and the boss (2026-11-16) [agent]
+
+
+Started 2026-11-16. Scope (coordinator): INFE sleep 0x09; DIAB/DIAX claws under the floor (0x0E/0x0F-0x12/0x22, 0x13,
+0x0C, 0x19, 0x15, 0x1B, 0x29, idle tips); shared: 0x2C get-up (clip 90), 0x2B faint, 0x0B/0x2A ease to idle, KERA
+0x28 hit front. Optional: KERA sleep, DIAB Muscle Charge, INFE Poison Powder.
+Owned by the other agent (don't edit): standard_moveset.json, dw1_new_species.py (DW2 path). Backups of species/,
+species.json, standard_moveset.json, dw1_new_species.py, glb_skin.py: backup/ (made by the coordinator).
+
+#### Plan
+- Ship by species_slot_splice.py SLOT=FILE into the live models (every other slot byte-identical), and record the
+  frames files in species.json "slot_frames" so a full rebuild reproduces them. Frames made by a new generator
+  (work/tools/glb_round1_fixes.py) from the live builds' own slots and the glTF clips.
+
+#### Log
+- Scratch builds: the backed-up dw1_new_species.py (backup/) run through a runner with work/tools on the path, a
+  scratch copy of the backed-up standard_moveset.json with slots_by_dw2[KERA/DIAB/DIAX]["0x2c"] = 90 (bd03, the
+  get-up), decomp root games/dw1 (read-only). KERA: TMD and skeleton identical to the live build, every slot but 0x2c
+  byte-identical (so the live build is reproducible; the get-up clip is taken from this scratch build).
+- New tool work/tools/glb_round1_fixes.py (frames files per fixed slot, from the live build's own slots; header
+  explains each fix). Get-up clips: scratch builds with the get-up clip at its own speed (KERA: slots_by_dw2 0x13=90
+  with 0x13 taken out of retarget_complex_loop_slots, a one-shot complex slot then plays its clip at its own length;
+  DIAB / DIAX: 0x07=90). Everything else from the live slots.
+- Verified (out/anim_fix_20261116/d/verify_d.py): TMD equal, only the intended slots changed, encoding error <= 1.0
+  degree / 1.3 units against the frames files.
+- Installed 18:21: work/out/species/{KERA,INFE,DIAB,DIAX}/<STEM>.MMD (spliced, every other slot byte-identical) and
+  their .json (mmd_size, "spliced" note). Frames files: work/species/{kera,infe,diab,diax}_*.frames.json (57 new).
+  species.json: "slot_frames" entries added for the four (KERA / INFE new keys, DIAB / DIAX merged into the walks';
+  notes in "_slot_frames" / "_slot_frames_round1"). Sizes: KERA 146,262 -> 149,192; INFE 305,812 -> 289,626;
+  DIAB 181,394 -> 194,170; DIAX 184,226 -> 195,834 (budgets 256 / 384 / 256 / 256 KB).
+- Iterations after the first install (all verified, then installed again, last 18:32):
+  - The audit checker (check_after_d) showed new one-tick pops in DIAB/DIAX 0x15, 0x16, 0x29: the hand tip about the
+    wrist took its axis from the lowest claw point, which hops between the claws. Tipping is off (TIP_HANDS = False):
+    only the two-bone IK lift (straight up) and body lifts, smoothed. The pops are gone.
+  - The idle's claws and feet, now on the floor instead of under it, slid with the sway (checker: 116 units over the
+    17-tick cycle): plant_hands holds each wrist / ankle at its mean ground spot and the hand / foot at one turn in the
+    idle loops 0x00 / 0x21 and 0x01. Checker: ok.
+  - End pins: a slot that starts / ends on the idle starts / ends on the corrected idle exactly (6-frame blend, then a
+    second lift pass); other one-shots keep their own corrected ends. The residual lift in the writer is smoothed.
+  - DIAB praise 0x0B: ticks 5-44 left as built (roof scene). The switch to 0x14 on tick 44 still differs by up to 10
+    units at the claw tips (the slot is re-encoded: ~1 degree of encoding noise); 0x14 left alone.
+- Reproducible: a scratch rebuild (backed-up builder + backed-up moveset + today's species.json) gives KERA / INFE
+  slots byte-identical to the installed splices (only the storage order of the animations differs).
+- Checker (ok / minor / FLAG): KERA 17/24/2 -> 17/24/2 (its 2 FLAGs are 0x17 root travel and the Boom Bubble pops,
+  untouched); INFE 7/30/9 -> 11/28/7 (0x09 sleep and 0x2B faint FLAGs gone; the rest are techs' scale tucks and 0x0A);
+  DIAB 14/35/4 -> 25/24/4; DIAX 15/34/3 -> 26/23/3 (left: 0x06 roof sway by design, 0x09 the 'lie:100' sleep's
+  one-tick pop at tick 23, 0x1D frozen script slot, Counter pops: all as before).
+- Rebuild check for DIAB / DIAX: every slot byte-identical to the installed splice except 0x07 (unhappy gesture), whose
+  one sound cue lands on tick 16 in a rebuild instead of 13 (dw1_new_species.slot_frames_blob re-times the template's
+  cue from SkullGreymon's 41-tick slot to the file's 51; the built own-clip slot kept it unscaled). Harmless.
+- Files: tool work/tools/glb_round1_fixes.py; frames files work/species/{kera,infe}_*.frames.json and
+  work/species/{diab,diax}_*_ground / _praise / _faint / _getup / _muscle_charge.frames.json; sheets, verify_d.py,
+  verify_after.txt and the slot maps ({kera,infe,diab,diax}_slots.json) in out/anim_fix_20261116/d/; checker report in
+  out/anim_fix_20261116/check_after_d/. render_d.py (anim_audit_20261115/visual_d) got --tag for the caption.
+
+- **Checked in game [V, me]** (g11_test 2026-11-16 18:40): Veemon (181) stays upright through its unhappy loop (anim_fix_20261116/ingame_after_veemon_unhappy.png); Infermon lies down cleanly (ingame_after_infermon_sleep.png). g11_play rebuilt with round 1 and the tower exit.
+
+### 30.113 Animation fixes, round 2 (2026-11-16 to 11-18) [agents E, F, G]
+
+- **The user:** "go" (2026-11-16) to round 2. FLAM's get-up became a plain rise: the user dislikes backflips.
+- **Set-up:**
+  - Backups are in work/out/anim_fix2_20261116/backup/ (species/, out_species/, tools/).
+  - The agents' logs are e/notes_e.md, notes_f.md and notes_g.md.
+  - Sheets are in e/sheets/, f/sheets/ and g/sheets/.
+- **F (DW2 hit reactions; work/tools/dw1_mgru_hits.py extended with per-species tables and a per-slot pivot):**
+  - SABR, CRAB and DOLP 0x28 / 0x29 are a recoil from their own battle stance (frames files work/species/
+    {sabr,crab,dolp}_hit_{front,back}.frames.json; species.json slot_frames).
+  - DOLP no longer splits in two. His clips scale his root parts by 1.15, so frames files got an optional "scale"
+    key (dw1_new_species.slot_frames_blob; files without it build byte-identical).
+  - MGRU 0x28 / 0x29 and RAID 0x29 were regenerated with a toe pivot (they sank 24-55); RAID 0x28 is unchanged.
+- **G (glTF species; new work/tools/glb_round2_fixes.py; spliced into work/out/species 2026-11-16 21:56, every
+  other slot byte-identical):**
+  - **KERA walk / slow walk / run (0x02 / 0x03 / 0x04 = 0x23 / 0x24):**
+    - It now hops on its one stalk, with the claw foot planted. It has no legs to step with, and the glTF's br01
+      is a glide.
+    - The root moves at an even pace.
+  - **INFE Poison Powder 0x36:** it now crouches, rears with a shudder, then puffs on the strike tick. No scale,
+    and the feet are planted.
+  - **DIAB / DIAX 0x28:** now the glTF flinch bd01, then the battle idle. 0x29 is eased in and out of the idle.
+  - **KURA 0x13 / 0x18 / 0x19 / 0x2E:** bone 1 is lifted so the skirt rests on the floor.
+    - These are patched directly in the MMD, because KURA's rigid builder ignores slot_frames.
+    - The species.json note gives the re-apply command.
+  - **Regenerating:** use the pre-round-2 builds in backup/out_species, or DIAB / DIAX 0x29 is eased twice.
+- **E (DW2 builder: dw1_new_species.py and standard_moveset.json; installed 2026-11-18 ~18:57 with
+  build_species_batch.py):**
+  - Rebuilt 18 species: VEEM GAZI GIZA FLAM RAID GOMA CAND FLOR CRAB KIWI TRIC TAPI APEM DOLP DEMI MUSH SABR MGRU.
+    These include F's hit files.
+  - **New floor pass (FloorPass, moveset "floor_dw2"):**
+    - A body part under the floor lifts the body. A limb is lifted by two-bone IK (fold axis kept coherent over
+      time). A one-bone part swings up.
+    - Lifts are smoothed over time. Idle-pose first and last frames are kept.
+    - It applies only to slots that sink deeper than the template's own slot, plus every sleep.
+    - Walks only for RAID and MGRU: on the others, the bytes push VEEM / FLAM over the 100,352 budget.
+    - Never applied to WARG / SERA / MAGN, the home idles, techs or slot_frames slots.
+  - **Sleeps 0x09:**
+    - TRIC: Monochromon's own sleep.
+    - KIWI: Kokatorimon's roost.
+    - GIZA / GOMA / APEM / CAND: a new "rest" (the body settles, the head droops; CAND floats down).
+    - FLOR: keeps its lie-down, its legs on the floor.
+  - **Other slots:**
+    - GOMA walks: a procedural flipper-rowing gait.
+    - APEM victory 0x2A: Ogremon's club raise, eased in and out.
+    - FLAM 0x2C (and 0x15): "rise:crouch", no flip.
+    - DOLP scold 0x0C: Whamon's own.
+  - **Checker FLAGs:** 155 -> 79 on the 18; 194 -> 114 over all species.
+  - **Round 1 still holds:** no drift; eased ends; 0x2B starts standing; 0x2C ends on the stance.
+  - **Sizes:** all PS1-budget MMDs are <= 100,352 (VEEM 100,190); MGRU is 107,076 in its 512 KB.
+- **Open:**
+  - The other DW2 walks still sink 30-90: budget.
+  - GOMA's walk is still "feet skate" in the checker.
+  - GOMA 0x16 / 0x28 jump in the template retarget.
+  - GAZI and TRIC idles sit a little under the floor.
+  - KIWI roosts briskly.
+  - Small one-tick turns (minor): GIZA 0x29, GAZI 0x09, MGRU 0x13 / 0x18.
+  - CAND's candle base.
+  - KERA Boom Bubble.
+  - DIAB / DIAX: sleep pop, 0x1D, Counter, block.
+  - KURA 0x15 / 0x17 / 0x29.
+- **Status:** seen in game through the F1 Anims tour: every listed slot played (agent H's run4 on g11_test, built
+  2026-11-18 19:09), and part "Round 2 (sleeps, care)" on the user's save copy with g11_play (see §30.114).
+
+### 30.114 The F1 "Anims" page: an animation player for the added Digimon (2026-11-18) [agent H + me]
+
+- **The user (2026-11-16):** "you need to make me a dashbord for me to automatically play them up in game. In thr f1
+  menue maybe? It autoevolves and does it? Maybe skip evolutoin scene to save time?"
+- **Page 6 "Anims"** (devmenu.c, devmenu_game.c). Field only, with the Tamer free.
+  - **Play the fixed animations < part >:** every part, Round 1, Round 2 (hits, glTF species), Round 2 (sleeps,
+    care), Round 2 (walks, battle).
+  - **Digimon / Only the added / Slot:** play one slot.
+  - **Play every slot of X.**
+  - **Root motion:** moves it with the camera following, or in place.
+  - **Facing.**
+  - **The review list:** Enter on an entry starts the tour from there.
+  - **During a run:**
+    - Right / Left: next / previous slot. Down / Up: next / previous Digimon.
+    - Space: pause. R: replay. Esc: stop. F1: menu.
+    - On the pad: the D-pad, Cross, Square and Circle.
+- **How a run works:**
+  - The partner is held (state 12) on a free spot in front of the Tamer. The Tamer watches and the clock stops.
+  - Loops play 2-3 cycles; the root goes back between slots.
+  - At the end or on Esc, the original partner, states, clock, camera and energy are restored. The game capped
+    energy at the shown type's limit, so energy is kept separately.
+  - Compare at the end: 0 differences.
+- **Evolution page:** a new "Evolution scene on/off" row. Off evolves at once through EVL_applyEvolution, so stats,
+  lifetime and the chart change as in a real evolution.
+- **The list:** work/species/anim_review.json (69 entries, 120 slots, 4 parts). native_build.py gen_anim_review
+  turns it into gen/anim_review_gen.c, so edit it and rebuild the exe.
+- **Test options:** --wshot / --wshot-every (window shots with the caption). The window-shot buffer moved to the heap:
+  the exe had gone 4 KB over its 16 MB window.
+- **Log and shots:** work/out/anim_viewer_20261116/notes_h.md and b1922_*.png (exe 19:22:16).
+- **Untested:** real keyboard and pad events (hidden runs use the same handler), screens other than 192, and the
+  vanilla build.
+- **g11_play rebuilt 2026-11-18 [V, me]:**
+  - Backup: out/g11_play_backup_20261118/ (bin, cue, diff, exe, both cards). The user's card1.mcd was unchanged
+    since 11-10 (md5 af6dd70e).
+  - g3_build: 19:24:53-19:27:27, problems 0. The patch differs from g11_test's only in the egg chance (< 20 vs
+    < 100).
+  - Native: 24 files compiled, 0 failed, 2 warnings; exe 19:28:02; anim review 120 slots.
+  - Save check (savecheck/, sheet savecheck_sheet.png):
+    - The save copy loads (screen 192, WarGreymon).
+    - The tour part "Round 2 (sleeps, care)" played entries 1-13 (seven sleeps, Gomamon / Gizamon care, Apemon
+      0x0E).
+    - Esc gave WarGreymon back, with 0 differences.
+
+### 30.115 The added Digimon close their eyes when they sleep (2026-11-18) [agent I + me]
+
+- **The user (2026-11-18):** "digimon needs to close their eyes when they sleep".
+- **How retail does it [V, decomp + retail MMDs]:**
+  - Op 0x3000 in an animation copies a stored eye frame over the face rect inside the Digimon's own texture
+    (`MoveImage`).
+  - Agumon and Gabumon keep four frames beside the face (angry, half-closed, closed, open). Patamon has two face
+    rects.
+  - **Every slot sets its face on frame 1.** Sleep 0x09 goes half-closed on f1, closed on f13, half on f18 and
+    closed on f22.
+  - The eyes reopen only because the next slot sets the face again; no other code touches it. Waking:
+    partner.c partnerTickSleep, then the sleep menu closes and `startAnimation(partner, 0)` runs under the fade-in.
+  - DW2 keeps per-model eye parts (open, half and closed frames, a random blink). Every DW2 species we use has them
+    except Seraphimon.
+- **Why the added species slept with open eyes:** g3_build strips the templates' texture copies. Some DW2 eye frames
+  had been overwritten by the V-pet sprites (VEEM GAZI FLOR TAPI MUSH WARG MGRU). Others never made it into the
+  256 x 128 slot (GIZA's closed frame, SABR's frames).
+- **The fix: G15, `work/tools/g15_sleep_eyes_patch_sources.py`, edits src/main/anim.c, run by g3_build when
+  species.json has "sleep_eyes":**
+  - `startAnimation`, any slot of an added type (181+): copies the open eyes back. This covers the morning wake-up,
+    scenes, battles and every F1 Anims switch.
+  - `tickAnimation`, slot 0x09: half-closed on tick 1, closed in the middle (or species.json "close"), then Agumon's
+    flutter (half 5 ticks later, closed 4 after) when the slot is long enough. The slot holds its last frame, so the
+    eyes stay shut until the next `startAnimation`.
+  - Why C rather than ops in the animations: retail's way (a copy in every slot) costs about 45 slots x 8 B and
+    Veemon has 162 B left. The animations stay byte-identical, re-splicing 0x09 can't lose the eyes, and the frames
+    stored in the model file need `LoadImage` anyway.
+- **The frames: `work/tools/species_eyes.py`** (apply / check), driven by "sleep_eyes" in species.json.
+  - **DW2 species:** DW2's own open, half and closed frames, re-read from DW2's texture and cut to the texels that
+    change.
+  - **Others:** derived from the open eye. The eye is filled with the surrounding skin, plus a dark lid line and a
+    half-lid frame. "Down" is found from the model, because Dodomon's texture is upside down and Dorimon's eye is
+    turned 90 degrees.
+  - **Storage:** free texels in the texture (`MoveImage`, as retail), or after the model file's last animation
+    (`LoadImage`) where three frames don't fit: TSUM, KURA, INFE, SABR. The offsets are relative to that block,
+    because g3_build strips the rigid babies' MMDs and the block moves.
+  - **Checks:** a record with a CRC goes into the build JSON, and g3_build refuses frames that a later rebuild
+    overwrote.
+  - **Other tools:** vpet_sprites.py keeps its sprites off the frames and the face rects. build_species_batch.py
+    runs species_eyes before the V-pet sprites.
+  - **Re-apply after a splice that rewrites a texture or model file:**
+    `python -P -E work/tools/species_eyes.py apply work/out/species work/species/species.json work/extracted/dw2 STEM`,
+    then `python -P -E work/tools/vpet_sprites.py apply work/out/species work/out/vpet STEM`.
+- **Species:**
+  - With DW2 frames: VEEM GAZI GIZA FLAM RAID GOMA CAND FLOR CRAB KIWI TRIC TAPI APEM DOLP DEMI MUSH WARG MGRU MAGN,
+    and SABR (stored in the model file).
+  - With derived frames: DODO, DRMN, KERA (in the texture); TSUM, KURA, INFE (in the model file). KURA and INFE had
+    two little-used palette entries changed for the lid colour (39 and 5 texels moved).
+  - **Infermon is a judgement call:** its eyes are eyeballs, so the closed look is plain white lids with no line.
+    Remove its "sleep_eyes" to drop it.
+  - Skipped: SERA (his face is his helmet; no DW2 eye frames), DIAB and DIAX (a mask with slits), DEGG (an egg).
+- **Sizes:**
+  - MMDs grew only where frames live in the model file: SABR 97,692 -> 98,500, TSUM 28,576 -> 37,808,
+    KURA 53,104 -> 63,416 (all against 100,352), INFE 290,498 -> 292,868 (393,216). VEEM stays at 100,190.
+  - TIMs stay 18,432 B. The V-pet sprites moved for VEEM GAZI KERA KURA, and each still has its four spots.
+  - The PS1 exe is one sector bigger: 819,200 B.
+- **Checked in game on g11_test (disc 20:38, exe 20:39) [V]:** the face state was read from VRAM dumps against the
+  build files.
+  - The tour part "Round 2 (sleeps, care)": all seven sleeps closed at their end, open in the next entry.
+  - KURA, TSUM, KERA, SABR: open, then half, then closed, then open again at the next slot (both storage kinds).
+  - A real night with Candlemon: closed through the night and at the sleep menu, open after "Go to sleep".
+  - On the older build with the same eye code: Dodomon's replay, next / previous slot and stop all reopen the eyes,
+    and WarGreymon comes back open.
+  - Sheets in work/out/eyes_20261118/sheets/: in-game ingame_*_b2039.png; faces_*.png are renders of the build files,
+    not game footage.
+- **Untested:** the PS1 disc in an emulator (same source as the native build); an added species asleep as an NPC;
+  battles and the tournament (they go through the same startAnimation path).
+- **Log and backups:** work/out/eyes_20261118/notes_i.md and backup/.
+- **g11_play rebuilt 2026-11-18 [V, me]:**
+  - Backup of the 19:27 build: out/g11_play_backup_20261118b/ (bin, cue, diff, exe, both cards). The user's
+    card1.mcd was unchanged (md5 af6dd70e). out/g11_play_backup_20261118/ holds the build before that.
+  - g3_build: 20:44:13-20:46:48, problems 0, the G15 line for 26 types. The patch differs from g11_test's only in
+    the egg chance. Log out/g11_play_build_20261118b.log.
+  - Native: 6 files compiled, 0 failed, 1 warning; exe 20:47:19. Log out/g11_play_native_20261118b.log.
+  - Save check on a copy of the cards (savecheck/, savecheck_eyes_sheet.png): the tour "Round 2 (sleeps, care)"
+    from VBlank 1150. VRAM showed TRIC closed at 1415, GOMA closed at 1872, CAND closed at 2826 and GOMA open
+    at 2950, the same as on g11_test. Esc gave WarGreymon back with 0 differences.
+
+### 30.116 anim_gif.py: an animation as a GIF, without the game (2026-11-18) [me]
+
+- **The user (2026-11-18):** "if would be nice if we had an easy way for you to just show me a gif of the walking
+  animation the digimon model applied righ here in vscode. No need to use an actual save".
+- **The tool:** `py -3.11 -P -E work/tools/anim_gif.py STEM CLIP [CLIP ...] [-o out.gif] [--cycles N] [--size PX]
+  [--views YAW:PITCH,...] [--species-dir DIR]`. The default output is work/out/gifs/<STEM>_<clips>.gif. Open it in
+  VS Code and it plays.
+  - A clip is a name (idle walk slow run sleep praise bidle stun bwalk_low bwalk block hit_front hit_back victory
+    faint getup), a slot (0x02), or `label=path.frames.json@0x02`. A frames file goes through the builder's
+    encoder against the template's slot. Several clips play side by side.
+  - It renders the build files in work/out/species, not game footage, and every frame's caption says so with the
+    MMD's date.
+  - Playback is dw1_anim.play: one tick per game frame at 20 a second (main.c VSync(3)). The slot's own root track
+    moves the body, as applyRootMomentum does in game, and loops repeat --cycles times (default 3). One-shots hold
+    their last frame for 12 ticks.
+  - The camera follows the body, smoothed over a cycle. The floor is a patch of 100-unit checker squares fixed to the
+    world, so sliding feet show. Parts under the floor are red.
+  - Panels: a 3/4 view from above (35:32) and a side view (90:14).
+  - It builds on anim_sheet.py's Model and view and copies its z-buffer render, with the floor as a moving patch.
+- **First use:** work/out/gifs/INFE_walk_run_b2035_old.gif and INFE_sleep_b2035_old.gif (renamed from _current once agent J's round went in), Infermon's walks and sleep as
+  built on 2026-11-18 20:35, before agent J's rework. A walk or run GIF takes about 30 s at 2 cycles.
+- **Also from the user:** Infermon's sleep should draw his legs in and lie on the ground. It was added to agent J's
+  job (work/out/infe_walk_20261118/).
+
+### 30.117 Infermon: an insect gait for his walks, a leg-tucked sleep (2026-11-18) [agent J + me]
+
+- **The user (2026-11-18):** "infermons walking animation needs serious work. It looks horrible ... Just copy a real
+  6 legged animal movement"; then "the sleep animation for infermon is also a bit mid. I[t] should retract his legs
+  and lay on the ground".
+- **What the old walks were:** not Kuwagamon's walks retargeted (as PLAN first said). standard_moveset sent
+  0x02 / 0x03 / 0x04 / 0x23 / 0x24 / 0x1B to the glTF's run clip br01, repeated 2-3 times a loop. Four of the six
+  feet never came within 6 units of the floor.
+- **How he moves in game [decomp]:** the speed comes only from the slot's root track (anim.c applyRootMomentum). In
+  battle the sideways part is dropped for 0x23 / 0x24. 0x21 is the idle, and 0x1B (the treadmill) plays in place.
+- **Legs** (+x is his left): LF 11-14, RF 20-23, LM 6-10, RM 15-19, LH 24-27, RH 28-31. Tripod A is LF + RM + LH,
+  tripod B is RF + LM + RH. The speeds are unchanged (20 / 18 / 45 units a tick).
+
+  | Slot | Gait | Cycle | Duty | Stance sweep / stride |
+  |---|---|---|---|---|
+  | 0x02 walk (also 0x23, 0x1B) | alternating tripod | 10 ticks | 0.6 | 120 / 200 |
+  | 0x04 run (also 0x24) | tripod, body 18 lower, a slight lean | 8 ticks | 0.5 | 180 / 360 |
+  | 0x03 weak walk | back-to-front wave {LH,RF} -> {LM,RH} -> {LF,RM}, body low, head down | 12 ticks | 2/3 | 144 / 216 |
+
+  - 0x03 is the sleepy, tired, injured or sick walk, and only 10 % slower than the walk, so a slower tripod would
+    look the same. The ripple reads as weary.
+  - Stance feet move back at exactly the root speed: a planted foot slips at most 1.8 / 2.7 / 1.0 units a stance.
+    In game he travels 599 / 648 / 1080 units in 3 cycles [V].
+  - The body stays level with a small bob, sway and roll. The neck counter-turns so the mask stays steady.
+- **Sleep 0x09** (45 frames):
+  - Ticks 3-20: the body comes down on planted, bending legs.
+  - From tick 10: the legs fold in, hind, then middle, then front, knees up, pads beside the belly.
+  - A small sag, then still from tick 36; the game fades from 40. The eyes close on tick 23 as before (G15).
+  - Feet end 211 from the body centre (371 before). Nothing goes under the floor, and he is never fully off his feet
+    before the belly lands.
+- **Checker:** sink 3.9 / 3.8 / 3.8 -> 0 on walk, weak walk and run; foot slide 106 / 102 / 81 -> 21 / 34 / 12; the
+  sleep's sink 1.6 -> 0.02, slide 64 -> 22. Drift is 0 and the loops close. The "still head" minors are the checker
+  reading bone 32 (his body capsule) as his head, so they're verdicts, not faults.
+- **Files:**
+  - New tool work/tools/glb_round3_fixes.py; new frames files work/species/infe_walk / infe_slow_walk / infe_run /
+    infe_sleep_tuck (.frames.json).
+  - species.json INFE slot_frames for 0x02 0x03 0x04 0x09 0x1B 0x23 0x24, plus a "_slot_frames_round3" note.
+  - anim_review.json: a new part "Round 3 (Infermon)".
+  - dw1_new_species.slot_frames_blob honours an optional "tol" in a frames file (the encoder precision; at the
+    default the error added up along his four-joint legs). Only files that carry "tol" are affected.
+  - INFE.MMD 292,868 -> 284,704 (budget 393,216); the eye frames moved to follow the new sleep data.
+- **Re-apply:** run `py -3.11 -P -E work/tools/glb_round3_fixes.py work/out/species/INFE work/species`, splice the
+  seven slots, then `species_eyes.py apply INFE`, `vpet_sprites.py apply INFE` and `species_eyes.py check`.
+  - The tool regenerates its files byte-identically.
+  - A full rebuild through species.json gives the same slots. The sleep carries an explicit zero root track,
+    otherwise it would take Kuwagamon's moving sleep root.
+- **In game [V], g11_test disc 21:55:11 / exe 21:55:57:**
+  - The Anims tour "Round 3 (Infermon)" plays all six slots with 0 differences after.
+  - As the partner following the Tamer, he played 0x03 (sleepy save), then 0x04 when the Tamer got far.
+- **Untested:** a real battle (0x24 entry, 0x23 low HP), the treadmill, the field walk 0x02 in real following, and
+  the real bedtime scene.
+- **Pictures:**
+  - In-game sheets: work/out/infe_walk_20261118/sheets/INFE_ingame_*_exe2155.png.
+  - Render sheets with foot trails and gait diagrams: sheets/INFE_*_old_vs_new.png.
+  - Before / after GIFs: work/out/gifs/INFE_{walk,run,slow,sleep}_compare.gif.
+  - Log: notes_j.md.
+- **anim_gif.py, changed by me:**
+  - `--compare DIR` plays each clip as "before" (DIR/<STEM>, e.g. this round's backup/out_species) and "now",
+    with each panel's build date.
+  - Loops repeat to the GIF's length, so loops of different lengths keep moving (agent J's suggestion).
+- **g11_play rebuilt 2026-11-18 [V, me]** (the user, after the GIFs: "looks fucking awesome bro"):
+  - Backup of the 20:46 build: out/g11_play_backup_20261118c/. The user's card1.mcd changed today at 21:19 (they
+    played; md5 9d4f0a91) and is in it.
+  - g3_build 22:03:39-22:06:02, problems 0. The patch differs from g11_test's only in the egg chance. Native: 5 files
+    compiled, 0 failed, 1 warning; exe 22:06:28; anim review 126 slots in 5 parts.
+  - Save check on a copy of the 21:19 cards (the partner on that save is Infermon): the tour "Round 3 (Infermon)"
+    from VBlank 1100. Distances 599 / 1080 / 648 / 1080 from the spot, sleep 0. Infermon was the partner again
+    after, with 0 differences.
+  - The play spot on this save is behind the hospital roof from the camera, so the window shots show little. The
+    Anims page picks a spot in front of the Tamer and doesn't check for scenery.
+- **anim_gif.py, more options (2026-11-18, for the user's "I wanna see all his stationary animations" of Seraphimon):**
+  `--grid N` puts one view per clip, N clips a row; `--fit each` zooms every panel on its own clip; `--title TEXT`.
+  - Seraphimon's GIFs (build 11-16 18:28): work/out/gifs/SERA_field_care.gif (18 slots), SERA_battle.gif (8),
+    SERA_techs.gif (8).
+  - Measured on the same build: 0x1D doesn't move at all; 0x0E-0x12 and 0x17 barely move (51 units, mostly the
+    wings); the battle idle 0x21 barely moves (26).
+  - Under the floor: hit front / back 230 / 212 (as the audit found), 0x15 166, toilet 0x0A 130, sleep 71.
+  - 0x15 and 0x1C start 698 / 789 away from his idle pose.
+  - He is a Mega Cup opponent only, so in play only the battle slots and techs show.
+
+### 30.118 Seraphimon: three field slots redone, a healing finisher (2026-11-18) [agent K + me]
+
+- **The user (2026-11-18), after work/out/gifs/SERA_field_care.gif:**
+  - "2 looks like he is jerking off, 6 looks like the sprite is breaking 12 is breaking, rest are good".
+  - "0x1C should be utilized in his ult animation imo. he jumps up and flashes, and heals himself fully both hp and
+    mp". Asked whether it should still hit: "why would he hit himself with his ult? He hsould just heal lol".
+- **The slots:** all three were Angemon's, retargeted onto his heavier body. New frames files come from
+  work/tools/dw1_sera_fixes.py.
+  - 0x05 happy: Angemon's staff twirl with no staff, so a hand sawed before his hips. Now a cheer: fists up by his
+    head, wings beating twice, a light bounce (49 ticks).
+  - 0x0A toilet: the body sank 130, the cloth went through the floor and the wings tangled. Now a squat with hands
+    on knees and wings still (41).
+  - 0x15: Angemon's get-up from face down, 166 under and a 773 pop. Now a kneel and a spring back into the idle (39).
+  - The checker rates all three "ok". 0x28 / 0x29 are still flagged, as before.
+- **The finisher, G16** (work/tools/g16_heal_finisher_patch_sources.py; g3_build runs it when a species has
+  "finisher_heal"; the type table holds only 208):
+  - In the arena, his finisher is stats.base.moves[3] = Hand of Fate 0x52, slot 0x35. STD_tickEnemyAI fires it when
+    he is free and his gauge is full; the gauge target is 3000 minus his speed.
+  - For his finisher the effect script is skipped, so no shot and no damage. On frame 27 of 0x35, the top of the
+    jump, the hook runs:
+    - fadeFromWhite (12 frames);
+    - the healing items' sparkles;
+    - green +HP / +MP numbers;
+    - HP and MP set to max.
+  - The logic is in src/main/btl.c, with one call each from the arena, field battle and Battle Mode. The arena
+    overlay grew 48 B and still fits (185,876 of 186,368).
+  - Slot 0x35, 71 ticks: from the battle stance, a crouch, a spring up on 0x1C played backwards at 0.4 of its
+    height (about 260 up; at 0.7 the camera lost his upper body), the hover with the flash and his cry, then down
+    on 0x1C and back to the stance.
+  - Shared tools, opt-in: dw1_new_species.py takes a "sound_frames" list in a frames file; test_hooks_game.c gains
+    DW1_STD_LOG, DW1_STD_FINISHER, DW1_STD_FINISHER_PARTNER and DW1_ITEM_AT (test only).
+- **In game [V]** (g11_test disc 23:00:52 / exe 23:02:19, Mega Cup against him, the 11-16 save):
+  - The heal: HP 6122 -> 6820/6820, MP 8605 -> 8920/8920. WarGreymon stays at 8507 / 9587.
+  - In an untouched match he used it once on his own, at HP 129, and went back to full.
+  - Angemon's Hand of Fate still hit for 1685, with no heal.
+  - The F1 Anims part "Seraphimon" plays 0x05 / 0x0A / 0x15 / 0x35.
+  - Sheets: work/out/sera_20261118/sheets/. GIFs: work/out/gifs/SERA_field_fix_20261118.gif,
+    SERA_ult_heal_20261118.gif (renders) and SERA_ingame_ult_heal_g11test_exe2302.gif (footage).
+- **Follow-up checks:**
+  - "[gpu] DrawOTag: more than 0x100000 packets, list loops? Stopped." prints at the arena's exit after any lost
+    match, also with no heal (runs/fu_timeout_noheal), and not after a won one. So it is not G16. Whether retail
+    or the native port causes it is not traced (PLAN).
+  - The 20 "division by zero" lines are retail: tickHealingParticles' `512 / (i * 13 / 4)` with i = 0. A Small
+    Recovery used in the field prints the same (runs/fu_item_field). 20 is the host's log limit.
+  - Three native runs started at once loaded the wrong screen and crashed, so run them one at a time.
+- **Gameplay note:** a time-up decision counts damage from current HP, so a late full heal can win him the decision.
+  The user kept it.
+- **Size:** SERA.MMD 163,510 -> 180,174 (budget 524,288).
+- **Re-apply:** run `py -3.11 -P -E work/tools/dw1_sera_fixes.py work/out/species/SERA work/species`, splice 0x05 /
+  0x0A / 0x15 / 0x35, run `vpet_sprites.py apply ... SERA`, then build. A full rebuild takes them from species.json.
+- **Log:** work/out/sera_20261118/notes_k.md, with backups in backup/.
+
+### 30.119 Diaboromon: eat, sleep, brains, curling throw; no Dynamite Kick; Ice Statue without the spin (2026-11-18) [agent L + me]
+
+- **The user (2026-11-18), after work/out/gifs/DIAB_*.gif:**
+  - "eatingg doesnt look like eating, sleep should put him hands under his head to make it comfy and turn his head
+    :), brians looks weird, 0x1d is just him gliding around?"
+  - "dynamite kick looks bad but then again, i dont think he should be able to kick. So remove the move from his
+    set. ice statue spin looks goofy."
+- **Slots** (new tool work/tools/diab_care_anims.py; frames files work/species/diab_eat_bites, diab_sleep_pillow,
+  diab_brains_chin, diab_curl_throw, diab_ice_statue, diax_ice_statue):
+  - **0x08 eat (51):** he leans in to the food in the Tamer's hand; the game removes it on animFrame 11. Chomps on
+    ticks 21 (the sound cue) and 30, head-and-neck chews (no jaw bone), a swallow, then the idle.
+  - **0x09 sleep (46):** down onto his belly, claws crossed under his chin, head on them turned 36 degrees and
+    tipped 24 onto its cheek. Still from tick 34; the fade starts at 41. The old one slid him 130 back.
+  - **0x16 brains (35):** a claw to the chin, three nods, two taps, idle at both ends (trn_brain.c restarts it
+    every 35 ticks).
+    - Why it looked weird: SkullGreymon's arm tuck put his long right arm behind his back, claws backwards.
+  - **0x1D curling throw (71, root track kept):** kar.c draws the stone at his root - 80 x and doesn't move him
+    itself. He starts on the 0x1C aim pose, crouches, coils (tick 29), lunges (36-40), slides pushing the stone,
+    releases on 45 and ends on the idle at his start.
+  - **Ice Statue:** the model's cast without the body spin (crouch, gather, thrust), strike and sound unchanged.
+    DIAB slot 0x36 (was 0x37) and the boss DIAX's 0x2E (from his 1.5x build).
+- **Dynamite Kick (tech 0x30) removed:**
+  - From DIAB's list in work/species/g4_proposal.json (and G4_DESIGN.md), which also sets the game's per-type move
+    list. Later techs move down one slot: Muscle Charge 0x35 -> 0x34, Ice Statue 0x37 -> 0x36, Dark Shot 0x3B -> 0x3A.
+  - DIAX's list too (safe: his Data Arena record uses 0x2E-0x30).
+  - Save guard in g6_patch_sources.py: on load, an equipped slot that no longer names a tech is cleared and the
+    finisher picked again. It does nothing to valid saves. A learned Dynamite Kick is greyed out on the chart.
+  - The user's cards have no DIAB.
+- **Checker:** DIAB ok/minor/FLAG 25/24/4 -> 29/22/2 (0x09 and 0x1D off FLAG); DIAX 27/22/3 -> 28/21/3.
+- **Sizes:** DIAB.MMD 197,470 -> 197,400, DIAX 199,208 -> 194,304 (budget 262,144). One unused trailing slot each,
+  a copy of Dark Shot.
+- **In game [V]** (g11_test disc 23:18:11 / exe 23:19:03):
+  - The F1 Anims part "Diaboromon" plays all six.
+  - Real eat (Meat put in the Tamer's hand by a test hook) and real sleep.
+  - Pictures: work/out/diab_20261118/ingame/ (png and gif, 3/4 and side). Renders:
+    work/out/gifs/DIAB_{eat,sleep,brains,curl_throw}_before_after.gif, DIAB_ice_statue_{before,after}.gif,
+    DIAX_ice_statue_before_after.gif.
+- **Untested:** the curling minigame itself, brains training at the gym, Ice Statue's effect lining up in a real
+  battle (the boss fight too), and the load guard on a real old-numbering save (none exists).
+- **Re-apply:** see work/out/diab_20261118/notes_l.md (diab_care_anims.py, then the splices, then vpet_sprites).
+  A rebuild from species.json reproduces every changed slot byte for byte. (Corrected 2026-11-19, §30.128: not the
+  whole MMD. The tech-slot shift and 0x07's cry frame exist only in the splices, so DIAB / DIAX are spliced, not
+  rebuilt.)
+
+### 30.120 The review of the other 22 added species, and the user's verdicts (2026-11-19) [me]
+
+- **The GIFs:** work/out/gifs/review_20261118/ (make_review.py; per species 1_field_care, 2_battle, 3_techs with
+  numbered panels), renders of the 11-18 20:35 builds. Megas TRIC SABR WARG INFE MGRU MAGN, Champions FLAM RAID KIWI
+  APEM DOLP, Rookies VEEM GAZI GIZA GOMA CAND FLOR CRAB TAPI DEMI MUSH KERA. Shown group by group; the user named the
+  bad ones by number.
+- **The user (2026-11-19):**
+  - Megas: SaberLeomon "ha open eyes when sleeping. 4 hit front he is gliding back to much in the end for no reason.
+    looks weird. faint animation also eyes open. Howling blaster looks very underwealming. the rest is good." His
+    sleep eyes do close in game (G15, §30.115); only the GIF lacked the eye swap.
+  - Champions: Flamedramon's get-up "very bad, should be like wargraymon"; Flamedramon's and Apemon's faints glide.
+    The rest good.
+  - Rookies: Gomamon "doesnt have a mouth. its just closed all the time. looks a bit uncanny"; Gizamon's hit front
+    broken; Gazimon's hit front, hit back and faint broken; Veemon's Heat Laser odd ("why is he shaking his ass?") and
+    his hits broken; Tapirmon's hits broken, faint eyes open, a glide in his techs; DemiDevimon's hit front broken;
+    Keramon's hits move no torso or head; Crabmon: "honestly, just remove crabmon entirely". The rest good.
+  - And on all of them: "the mouths of all models are very stiff".
+- **Who took what** (logs in work/out/<topic>_20261119/, one shared BUILD_LOCK, g11_test only): M jaws (§30.121), N
+  painted mouths (§30.122), O SaberLeomon and the faint eyes (§30.123), P faint glides, Flamedramon's get-up, Gazimon
+  / Gizamon (§30.124), Q the other Rookies (§30.125), R Crabmon (§30.126), S and U the falls (§30.127), T the
+  builder's leftovers and the rebuild (§30.128).
+- **Approved during the day:** "Jaws look good"; Gomamon's painted frames "looks good"; the Gomamon / Mushroomon GIFs
+  "looks good on both!"; Floramon, Candlemon, Apemon "rest is good"; DemiDevimon's second design "Use the split grin";
+  the falls "looks great".
+- **Seraphimon and Diaboromon (§30.118-30.119):** the user on Diaboromon's 11-18 fixes: "Good to go". Both are
+  approved and go into g11_play with the next rebuild.
+- **Status:** everything in §30.121-30.128 is on g11_test only. g11_play has not been rebuilt today.
+
+### 30.121 Jaws that move: a mouth pass for the 15 jawed species (2026-11-19) [agent M + me]
+
+- **The user (2026-11-19):** "the mouths of all models are very stiff." After the GIFs: "Jaws look good".
+- **The jaws [V, close-up renders with the jaw turned through a range, tools/jaw_open_sheet.py]:** VEEM TRIC MGRU MAGN
+  FLAM DOLP RAID KIWI TAPI KERA (the lip) INFE GAZI GIZA SABR, and WARG's helmet b21 over his lower face b22 (lifting
+  it opens the mouth; kept modest). Every jaw opens about its own local X, so one channel (rx) carries it.
+  - The survey (survey/jaw_scan.py: each head's child bones and their turn per slot; jaw_sheet_a-c.png) guessed the
+    head wrong for GAZI (jaw b2 on b1), GIZA (b18 on b17) and SABR (b3 on b23).
+  - CRAB's mouth floor (b23, a sibling of the face b22) works through a sibling mode, but was dropped with Crabmon
+    (§30.126).
+- **Why they were stiff or wrong:** of the retail templates only Agumon, Gabumon, Betamon, Tyrannomon and Megadramon
+  have a hinge jaw (tools/tmpl_jaws.py). The retarget moved the new jaws as some other template bone: Tapirmon's spun
+  369 degrees in a hit and went to -86 in his sleep, Kiwimon's beak closed 41 past shut in the toilet,
+  MetalGarurumon's sleep opened it 74. So only species with "template_jaw" (VEEM with Agumon's jaw, MAGN with
+  Megadramon's) keep a template slot's jaw turn; everywhere else the pass ignores it.
+- **The mechanism: new work/tools/species_mouth.py**, run by dw1_new_species.py --mouth (build_species_batch.py passes
+  species.json "mouth"):
+  - Each slot's final frames get the jaw's rx = shut + wide x opening, with ry / rz held at the idle's.
+  - The opening curve comes from the slot's class (eat, cheer, hit, sleep ...: the header of species_mouth.py), its
+    sound cues and its own jaw motion. A DW2 / glTF clip's opening counts from shut, a frames file's from its first
+    frame, and may go to 2 x wide (MetalGarurumon's and Triceramon's casts open 78 degrees in DW2).
+  - Curves are simplified (Douglas-Peucker, 0.03 of wide), so each corner costs one 6-byte key.
+  - Slots that played identical frames before the pass get one class, so shared animations stay shared. Without that,
+    Veemon grew 2.7 KB and Raidramon's tolerance went x4 -> x5.
+  - A faint's last 3 ticks ease to exactly the get-up's start (SLACK 0.3).
+  - Shut / wide per species: species.json "mouth" (tools/mouth_cfg.py, mouth_table.txt). After the first GIFs: TRIC
+    -150 / 560 (his palate showed at -50), GAZI -140 / 580.
+- **Also changed:** dw1_new_species.py (--mouth, --slot-tol), species_slot_splice.py, anim_gif.py --focus BONE / mouth
+  / jaw[:R] (a close-up on the jaw), and dw1_mgru_hits.py SHOVE now also for MGRU and RAID (agent O's no-glide hits,
+  §30.123: 0x28 240 back by tick 10, 0x29 340 forward by tick 11, where Garurumon's 460 / 700 glided to the end).
+- **Checks [V]:**
+  - A rebuild with no changes reproduces every live MMD (KERA and INFE in blob order only).
+  - tools/cmp_nonjaw.py: against the backups only the jaw differs, apart from the slots other agents changed.
+  - Faint -> get-up seam 0.0 where P's files are; the others kept the builder's own get-up pop (TRIC 28 ... MAGN 78),
+    fixed later by T (§30.128).
+- **Sizes (all 15 rebuilt 17:49-17:51):** no max_mmd raised, no slot_tol used; every PS1-budget species still fits
+  100,352 at its old step or a finer one. VEEM 100,190 -> 98,122 (x6 -> x5: Q's frames freed room), GAZI 97,762 ->
+  96,058, FLAM 97,854 -> 100,078 (the fullest). Later builds changed these (§30.128).
+- **Builds:** g11_test at 17:09-17:16: the first g3_build failed ("APEM.MMD does not read back": agent P spliced APEM
+  during it), the second gave disc 17:14:55, exe 17:16:11. Round 2: disc 17:53:45, exe 17:54:33, problems 0, 0
+  warnings.
+- **In game [V]** (hidden runs on copies of the 11-16 save): Dolphmon's mouth opens and shuts on the chews of a real
+  meal (Meat poked into the Tamer's hand; ingame/DOLP_eat_ingame_g11test_exe1716.png); Veemon and Keramon eat and
+  sleep; Gazimon refused the Meat (his 0x0D); Mega Cup matches against MetalGarurumon, Magnadramon and SaberLeomon
+  played every slot with no crash.
+- **Incident:** at 17:47 M's chain deleted N's BUILD_LOCK (its rm ran after a failed lock test); re-created at once.
+  Builds since go through work/out/mouth_20261119/locked.sh (noclobber; removes only its own lock).
+- **GIFs (renders):** work/out/mouth_20261119/gifs/<STEM>_mouth.gif (close-up: eat, happy, scold, victory, hit, sleep,
+  idle, first and last tech), MGRU_hits.gif, RAID_hits.gif; 214 MB. make_mouth_gifs.py remakes them.
+- **Log:** work/out/mouth_20261119/notes_m.md. Backups: backup_tools/ there and
+  work/out/backup_species_20261119_mouth/.
+
+### 30.122 Painted mouths for the jawless six: G17; the split jaw rejected (2026-11-19) [agent N + me]
+
+- **The user (2026-11-19):** "gomamon doesnt have a mouth. its just closed all the time. looks a bit uncanny." On the
+  split-jaw prototype: "gomamon looks absolutely cursed". On the painted frames: "looks good"; the Gomamon /
+  Mushroomon GIFs: "looks good on both!"; the stills of the next four: "demimon mouth doesnt work, teeth looks odd.
+  rest is good". DemiDevimon's second design: "Use the split grin".
+- **The faces [V]:** APEM GOMA CAND FLOR DEMI MUSH have only a mouth painted in the face texture
+  (survey/face_<STEM>.png). Retail paints mouths the same way, with MoveImage frames by anim op 0x3 in every animation
+  (Koromon, Tsunomon, Patamon, Palmon ...). Of the templates, Palmon (FLOR, MUSH) has closed / open frames and Patamon
+  (DEMI) five; Ogremon, Biyomon and Penguinmon swap only the eyes.
+- **(a) A split mesh on Gomamon, rejected:** tools/jaw_split.py cut the face along the painted smile and a hinge plane
+  into a new jaw object on a new bone 14, with caps and fangs (MMD +3,582).
+  - Why it read as cursed (N's view): the whole lower face dropped as one rigid slab on a cartoon face with no jaw
+    line (a ventriloquist's dummy); it was open at rest, so a pink band split muzzle from chin; there were side seams
+    past the mouth corners; and the opening was a flat wedge, not the round drawn mouth of his art.
+  - Lesson: a geometric jaw only where the model has a snout and a jaw line (M's species); painted faces get painted
+    mouths.
+- **(b) Painted frames: G17, new work/tools/g17_mouth_frames_patch_sources.py**, run by g3_build after G15 when
+  species.json has "mouth_frames":
+  - startAnimation, any slot of an added type with mouth data: copies the slot's start frame onto the face rect
+    (MoveImage), from the entity's own texture position, so NPC copies work too.
+  - tickAnimation: a per-slot event list (u16: frame | frame id << 12) is scanned for the current animFrame, so loops
+    replay with no extra state.
+  - Why C and not retail's ops: g3_build strips every texmove op of the added species, a re-splice would lose them,
+    and several MMDs have under 2.3 KB left (G15's reasons).
+  - The first try kept the frame in a static global. The PS1 link discards anim.c's .sbss, so P's 17:20 build failed;
+    fixed with no global.
+  - It refuses frames changed since they were recorded (crc), and a build JSON without the record when species.json
+    asks for one.
+- **Tools:** new work/tools/mouth_frames_paint.py (the painters for GOMA MUSH CAND APEM FLOR, ported from the
+  prototypes with identical output [V]) and work/tools/species_mouth_frames.py apply / check / plan (frames into free
+  texels, the default face, palette entries, the record with crc, the schedule). build_species_batch.py runs it after
+  species_eyes and before vpet_sprites, and vpet_sprites keeps off its rects.
+- **Timing:** "profile", the same rules for all (closed in sleep and toilet; sad in scold, unhappy and sick; flaps on
+  laughs and voice cues; eat snaps shut on each bite; a cry on hits; slack in the faint), or "retail" (MUSH: Palmon's
+  own ops, re-timed where slot lengths differ).
+- **Per species** (frames in the TIM's free texels, MMDs untouched, V-pet spots unchanged, species_eyes check ok [V]):
+  - GOMA: default open (his grin); open / half / closed / sad, 4 x 20 x 26; 4 entries of palette row 4 repainted (no
+    texel outside the face uses them [V]).
+  - MUSH: default closed; 3 frames 24 x 18; retail timing.
+  - CAND: default open; 3 x 40 x 23. His face is sampled by palette rows 2 and 0, which is allowed when every changed
+    texel shows alike in both.
+  - FLOR: default closed; the rect cut to 16 x 9; four pale entries of row 1 became the mouth's reds.
+  - APEM: default closed (his grimace); half and open are a roar in row 4's own dark red.
+  - DEMI: the first design (upper teeth over a dark mouth) rejected. The v2 split grin (the upper teeth stay, a
+    lens-shaped dark red mouth with a tongue, a flipped lower row of teeth drops; stills/DEMI_tex_frames_v2.png) is
+    approved. N did not port it; it is in agent T's last round (§30.128).
+- **Builds (g11_test under the lock, problems 0 each):** build 1 17:24-17:28 (GOMA, MUSH), build 3 17:41-17:44, build
+  4 17:46-17:49 (G17 for 5 types: 16 frames, 116 slot entries, 464 events). The PS1 exe went 819,200 (11-18) ->
+  821,248 -> 823,296 B, +2 sectors (G17's tables about 1.8 KB, its code about 0.5 KB).
+- **In game [V]** (the face rect read from VRAM per tick, tools/mouth_vram.py): across the five species the idle, eat
+  chomps, sleep (closed, with G15's eyes), happy, scold, hits, faint and techs showed the planned frames, and every
+  texel outside the face and eye rects matched the TIM. Picture: stills/GOMA_ingame_b1749.png.
+- **Re-apply** after anything that rewrites a TIM (or species_eyes apply alone): `python -P -E
+  work/tools/species_mouth_frames.py apply work/out/species work/species/species.json STEM`, then vpet_sprites apply.
+  species_eyes doesn't know the mouth rects, so the mouth apply goes after it, as in the batch.
+- **Files:** work/out/mouth_jawless_20261119/notes_n.md, proto/, stills/, gifs/ (GOMA_jaw_before_after.gif, GOMA_tex /
+  MUSH_tex_before_after.gif; 21 MB). Backups: work/out/backup_species_20261119_mouth_tex/.
+
+### 30.123 SaberLeomon: hits without the glide, a new Howling Blaster; the eyes close in the faint (2026-11-19) [agent O + me]
+
+- **The user (2026-11-19):** "saberleomon ha open eyes when sleeping. 4 hit front he is gliding back to much in the
+  end for no reason. looks weird. faint animation also eyes open. Howling blaster looks very underwealming. the rest
+  is good."
+- **Sleep eyes:** they already close in game (G15). The GIF had no eye frames because anim_gif drew none. New
+  work/tools/anim_eyes.py, called from anim_gif.py (2 lines), paints the G15 frames on their ticks.
+  ANIM_EYES_RULES="DIR=none|sleep|sleep,faint;..." renders an older eye code for before / after GIFs.
+- **Faint eyes, for all 26 types with "sleep_eyes":**
+  - species_eyes.faint_ticks finds the face (the centroid of the vertices that sample a face rect) and follows its
+    height through 0x2B: half-closed a quarter of the way down, shut within 10 % of rest. So the timing is measured
+    per faint, not fixed.
+  - G15: DW12_EYE_TYPES[n][6] (half and shut ticks for the faint added); the tick hook runs for 0x2B too. The eyes
+    stay shut until the next startAnimation (the get-up).
+  - g15 computes the timing at build time, so no species dir changed for it.
+  - The first build failed: g3_build runs the patch scripts in an isolated Python with no numpy, so faint_ticks was
+    rewritten stdlib-only.
+- **Hits 0x28 / 0x29:** Garurumon's knock-back root kept going 200-300 units after the body had settled (0x29: -16 a
+  tick to -700 at t40, with the feet planted). dw1_mgru_hits.py SHOVE: 0x28 240 back by tick 10, 0x29 340 forward by
+  tick 11, then still; JAW: bone 3 opens 24 degrees on the impact. MGRU / RAID had the same root byte for byte; M
+  added them (§30.121). SABR 0x28 later became a fall (§30.127); 0x29 keeps the shove.
+- **Howling Blaster 0x3A: new work/tools/sabr_howling.py** -> work/species/sabr_howling_blaster.frames.json (tol 36 /
+  6). Garurumon's 0x39 timing is kept (49 frames, cues on 3 and 21; EFE block 64 sounds on 21 and puffs breath at bone
+  4 from 21 to 41): an inhale, the jaw wide from 21, a thrust spread over ticks 16-24 (18-20 popped in the checker),
+  the blast pose held to 40. Checker 0x3A FLAG -> ok.
+- **Size:** SABR.MMD 98,500 -> 99,320 (of 100,352); TIM unchanged.
+- **In game [V]** (M's g11_test 17:16 and R's 17:20; face states from VRAM): the faint goes half, then closed, held
+  past the slot's end, open at the next slot; the sleep is unchanged; Tapirmon's faint too. In a Mega Cup he faints
+  and stays closed through WarGreymon's victory. F1 Anims: 0x28 ends 239 from its spot, 0x29 339, 0x3A 0.
+- **Not reached:** a whole Howling Blaster in a real fight. WarGreymon's hit cancels it 18 VBlanks in, as retail does.
+- **Open:** no verdict from the user on the new Howling Blaster yet. The enemy's eye frames stored in his model file
+  (LoadImage from the loaded MMD) were checked on the native port only, not on PS1.
+- **GIFs (renders):** work/out/sabr_20261119/gifs/: SABR_hits_before_now, SABR_howling_blaster_before_now (+ _head),
+  SABR_sleep_faint_eyes_before_now, VEEM / CAND / TAPI / KURA _faint_eyes_before_now.
+- **Log:** work/out/sabr_20261119/notes_o.md. Backup: work/out/backup_species_20261119_sabr/.
+
+### 30.124 Faints without the slide; Flamedramon's get-up from WarGreymon's; Gazimon's and Gizamon's hits and faint (2026-11-19) [agent P + me]
+
+- **The user (2026-11-19):** Flamedramon's get-up "very bad, should be like wargraymon"; Flamedramon's and Apemon's
+  faints glide; Gazimon's hit front, hit back and faint and Gizamon's hit front broken.
+- **Why the faints glide [V]:** the "fall:22" body motion is DW2's knock-down, timed to the template's drop, but the
+  root is the template's own, tick for tick. FLAM (Tyrannomon's root) travels 230 over t0-22 while he is down from
+  t12: 130 units slid lying down. APEM (Ogremon's) slides 113 after landing. The templates' roots went the way their
+  own bodies fell, but DW2's knock-down puts these on their backs, so they flew toward the hitter. FLAM's get-up also
+  kept Tyrannomon's root: his feet travelled about 325 back along the floor.
+- **The fix (new work/tools/getup_faint_fixes.py: audit / faint / getup / keep / collapse):** knock-back only while
+  falling, from take-off to the landing tick, then still; always backward (+z, away from the hitter); the template's
+  distance, capped at 0.45 x the stance height (FLAM 190, APEM 167, GIZA 100, VEEM 121, SERA 79). 0 for the glTF
+  species whose faint is a collapse on the spot (DIAB, DIAX, INFE: the template's root slid them 105-148 after they
+  were down).
+- **Flamedramon's get-up:** WarGreymon's 0x2C carried over (30 ticks: sit up, legs up, kip forward onto the feet; no
+  flip), from the faint's last pose, feet planted from t14. It is also slot 0x15 (the template shares one get-up).
+- **Gazimon / Gizamon:** hit recoils from new work/tools/hit_recoils.py (tip back about the hind toes, or forward
+  about the front toes, with a short shove), later replaced by S's falls except GIZA 0x29 (§30.127). gazi_faint is a
+  collapse onto his side and gazi_getup the same played back; giza_faint changes only the root; giza_getup is eased
+  from the faint and set on its floor (the builder had started DW2's get-up 76 above it).
+- **Also spliced:** SERA 0x2B / 0x2C, DIAB and DIAX 0x2B (no slide). INFE's and VEEM's files went in with later
+  rebuilds.
+- **Seen, not changed:** the builder's get-ups start 14-78 above the faint's last pose (GIZA 78, MAGN 78, KIWI 50,
+  GOMA 48, RAID 43 ...). P fixed it where P made a get-up file; T fixed the rest (§30.128).
+- **Audit [V]:** the table of all 24 is in notes_p.md (landing tick, root and floor slide after it, the get-up's start
+  pop). After the fix the root after landing is 0-1 for FLAM APEM GIZA VEEM SERA DIAB DIAX INFE GAZI.
+- **Sizes:** APEM 98,824 -> 98,678, SERA 180,174 -> 179,744, DIAB 197,400 -> 197,238, DIAX 194,304 -> 194,134. FLAM,
+  GAZI and GIZA went in with M's rebuild (FLAM 100,078 of 100,352 at x4; GAZI x2.5 -> x1.5).
+- **In game [V]** (N's g11_test 17:27 / 17:28, F1 Anims): APEM 0x2B ends 166 from its spot (the knock-back), 0x2C 24;
+  DIAB / DIAX 0x2B 0; SERA 0x2B 78. Sheets:
+  work/out/getup_20261119/ingame_{APEM,SERA,DIAB}_faint_getup_g11test_disc1727_exe1728.png.
+- **Incident:** P's first APEM splice (16:59:54) rewrote APEM.MMD during O's lock, and O's g3_build failed its
+  read-back. P's splices since were done under the lock.
+- **Files:** frames files in work/species/ (flam_faint, flam_getup, apem_faint, apem_getup, gazi_*, giza_*,
+  sera_faint_noslide, sera_getup_kept, diab / diax / infe / veem_faint_noslide, veem_getup_kept); GIFs
+  work/out/getup_20261119/gifs/; backups work/out/backup_species_20261119_getup/. Log: notes_p.md.
+
+### 30.125 The Rookies: Veemon's Heat Laser, Tapirmon's tech hops, recoils for Veemon, Tapirmon, Keramon, DemiDevimon (2026-11-19) [agent Q + me]
+
+- **The user (2026-11-19):** "veemon heat laser is very odd. he should produce a wide laser covering the map, so why
+  is he shaking his ass? veemon hit front and back are brokemn. ... Tapirimon hit fron acnd back broken, ... and he
+  glides in almost all techs. demidevimon hit front is broken. keramon hit front and back, hit torso and head are
+  competely normal, doesnt rotate at all which looks very odd that they dont fall down like all other digimon in the
+  game."
+- **What was wrong [V, renders of the 11-18 builds]:**
+  - VEEM 0x28 / 0x29: Agumon's knock-downs retargeted: legs 73 / 31 under the floor, the root gliding 380 / 300.
+  - VEEM 0x32 Heat Laser: DW2 cast clip 60 turns him round to show his back and back again (the "ass shaking").
+  - TAPI 0x28 / 0x29: Elecmon's flip-overs spin him with the smoke legs over his back. TAPI's techs: DW2 cast clips
+    that stand still on Elecmon's leaping root, so the feet skate.
+  - KERA 0x28 / 0x29 and DEMI 0x28: only the root moved (back and forth along the floor), or Patamon's jerky
+    knock-down.
+- **Heat Laser's effect [V, EFEDAT.EFE tech 5 disassembled, battle_effect.c / efe.c]:** on frame 21 it reads the
+  caster's anchor (Agumon's bone 3 plus an offset) and starts two expanding orange flashes, 35 ticks each: that is the
+  "wide laser covering the map". It hits every enemy from about frame 36. The effect frame is the animation frame
+  (calibrated on Muscle Charge and Sonic Jab).
+- **The new 0x32 (veem_heat_laser):** 41 ticks, Greymon's length for this effect, so the firing pose lasts to the hit
+  (Agumon's 31 would recoil 5 ticks before it). Charge t0-9, fire t9-11 (mouth 0.9 wide), held to t34 with a sweep of
+  the upper body through the flash and the hit, a recoil, the stance on t40, feet planted. His anchor b3 hangs from
+  his left shoulder, so the file turns it with the head; an arm pose would move the flash.
+- **Hits:** recoils on the feet from the battle stance, a 0.45 x height shove easing out by tick 9-11, nothing under
+  the floor. DEMI's was spliced live (98,126 -> 97,344 B). All were replaced by S's falls (§30.127).
+- **Techs as hops:** Tapirmon's 0x2E 0x2F 0x31 0x32 0x33 0x35 and Gizamon's 0x33. Each run of root travel became a
+  hop: the template's path kept in the air, the body lifted on a parabola and pitched, the legs tucked; tol 12 / 2 (at
+  x1 TAPI went over budget). TAPI's glides of 131-522 units dropped to 0-72; GIZA's 0x33 (350 units in two ticks with
+  his feet on the floor) became a hop 95 high.
+- **Left:** VEEM 0x31 and GAZI 0x33 (Fire Tower) glide too, but scale bones 20 / 52 %, which a frames file couldn't
+  hold then. T added that (§30.128).
+- **Tool: new work/tools/rookie_fixes.py** (`py -3.11 -P -E work/tools/rookie_fixes.py work/out/species work/species`,
+  plus `giza_techs`). A re-run reproduces every file byte for byte [V].
+- **Checks [V]:** species_anim_check: VEEM 0x32 minor (sinks 38, slide 282) -> ok; TAPI's totals 11/27/5 -> 18/21/4.
+  VEEM 100,190 -> about 94,850 B before the mouth pass.
+- **In game [V]** (N's g11_test 17:27 / 17:28): DemiDevimon's 0x28 on the F1 Anims page, 51 frames, 165 from its spot.
+- **Open (Q's list):** retail hits are knock-downs, these were recoils: answered by the falls (§30.127). Seen, not
+  Q's: KERA 0x35 FLAG (pops), VEEM 0x2F / 0x35 sinks (T fixed them), GIZA 0x33's own clip sinks 44 at t28, GAZI's
+  stance stands 21 under the floor.
+- **Files:** work/species/ veem_hit_front / back, veem_heat_laser, tapi_hit_*, tapi_tech_*, kera_recoil_*,
+  demi_hit_front, giza_tech_33; GIFs work/out/rookie_fix_20261119/gifs/; backup
+  work/out/backup_species_20261119_rookie/. Log: notes_q.md.
+
+### 30.126 Crabmon retired: type 189 a hidden stub, a saved Crabmon loads as Penguinmon (2026-11-19) [agent R + me]
+
+- **The user (2026-11-19), after Crabmon's review GIFs:** "honestly, just remove crabmon entirely."
+- **Why a stub and not a deletion:** g3_build numbers species.json's species by list place (181 + index). Dropping
+  CRAB (index 8) would renumber 190-210 (KIWI ... KURA), and saves, the cups, the Mega Cup pool, G10 / G11 and the
+  test hooks use those numbers.
+- **species.json CRAB:** "hidden": true, "retired_to": 57 and a "_retired" note; the rest kept, so the stub still
+  builds from work/out/species/CRAB (not rebuilt). Hidden means no test item, no chart box, no cup, no library page,
+  and getFreshEvolutionTarget -1.
+- **The tree:** g4_proposal.json moves Crabmon from "new" to "retired" and drops him from Tsunomon's list;
+  G4_DESIGN.md re-rendered (0 problems). Tsunomon's heavy MP / Defense / Brains band (weight 20-30) now goes to
+  Penguinmon by DW1's own rule; no requirement row changed. evo_aim: only Crabmon's 4 rows go; Rookie -> Champion 84
+  -> 80 paths, all at 90 %+. Offered instead: every heavy Tsunomon to Gizamon.
+- **The load guard (g3_patch_sources.py, "retired species"):** at the top of loadSavegame (main_menu.c), a saved
+  partner of type 189 becomes type 57. His equipped techs follow their id into Penguinmon's list (0x21, 0x23 and 0x42
+  have none and drop), a lost finisher is picked again, then G6's guards run.
+- **Other edits:** anim_review.json (79 entries, 132 slots), make_review.py, library_dws.py (it would KeyError) and
+  the four library scripts that named him, regenerated (LIBROOKIE, LIBCHAMPA, LIBCHAMPB, GABUDAY); g3_build.py's
+  items.lua (item = 0x47 + k for the k-th non-hidden type: it was already off for Kuramon).
+- **Saves [V]:** the user's g11_play cards (copied, read only) and every card copy under work/out hold no Crabmon
+  partner, registration or raised flag.
+- **Build:** g11_test disc 17:19:00, exe 17:20:16, problems 0, "type 189 retired: a saved partner loads as type 57".
+  The chart has 86 boxes (was 87).
+- **In game [V]:** the user's save loads as before (Infermon). A crafted save with a type-189 partner (cards_crafted/)
+  loads as Penguinmon with the expected tech slots (32 31 30 35). A Tsunomon at weight 25 with MP / Defense / Brains
+  highest evolves into Penguinmon in the game's own scene. Sheets: sheet_*_exe1720.png.
+- **Open:** the F1 test menu still lists Crabmon ("Evolve into", Anims page). Battle Mode registrations of a Crabmon
+  are not converted (they load the stub). The disc still carries CRAB.MMD and his texture.
+- **Log:** work/out/crab_removal_20261119/notes_r.md. Backups: work/out/backup_species_20261119_crab/ and backup/
+  there.
+
+### 30.127 Hits that fall down like the original, after a bad measurement of mine (2026-11-19) [agents S, U + me]
+
+- **The user (2026-11-19):** "I feel like some of the hit back and front arent really falling down. A clean hit should
+  always make the digimon fall, or? That's how it is in the original game."
+- **My mistake:** I measured the retail templates with work/out/hits_original_20261119/retail_hit_falls.py. It played
+  the slots with `dw1_anim.play(..., keep_root=False)`, which returns bones 1..n-1, and read `fr[b]` as bone b, so
+  every bone took its child's values (the stance heights too: Agumon 147 instead of 253). My table showed about half
+  the templates flinching, and the user picked "Like the original" on it.
+- **Agent S found it [V]:** fixed in place (`fr[b - 1]`) and regenerated retail_hit_falls.txt. 128 of 140 retail types
+  tilt over 60 degrees for 4+ ticks in 0x28: almost every template falls. S added the whole mesh's tilt (Kabsch fit)
+  and the lowest centroid share, and took the classes from side-view render sheets, because the tilt underrates round
+  bodies and raised tails. So "like the original" means falls, which is what the user asked for first.
+- **Kept, as their templates:** TRIC (Monochromon rears: a stagger), GIZA 0x29 (Betamon flinches), RAID / SABR / MGRU
+  0x29 (Garurumon staggers; they keep O's shove).
+- **The falls: new work/tools/hit_falls.py** (`py -3.11 -P -E work/tools/hit_falls.py make STEM [SLOT ...]`) makes
+  work/species/<stem>_fall_front / _fall_back .frames.json from the build's battle stance. Nothing is retargeted; the
+  template's length is kept.
+  - The body turns as one piece about the pelvis and is set down with its lowest trunk or head point on the floor.
+  - Legs by two-bone IK: thrown up in the air, then planted on the stance's own foot spots from the landing (knees up
+    on the back, stretched on the belly), so the get-up ends on the stance's feet.
+  - Arms, head and tail are flung on the impact, then rest. A part under the floor is turned about its own joint just
+    enough.
+  - Root: a knock-back of 0.6 x the stance height, easing to a stop on the landing tick (8), then still; capped at the
+    template's own travel (WARG 100, MAGN 200, DIAX 500).
+  - Timing (41 ticks): impact t3-4, landing t8, bounce t10, lying, push up, crouch, the stance from 3 ticks before the
+    end. Frame 0 and the end are exactly the stance.
+  - Bipeds fall onto the back (0x28) or the belly (0x29). Hovering species (CAND DEMI MAGN DOLP) drop to the ground
+    and rise back to the hover.
+  - Four-legged species and six-legged INFE roll onto the side for 0x28 (110 degrees, GIZA 135) and flop for 0x29
+    (legs fold, belly drops). Their backs are reachable only by a flip over (as Betamon, Penguinmon and Whamon do),
+    and the user doesn't want flips.
+  - Some stances stand in the ground (GAZI's front feet 21, SERA 11 ...). Lying, they rest on y 0.
+- **TRIC / GIZA 0x29 without the glide** (hit_falls.py deglide): the body kept tick for tick; the root a 0.45 x height
+  shove only on ticks off the floor (TRIC 652 -> 191, GIZA 150 -> 106).
+- **species.json:** slot_frames 0x28 / 0x29 -> the fall files for VEEM GAZI GOMA CAND FLOR TAPI DEMI MUSH KERA FLAM
+  KIWI APEM DOLP WARG INFE MAGN SERA DIAB DIAX; 0x28 only for GIZA RAID SABR MGRU; the noglide files for TRIC and GIZA
+  0x29. The replaced files stay on disk.
+- **Size:** a fall costs 1.3-4.3 KB a slot (the recoils 0.8-1.2). PS1-budget files carry their own "tol" (40 / 6;
+  VEEM, RAID 56 / 9; SABR 48 / 8), so the builder needn't coarsen other slots.
+- **The pops:** after T's 20:15 rebuild the checker flagged one-tick pops and 150-174 degree turns in VEEM 0x29, GOMA
+  0x28, FLOR 0x29, KIWI 0x29, APEM 0x29, MUSH 0x28 / 0x29, WARG 0x28 / 0x29 (plus a 372 knock-back) and DIAB / DIAX
+  0x29. S fixed GOMA 0x28 and MAGN 0x28 (its knock-back capped); agent U did the other ten.
+  - Causes [V]: the push-up lifted the planted feet with the chest; the pelvis sat on the floor and popped up again,
+    closer to the feet than the leg folds, so knees splayed; the IK twist carried from tick to tick gathered about 200
+    degrees and unwound in the 5-tick rise; the legs went from thrown to planted in 2 ticks at the belly landing;
+    KIWI's backward knees were forced forward.
+  - Fixes in hit_falls.py, behind per-slot keys that only U's ten slots set (the POPFIX table): the trunk on the floor
+    before the legs are solved, the hip kept beyond the leg's fold reach, no lift from the hands, the stance's twist
+    blended in while lying, KIWI's own knee side, a despike pass (smoothing only where a bone turns over 36-38 degrees
+    in a tick or a vertex spikes) with a floor repair, and VEEM's encoded depth compensated for his coarse tol.
+    Per-slot tol: VEEM 0x29 44 / 6, APEM 0x29 10 / 2.
+  - Result [V, the slots as the game plays them]: at most 34.7-38 degrees a tick (was up to 178), no vertex spikes, no
+    flips, start and end on the stance (0.0), the root still from tick 8. Checker ok, minor for KIWI 0x29 and WARG
+    0x28 (the rigid fall's pelvis offset). make is byte-identical to S's version for every other slot.
+  - MMD with the new blobs swapped in memory into the 20:15 builds: VEEM 100,284 (68 B left), KIWI 100,126, APEM
+    100,186 (of 100,352).
+- **The user, after the GIFs:** "looks great", side falls of the four- and six-legged species included.
+- **In game [V]** (T's g11_test of 20:19, with S's first files): in a Mega Cup against Magnadramon, WarGreymon is
+  thrown onto his back and gets up, and goes down on his belly and gets up
+  (work/out/cleanup_20261119/ingame_cup_magn_falls_exe2019.png). The F1 Anims page plays KIWI's falls (206 from the
+  spot). U's files are not in a build yet (T's last round, §30.128).
+- **Open:**
+  - VEEM 0x28 (made by S's older tool): bone 8 turns 132 degrees in one tick (t30). The POPFIX keys should fix it, but
+    VEEM has only 68 B left.
+  - VEEM 0x29 floats up to 4.4 units while lying (the depth compensation).
+  - Garurumon's 0x29 stagger (he sits back on his haunches) not redone for RAID / SABR / MGRU.
+  - If a rebuild changes a 0x21 stance, re-run hit_falls.py make STEM. The builder catches only a skeleton mismatch.
+- **Files:** logs work/out/hits_original_20261119/notes_s.md, notes_u.md; popcheck.py there. GIFs (renders):
+  gifs/<STEM>_hits_retail_before_after.gif (retail template, before, after; 23 plus 2 noglide, 25 MB) and gifs_popfix/
+  (U's 10, 17 MB). replaced_20261119/: the files U replaced and S's version of the tool; wip_pops_20261119/: S's
+  unfinished candidates.
+
+### 30.128 The builder's leftovers: no get-up pop, per-tick scale, techs on the floor; the rebuild (2026-11-19) [agent T + me]
+
+- **The get-up pop [V, a debug copy of the builder]:** ground_clamp lifts each frame by the largest need within 2
+  frames, averaged. On the get-up's tick 0 (the faint's last pose, on the floor) the need is 0 but the lift was 13-78
+  (MAGN 77.8, KIWI 49.4, GOMA 47.7, RAID 42.7 ...), spilled back from the rising ticks, where DW2's lying pose sinks
+  40-140 under the floor. The same spill lifted the end 1-7 above the stance, so the stance popped down after.
+  - Fix in dw1_new_species.py: ground_clamp(pin=True) for "rise:" slots. The first and last frames keep their own need
+    (0), and the lift eases in and out over PIN_TICKS = 6 (4 tried: 6 halves the float on ticks 1-3). FloorPass gets
+    pin_start for rise slots too, as a safety.
+  - Seen, not changed: the faint 0x2B starts a little lifted too (SABR 8.5, TAPI 6.6). Left so 0x2B stays
+    byte-identical.
+- **scale_frames:** a frames file may carry a per-tick, per-bone [sx, sy, sz] (slot_frames_blob); a constant "scale"
+  works as before. rookie_fixes.py keep_scale makes veem_tech_31 and gazi_tech_33 (Fire Tower) as hops with the slot's
+  own scale.
+- **techs_by_dw2:** standard_moveset floor_dw2 {"0x91": ["0x2f", "0x30", "0x35"]} gives those tech slots the floor
+  pass, with TECH_FLOOR_SMOOTH (0, 1) (the walks' (2, 2) floated his jump kick 30 units for 4 ticks after the
+  landing). VEEM 0x2F / 0x30 / 0x35 sank 36-47 units, now at most 18. Listing only 0x35 split a shared blob and pushed
+  VEEM to x6.
+- **anim_gif.py:** a CLIP "0x2b+0x2c" plays slots one after another in one panel, the root carried on and the eyes per
+  slot, so the faint -> get-up seam shows.
+- **tools/splice_slots.py STEM:SLOTS:** splices from species.json's slot_frames with a budget check. A splice equals
+  what a rebuild gives [V].
+- **Rebuild 20:12:45-20:15:21** (rebuild.sh under the lock; backups in work/out/backup_species_20261119_cleanup/):
+  build_species_batch for 22 species (eyes, mouth frames and V-pet re-applied by it); DIAB and DIAX spliced, not
+  rebuilt; CRAB not rebuilt.
+  - Why DIAB / DIAX can't be rebuilt from species.json [V, a scratch rebuild against live]: removing Dynamite Kick
+    shifted their tech slots one down, so live has an extra slot (DIAB 0x3B, DIAX 0x3C), and 0x07's cry is on frame 13
+    where a rebuild puts it on 16.
+  - [V] every rebuilt MMD byte-identical to the scratch build T had checked; TIMs and V-pet records unchanged;
+    species_eyes check 21 ok, species_mouth_frames check 5 ok. Against before, only 0x2C / 0x15 of the pop species,
+    VEEM's and GAZI's tech slots and S's falls differ (APEM's techs went x4 -> x3: the falls freed room).
+  - MMD at 20:15 (PS1 budget 100,352): APEM 100,304, VEEM 100,252, RAID 100,078, SABR 99,956, FLAM 99,834, KIWI
+    99,680, TRIC 99,158. Native budgets: INFE 271,028, DIAB 194,942, DIAX 191,804, KERA 148,626, MAGN 140,732, WARG
+    138,646, MGRU 110,144.
+- **g11_test 20:15:21-20:19:08:** problems 0; G15 faint eyes for 26 types, G17 for 5; native 4 of 156 compiled, 0
+  failed, 1 warning; disc 20:17:58, exe 20:19:08 (10,282,253 B).
+- **In game [V]** (hidden runs on a copy of the 11-16 save): a Mega Cup against Magnadramon with falls (§30.127), no
+  crash; F1 Anims for KIWI (his get-up ends 139 from the spot: Kokatorimon's own root), VEEM (0x31 6 from the spot,
+  the hops' net travel) and MAGN; 0 differences after each.
+- **Checker after** (work/out/cleanup_20261119/check_after/, check_before_after.txt): T's changes as in the scratch
+  run. S's falls added the FLAGs that U then fixed (§30.127).
+- **GIFs (renders):** work/out/cleanup_20261119/gifs/: <STEM>_faint_getup_before_after.gif for MAGN KIWI GOMA RAID
+  DOLP FLOR MGRU TRIC SABR WARG TAPI; VEEM_0x31 / GAZI_0x33_tech_before_after.gif;
+  VEEM_0x2f_0x35_floor_before_after.gif. 14 GIFs, 18 MB.
+- **Last round 21:55:39-21:58:54** (splice_batch.sh under the lock "T 21:55:39 ..."; backups in
+  backup_species_20261119_cleanup/pre_splice/):
+  - Spliced (splice_slots.py): S's goma_fall_front / magn_fall_front 0x28; U's veem_fall_back, mush_fall_front /
+    _back, flor_fall_back, kiwi_fall_back, apem_fall_back, warg_fall_front / _back, diab_fall_back, diax_fall_back.
+    Sizes: VEEM 100,284 (68 left), KIWI 100,126 (226 left), APEM 100,186 (166 left), MUSH 82,004, FLOR 90,480, GOMA
+    83,248; native WARG 139,440, MAGN 140,676, DIAB 195,246, DIAX 192,110.
+  - DEMI's split grin (§30.122): mouth_frames_paint.py paint "demi", species.json DEMI "mouth_frames" (default
+    closed, profile timing, 17 slots, 93 events).
+  - [V] only the 12 named slots differ from the pre-splice backups; every TIM and V-pet record identical except
+    DEMI's TIM. species_eyes check 26 ok, species_mouth_frames check 6 ok.
+  - g11_test: g3_build problems 0, G17 for 6 types; native 6 of 156 compiled, 0 failed, 1 warning; disc 21:57:52,
+    exe 21:58:45.
+  - In game [V] on that build: DEMI's mouth frames swap in VRAM (idle closed, happy / eat / hit open and shut on
+    time); a Mega Cup run (WarGreymon vs Magnadramon) with falls front and back on both, no crash.
+  - Final checker: in the slots this round changed, the only FLAG left is APEM 0x30's old one-tick pop.
+- **Log:** work/out/cleanup_20261119/notes_t.md.
+
+### 30.129 WarGreymon stumbles from behind; Infermon's Poison Claw with a claw; g11_play rebuilt (2026-11-19/20) [agents W, X + me]
+
+- **WarGreymon 0x29 (hit from behind):** the user, after the falls: "wargraymon is just too much, no need to faceplant.
+  He can just stutter forwards."
+  - Agent W: work/tools/warg_stumble.py makes work/species/warg_stumble_back.frames.json, 41 ticks like the slot it
+    replaces. From his stance: the chest is thrown forward, two 100-unit catching steps (rear foot t3-t8, left t8-t13),
+    knees give, back in the stance from t37. Knock-back 100 (MetalGreymon's), only between the first lift-off and the
+    last landing. sound_frames 14 (the landing thud on the second step). Log: work/out/warg_20261119/notes_w.md.
+  - Spliced by me (species_slot_splice.py, under the lock): WARG.MMD 138,872 B, only 0x29 differs (4,788 -> 4,220
+    B); species_eyes / vpet apply, TIM unchanged, eyes check ok. species.json WARG 0x29 -> warg_stumble_back. Backup:
+    work/out/backup_species_20261119_warg_stumble/.
+  - g11_test 22:11-22:13 (11-19): problems 0; native 3 of 156 compiled, 0 failed, 1 warning.
+  - GIF (render): work/out/warg_20261119/WARG_0x29_hit_back_stumble_before_after.gif. The user (2026-11-20):
+    "wargraymon good". Not seen in a real battle yet.
+- **Infermon's Poison Claw (0x32, tech 0x25):** the user (2026-11-20): "poison claw on infermon looks a bit odd, it
+  doesnt hit with the arm but kind of with the head while the arms go backwards."
+  - It was tech_clips 0x25=102, the glTF's ba02@0-20 rear-up on Kuwagamon's root (a 150-unit lunge); legs swept
+    back, scale 0.15..7.50 on some bones, bone 21 turned 176 degrees in one tick (checker FLAG).
+  - Agent X: work/tools/infe_poison_claw.py (`make` reproduces the file byte for byte, `check` measures) makes
+    work/species/infe_poison_claw.frames.json, 19 ticks like before. Front-left leg (chain 11-12-13, pad 14) lifts
+    high beside the head t1-t3, chops on t4, lands claw-first in front of his face on t5 (the effect's first hit is
+    frame 6 = tick 5), rakes 45 units back t5-t9, sets back on its spot by t14; stance exactly from t17. The other
+    five feet planted (foot_ik on world targets minus the root), head level, a 25-unit lunge in the file's own root.
+    Encoder "tol" rot 1 / loc 0.5 (the default slid feet 4.2). The mouth pass opens the jaw t3-t17 (a snarl); INFE
+    "mouth" "slots" {"0x32": "off"} would keep it shut.
+  - [V, X] planted feet slide at most 2.2 (encoder), at most 1.0 under the floor (t16-t17), largest one-tick joint
+    turn 58 degrees (was 176); checker 0x32 FLAG -> ok, other INFE rows unchanged. Old slot's fastest tick was t4.
+  - Spliced by X under the lock: INFE.MMD 271,028 -> 270,668 B (slot 4,388 -> 4,026; max_mmd 393,216); TIM and V-pet
+    byte-identical; eyes check ok. species.json INFE slot_frames "0x32" + "_slot_frames_claw_20261120"; tech_clips
+    0x25=102 left (slot_frames overrides it). Backup: work/out/backup_species_20261120_infe_claw/. Log:
+    work/out/infe_claw_20261120/notes_x.md; GIF (render) INFE_0x32_poison_claw_before_after.gif. The user: "its
+    good". Not seen in game yet.
+  - g11_test 19:18:45-19:21:38: problems 0 (log g11_test_build_20261120_infe_claw.log); native 2 of 156 compiled, 0
+    failed, 0 warnings; exe 19:22 (log g11_test_native_20261120_infe_claw.log).
+- **g11_play rebuilt 2026-11-20** (the user approved Poison Claw and WarGreymon's stumble; everything since the 11-18
+  rebuild goes in: Seraphimon §30.118, Diaboromon §30.119, §30.120-30.129):
+  - Nothing running; backup of the 11-18 22:05 build: work/out/g11_play_backup_20261120/ (bin, cue, diff, exe, both
+    cards; md5-checked). The user's card1.mcd unchanged since 11-18 21:19 (md5 9d4f0a91).
+  - g3_build g11_play 19:22:36-19:25:04 (lock "lead 19:22:32 g11_play rebuild"), problems 0; G15 faint eyes for 26
+    types, G17 painted mouths for 6; disc 19:24:33. Log work/out/g11_play_build_20261120.log.
+  - The patch differs from g11_test's only in the egg chance (rand() % 100 < 20 vs < 100) [V, diff].
+  - Native: 20 of 156 compiled (two days of changes), 0 failed, 10 warnings; exe 19:25:37. The 10 are old
+    decompiled-code warnings (return-type in battle_main / efe / map / std_main / vs_main, sequence-point in std_main,
+    a loop bound in game_menu); g11_test's logs have the same counts per file [V]. Log
+    work/out/g11_play_native_20261120.log.
+  - Save check on a copy of the cards (savecheck/, savecheck_run.log): the save loads with Infermon (203) as partner;
+    F1 Anims, the last tour is now "Diaboromon" (6 slots: 0x08 eat, 0x09 sleep, 0x16 brains, 0x1D, 0x36 Ice Statue,
+    then DIAX 0x2E Ice Statue), each 0 from its spot, no crash; Infermon the partner again after, 0 differences [V].
+    wshot_01600.png shows Diaboromon's brains training in game. The user's card1.mcd still md5 9d4f0a91 after. Lock
+    released 19:26:26.
+
+### 30.130 Hits that hover: MetalGarurumon on a blade tip, Infermon on his legs, Gomamon on his mane (2026-11-20) [agent Y + me]
+
+- **The user (2026-11-20), playing the 19:25 g11_play,** with an arena screenshot of MetalGarurumon rolled over, legs
+  up, held off the floor by a back blade: "metalgarurumon flies in the air when hit. fix and look for it in other
+  digimon".
+- **Cause [V, agent Y, per-tick measurements of the built MGRU.MMD]:** S's 0x28 (hit_falls.py) rolls him 110 degrees;
+  from tick 5 to 26 the lowest vertex is bone 14, a back blade (290 long, 18 degrees off straight down at that roll).
+  Ticks 8-24 the blade tip is on the floor and the trunk's lowest vertex is 304 above it (0.58 of his height; standing
+  it is 166). The screenshot is ticks 8-24 (still 12-23). The roll puts the lowest point outside the legs and loose
+  parts on the floor, and MGRU's rig listed only the tail as loose. Not ground_clamp: frames-file slots skip the
+  builder's floor pass (it did prop Gomamon's faint, a builder slot).
+- **Audit (24 species x 0x28 / 0x29 / 0x2B / 0x2C, plus a scan of every slot):** thresholds from all retail types.
+  Propped = 3+ still lying ticks with the lowest point on the floor outside the trunk and the trunk above 0.25 of the
+  height (retail lying: median 0, 90th percentile 0.13-0.15; templates at most 0.14). Thrown = airborne above 0.60 /
+  0.67 of the height or longer than 15 / 14 ticks (retail's 95th / 90th percentiles); no hit trips it (highest DOLP
+  0x28, 0.28).
+  - Flagged: MGRU 0x28 (13 still ticks, trunk 0.58, on the blade), INFE 0x28 (15 still ticks, trunk 0.65, 1.04 at tick
+    4, on his near limbs), GOMA 0x2B (10 still ticks, 0.29, on his mane tip and tail) and 0x2C (the same pose at its
+    start).
+  - Seen and left: DOLP 0x2B / 0x2C, MAGN 0x2B, TRIC 0x2B, GIZA 0x2B and GOMA's faint hop go higher than retail faints
+    (DW2's own rear-ups and leaps that end in a fall, not a prop). Under the threshold and reading as lying: VEEM 0x28
+    (0.23, on his tail), KIWI 0x28 (0.16), GAZI / GOMA 0x28 (0.17), FLAM 0x29 (0.15), APEM 0x29 (0.14).
+  - Sheets: work/out/float_20261120/sheets/; tables audit_table_before.md / audit_table_after.md.
+- **Fixes (hit_falls.py: FLOAT table, knock_air() moves the root only on ticks with nothing on the floor, `deprop
+  STEM` with a DEPROP table; `make MGRU 0x28`, `make INFE 0x28`, `deprop GOMA --species-dir
+  work/out/backup_species_20261120_float` reproduce the files byte for byte; untouched slots still reproduce):**
+  - MGRU 0x28 -> mgru_fall_front_grounded.frames.json: the blades turned out of the floor about their joint, on his
+    chest's side at 102 degrees; trunk 72-96 above the floor on ticks 8-23 (was 304); knock-back 141, only airborne
+    (ticks 1-3; was 313 with paws down); 41 ticks; checker ok.
+  - INFE 0x28 -> infe_fall_front_grounded.frames.json: the legs give way and the body drops, tipped back (his 0x29
+    drop the other way round); trunk on the floor ticks 8 and 10-35; knock-back 68 airborne only (was 227); 45 ticks;
+    checker minor -> ok.
+  - GOMA 0x2B / 0x2C -> goma_faint_grounded / goma_getup_grounded.frames.json (replace the builder's DW2 faint and
+    get-up): body lowered onto the floor, head up to 75 degrees so the mane clears it; trunk 1-3 above the floor lying
+    (was 64-77); root and lengths (25 / 25) as built.
+  - S's 11-19 MGRU / INFE files no longer reproduce with the current tool (S changed the leg IK after making them);
+    the new files carry that change.
+  - anim_gif.py: `--tags "BEFORE|AFTER"` for panel labels. species.json: "_slot_frames_float_20261120" notes (bytes
+    replace, CRLF).
+- **Splice (Y's locks 20:03:05, 20:15:37):** MGRU 110,144 -> 110,900 (limit 524,288), INFE 270,668 -> 271,608
+  (393,216), GOMA 83,248 -> 83,272 (100,352). Eyes / mouth frames / V-pet re-applied; species_eyes check 26 ok,
+  species_mouth_frames check 6 ok; only MGRU 0x28, INFE 0x28, GOMA 0x2B / 0x2C changed; TMDs and TIMs identical [V].
+  Backup work/out/backup_species_20261120_float/.
+- **GIFs (renders):** work/out/float_20261120/MGRU_0x28_hit_front_float_before_after.gif,
+  INFE_0x28_hit_front_float_before_after.gif, GOMA_0x2b_0x2c_faint_getup_float_before_after.gif ("before: 11-20 19:25
+  build" / "after: new, render only"). The user: "good".
+- **Not changed:** MGRU's get-up 0x2C (and 0x15, the same animation) rolls belly-up, rests on a blade 2 still ticks,
+  then springs up twisting in the air (up to 95): his faint leaves him lying head backward, so a calm get-up needs a
+  180-degree turn. MGRU 0x29's root slides 339 with the paws planted. The faint hops above. Told the user.
+- **g11_test 20:19:40-20:22:09:** problems 0; native 4 of 156 compiled, 0 failed, 1 warning; exe 20:22:34 (logs
+  g11_test_build_20261120_float.log, g11_test_native_20261120_float.log).
+- **g11_play rebuilt 2026-11-20 evening:**
+  - Nothing running; backup of the 19:24 build: work/out/g11_play_backup_20261120b/ (md5-checked); the user's
+    card1.mcd still md5 9d4f0a91 (unchanged since 11-18 21:19).
+  - g3_build g11_play 20:22:48-20:25:08 (lock "lead 20:22:44 g11_play rebuild (float fixes)"), problems 0; disc
+    20:24:41. Log work/out/g11_play_build_20261120b.log.
+  - The patch differs from g11_test's only in the egg chance (< 20 vs < 100) [V, diff].
+  - Native: 4 of 156 compiled, 0 failed, 1 warning; exe 20:25:33. Log work/out/g11_play_native_20261120b.log.
+  - Save check on a copy of the cards (as §30.129): Infermon (203) the partner, the Diaboromon tour's 6 slots each 0
+    from their spot, no crash, Infermon the partner again after, 0 differences [V]. The user's card1.mcd still md5
+    9d4f0a91 after. Lock released 20:25:47. The new falls are not seen in an in-game battle yet.
+- **Log:** work/out/float_20261120/notes_y.md.
+
+### 30.131 The animation leftovers: Gazimon's paws, Keramon's finisher, Veemon's hit, Tremor, MetalGarurumon's hit back and walks (2026-11-22) [agent Z + me]
+
+- **The user (2026-11-22), on the leftovers list (PLAN "Open from this round"):** "fix please"; after the GIFs:
+  "perfect".
+- **GAZI stance [V]:** the front claws stood 22.5 / 21.7 under the floor; 0x00 / 0x21 are one animation and 36 of 37
+  animations start or end in that pose, so the two front paw pieces of the model are turned 11 degrees toes-up about
+  the wrists instead (species.json "mesh_turn", work/tools/species_mesh_turn.py, run by build_species_batch.py after a
+  build). No animation re-encoded; stance claws 2.0 / 0.6 under; checker GAZI 7 FLAGs -> 1. GAZI 0x33 (Fire Tower)
+  remade by rookie_fixes.py gazi_techs with the legs and tail lifted by IK: deepest 50 -> 12 (encoded at x4; the
+  precision is in the file, so splice = rebuild).
+- **KERA 0x35 [V]:** rookie_fixes.py kera_finisher re-times the built slot: crouch, a held coil, the spring over ticks
+  7-9; fastest joint 294 -> 188 a tick, 2 pops gone; 21 ticks, strike frame 10; FLAG -> ok.
+- **VEEM 0x28 [V]:** POPFIX came to 2,478 B (258 over the budget) and kept a 69-degree snap; hit_falls.py `smooth`
+  keeps S's fall and eases only the legs over the three snaps: at most 38 degrees a tick (was 132); minor -> ok.
+- **WARG 0x33 Tremor [V]:** dw1_warg_anims.py arc(): the right arm on a curved path, the blow faster over ticks 19-23;
+  4 pops -> 0; the gauntlet still lands on tick 23.
+- **MGRU 0x29 [V]:** the hit lifts him off all four paws (45 up, ticks 1-7) and the 340 knock-back moves only then;
+  front paw slide 489 / 337 -> 86 / 85 (the tilt with the body); a stagger, not a fall; checker ok; in game 61 frames,
+  ends 339 from its spot.
+- **Walks [V]:** MAGN left (lowest point 64-121 above the floor on every walk tick: he hovers by design). MGRU glided
+  (paw slide 10.8 / 24.9 / 81 for walk / slow walk / run; Garurumon 3.0 / 4.9 / 15.2): work/tools/walk_plant.py
+  re-steps the legs on the template's footstep ticks, paws flat while down: 1.1 / 1.0 / 7.6; same distances in game
+  (720 / 1,829 over three loops).
+- **Sizes:** GAZI 98,506 -> 99,252 (limit 100,352), VEEM 100,284 -> 100,128 (224 left), KERA 148,626 -> 148,610, WARG
+  138,872 -> 138,902, MGRU 110,900 -> 110,994. Only the intended slots (and GAZI's two paw pieces) changed; TIMs and
+  V-pet records identical; eyes check 26 ok, mouth frames 6 ok; species.json CRLF, notes quote "fix please".
+- **g11_test 18:28-18:31:** problems 0; native 2 of 156, 0 failed, 1 warning; every changed slot played in game
+  through F1 Anims (no battle). Screenshots: work/out/leftovers_20261122/ingame_*.png.
+- **Seen, not changed:** GAZI's walks sink 51-83; his tail tip goes 34-89 under in his techs (0x2E-0x35).
+- GIFs (renders): work/out/leftovers_20261122/gifs/ (10). Backups: work/out/backup_species_20261122_leftovers/. Log:
+  work/out/leftovers_20261122/notes_z.md.
+
+### 30.132 Crabmon off the F1 menu; Diaboromon and the boss rebuildable from species.json (2026-11-22) [agent AA]
+
+- **F1 [V in game]:** g3_patch_sources.py's retired-species block writes `DW12_RETIRED_TYPE(type) ((type) == 189)`
+  into params.h; devmenu_game.c partner_type() and anim_viewer_game.c Dev_AnimTypeStep() skip it (#ifdef, so a vanilla
+  build compiles). Before / after on a copy of the user's card: "Evolve into" and the Anims row go Kiwimon ->
+  Floramon. Nothing else offers 189 (no test item, chart box, cup, Mega Cup pool, library script, evolution path). The
+  F1 list still holds DigiEgg (205), the boss (206) and the three cup-only Megas on purpose (asked, not changed).
+  Battle Mode: a new Crabmon registration can't be made any more [I]; old ones load the stub.
+- **DIAB / DIAX [V]:** slot 0x2E + i plays techs[i]; the tech lists were already right. A rebuild differed only in
+  0x07's cry (16 vs 13) and the missing unused trailing Dark Shot copy. species.json DIAB "slot_same" {"0x3b":
+  "0x3a"}, DIAX {"0x3c": "0x3b"}; the two unhappy-gesture frames files carry "sound_frames": [13]; dw1_new_species.py
+  allows a slot_same right after the last tech. Scratch rebuild: DIAB 53/53 and DIAX 52/52 slots byte-identical, the
+  same sizes; only the order of the stored animations differs (the game reads them through the slot table). Live dirs
+  not overwritten (md5 unchanged); installing a rebuild would raise DIAX's height 860 -> 861 (stale in live).
+- Log: work/out/housekeeping_20261122/notes_aa.md; backups work/out/backup_20261122_housekeeping/.
+
+### 30.133 The arena exit's looping ordering table: a retail bug, fixed (2026-11-22) [agent AB]
+
+- **Cause [V, native, a diagnostic exe since deleted]:** a cup runs inside one frame of the field's gameLoop (script
+  op 6 -> startTournament -> STD_tournamentMain); STD_battleTickFrame clears, links DR_OFFSETS[X] at org+0x20, swaps
+  and draws its own frames; back in gameLoop the frame finishes with the cup's last buffer and its already-drawn,
+  never-cleared table, and applyDrawOffset links DR_OFFSETS[X] into the same slot again: the packet's link points at
+  itself. Seen at the exit of a lost cup and of a won cup (3-0), not on a win that goes on to round 2.
+- **Retail has it** [I, the clean decomp at work/dw1 HEAD: utils2.c:651-652, main.c:3881-3904 / 3972-3975,
+  std_main.c:5906-5919]: startBattle re-establishes the frame after a field battle (GsGetActiveBuff, GsSetWorkBase,
+  GsClearOt), startTournament doesn't. On a PS1 the GPU DMA would follow the self-link until libgpu's DrawSync timeout
+  (about 4 s on the black screen) or hang [I, libgpu asm].
+- **Fix:** work/tools/g11_otfix_patch_sources.py (run by g3_build.py right after g11_textfix, always on):
+  startBattle's four lines after thunkReinitializeAfterTournament in startTournament. The native GPU's 0x100000 limit
+  and message stay.
+- **Runs on the fixed build (disc 18:14:01, exe 18:14:58) [V]:** time-up loss, KO loss, decision win into round 2, cup
+  won 3-0 with the prize: no line; native 3 of 156 compiled, 0 warnings; PS1 compile 0 warnings; the disc exe's
+  startTournament holds the calls.
+- Log: work/out/drawotag_20261122/notes_ab.md; backup work/out/backup_20261122_drawotag/.
+
+### 30.134 Gabumon beside Jijimon until the meadow opens; the library dream from 25 prosperity (2026-11-22) [agent AC]
+
+- **The user (2026-11-22):** "move the gabumon to the left side of jijimon instead of drillogemons shop. It will be
+  easier for people to talk to gabumon for info regarding evolutions. Then at 25 prosperity he will tell you "I've
+  always dreamed about opening a library! But rent is too expensive...", and then he moves down as normal to the
+  meadows once it opens up."
+- **Placement [V]:** both Jijimon houses (218 ROOM08, and 205 ROOM10 from 220 / 214 / prosperity 50): record 4, a copy
+  of Jijimon's record 0 as type 139, talk 9, follow mode 2 range 2000 (watches the Tamer). 218: (-270, 570), rotation
+  4000, 300 to Jijimon's left on screen; 205: (-270, 640), rotation 0, in front of the toy shelf (the first spot left
+  a 40-unit gap to the back room; a collision-rule walk check now passes with boxes 100 bigger). Placed when 217,
+  unless prosperity >= 60 or 717 or 790 (room 209's old rule). Room 209: retail head without his three lines.
+- **Lines [V in game]:** "Hi there!|I learn about a new|digivolution every day." (the agent's greeting), then
+  GABUDAY's Champion; from 25: "I've always dreamed about|opening a library!" / "But rent is too expensive..." every
+  talk. Widest 195 px of 232. Meadow site and library unchanged.
+- **Files:** library_dws.py (still the source; caller 1 = the houses; checks the house scripts and rows word for
+  word), regenerated GABUDAY.dws / gabumon_room.dws / registry.json; work/maps/jijimon_house.dws, jijimon_house2.dws
+  (head lines, section 9); work/maps/file_city_south.json (overrides 218 / 205); native/host/devmenu.c's F1 message.
+- **Tests [V, g11_test disc 18:19:41 / exe 18:20:34]:** 24: both houses, no dream; 25: the dream; 59 still there, 60
+  at the site (-2250, 1520); 717 at 24: not there; room 209 Drimogemon only; not joined: nowhere; 4 wins (790): not
+  there; 8 wins: Jijimon away, no Gabumon; walks past him in both houses, no crash.
+- **Inferred:** the lost-life / rescue scene with him standing by (script 212 moves nobody); PS1 heap: his 42 KB model
+  now loads in the houses; the test card's Infermon partner (native-only size) already overflows the PS1 heap, so it
+  says nothing about a real PS1.
+- Screenshots (in game): work/out/gabumon_20261122/ingame_*.png. Log: notes_ac.md; backups
+  work/out/backup_20261122_gabumon/.
+
+### 30.135 g11_play rebuilt with the 11-22 batch, without --mega-cup-daily; GIFs pruned (2026-11-22) [me]
+
+- The user, after the leftovers GIFs: "perfect". In: §30.131-30.134; out: the daily Mega Cup test switch (the user
+  approved the housekeeping, "fix"; PLAN: drop it when testing is done). g11_play builds from now on: `g3_build.py
+  g11_play --evo-item-test --maps work/maps/file_city_south.json --text work/out/text`.
+- Nothing running; backup of the 11-20 20:24 build: work/out/g11_play_backup_20261122/ (md5-checked); card1.mcd still
+  md5 9d4f0a91.
+- g3_build g11_play 18:43:04-18:45:34 (lock "lead 18:43:00 ..."), problems 0; disc 18:45:03; the Mega Cup on days 9 /
+  19 / 29 again. Log work/out/g11_play_build_20261122.log.
+- The patch differs from g11_test's (18:29) in four files only [V]: dget.c (fillEnabledTournamentTable's `if (1)`
+  daily switch), script_common.c (TOURNAMENT_SCHEDULE), file_table_us.c (DGET_REL.BIN's size from that change), dooa.c
+  (the egg chance).
+- Native: 100 of 156 compiled (AA's params.h macro), 0 failed, 126 warnings, all old decompiled-code ones; per file
+  the same counts as g11_test's logs [V]; exe 18:46:20. Log work/out/g11_play_native_20261122.log.
+- Save check on a copy of the cards: Infermon (203) the partner, the Diaboromon tour's 6 slots each 0 from their spot,
+  no crash, Infermon the partner again, 0 differences [V]; card1.mcd still md5 9d4f0a91 after. Lock released 18:46:45.
+  Not seen in game on g11_play: a cup exit, Gabumon in Jijimon's house (both checked on g11_test).
+- **GIFs pruned:** 245 render GIFs (1.05 GB), all regenerable with anim_gif.py / make_review.py: gifs/review_20261118,
+  gifs/, mouth_20261119/gifs, anim_review(/walks2), previews/warg, infe_walk_20261118/gifs,
+  hits_original_20261119/gifs(_popfix), sabr / getup / rookie_fix / cleanup_20261119/gifs,
+  backup_species_20261119_crab/review_gifs, mouth_jawless_20261119/gifs, anim_fix/spinning_shot. Kept: the 11 in-game
+  GIFs in those folders, the design drafts (tower_activation, city_corruption, final_area, previews/megas), and
+  everything from 11-19 22:00 on (warg, infe_claw, float, leftovers). List: work/out/gif_prune_20261122.txt. Left: 163
+  GIFs, 555 MB.
+
+### 30.136 The black box on the market's ground: a retail text bug, fixed (2026-11-23) [agent AD]
+
+- **The user (2026-11-23),** with a screenshot of a black box on the market's ground: "I know this is an issue in the
+  normal game. plz fiz"; "stay om the ground, just here".
+- **Cause [V]:** the shop's "how many" line (updateItemMenuAmountBoxString) uses tab codes; US drawString2
+  (script_textbox.c 690-712) clears from the pen to the tab column, and clearTextSubArea (font.c 1299) has no bounds
+  check: the clear runs 24 words past the text area (704..767, 256..511) into background tile slot (768, 256), a 48 x 12
+  hole of texel 0 (black) in whatever ground tile sits there until the slot reloads. Reproduced on the vanilla native
+  exe (retail disc, no mod): the same box [V]. On a real PS1 the fill rounds to 16 words (32 x 12) [I].
+- **Fix (G11):** work/tools/g11_textclip_patch_sources.py (new; g3_build.py runs it after g11_otfix): clearTextSubArea
+  clips every clear to the text area (cut on the left at 704, shortened at 768 / row 512, empty skipped). Inside the
+  area the same words clear as before. Backup work/out/backup_20261123_blackbox/g3_build.py.orig.
+- **Checked [V]:** g11_test disc 21:47:09, exe 21:48:29; buying at Betamon's stall leaves the tile slot untouched;
+  menus, talks and shops unchanged otherwise. Pictures and log: work/out/blackbox_20261123/ (notes_ad.md,
+  ingame_compare_user_before_after.png).
+
+### 30.137 Centarumon -> SaberLeomon; SaberLeomon's care mistakes <= 8 (2026-11-23) [me]
+
+- **The user:** "who can centauromon turn into?" (Andromon / Giromon) -> "it needs something more tbh" -> "SaberLeomon";
+  then "Care mistakes 8 or fewer".
+- species/g4_proposal.json (CRLF): existing.add_to "Centarumon": ["SaberLeomon"]; SaberLeomon req care "<=3" -> "<=8"
+  (requirements belong to the target, so every route into him: Garurumon, Leomon, Raidramon, Apemon, Centarumon). Now HP
+  3000, MP 3000, Offense 500, Speed 500, Brains 300; care <= 8; weight 30 +-5; bonus discipline 95 / 50 battles / 40
+  techs.
+- evo_aim.py [V]: every target still aim 100%; library_dws.py: problems 0, only LIBMEGA.dws changed ("From: Garurumon,
+  Centarumon, Leomon, Raidramon or Apemon", "Care: not too many mistakes"). Compiled evolution.c differs only in
+  Centarumon's 'to' (0x28, 0x29, 0xc5), SaberLeomon's 'from' (+0x24) and his care 0x0003 -> 0x0008 [V].
+- Not seen in game (no evolution run). Log and backups: work/out/backup_20261123_centarumon/.
+
+### 30.138 SaberLeomon's attacks strike on their hits (2026-11-23/24) [agent AE]
+
+- **The user:** "saberleomons attack animation is a bit weird and doesnt match hit".
+- **Cause [V, measured in game]:** his tech slots played one of three DW2 cast clips resampled evenly onto Garurumon's
+  lengths, so the motion peaked at a fixed share of the slot, not on the hit (Megaton Punch hits on tick 10; its slot
+  only swayed the head on ticks 21-23).
+- **Now (work/tools/sabr_attack.py `make` reproduces the files byte for byte, `check` measures):** 0x2E Megaton Punch a
+  new pounce (rear up, fore paws and open jaw on the target on tick 10); 0x30 War Cry 38 -> 12-13, 0x31 Giga Freeze 33
+  -> 13-18, 0x32 Ice Statue 10 -> 13-14, 0x34 Ice Needle 13 -> 8, 0x36 Fire Tower 28 -> 20 (the look kept, a new clock);
+  0x39 Howling Crusher plays War Cry's file (hit tick 13). Unchanged: 0x2F Buster Dive (a standing cast that slides
+  800), 0x33, 0x35, 0x37, 0x38, 0x3A (Howling Blaster, seen whole in a fight).
+- SABR.MMD 99,956 -> 99,948. Backup work/out/backup_species_20261123_sabr/ (keep: `make` reads the 11-19 slots from it).
+  g11_test disc 13:14:02, exe 13:15:54. GIFs (renders): work/out/sabr_attack_20261123/gifs/. Notes: notes_ae.md.
+- Asked, no answer yet: Howling Crusher with the pounce instead (55 -> 31 ticks: a balance change); Buster Dive as a
+  real leap (needs room).
+
+### 30.139 SaberLeomon: the shoulder blades removed; walk, run, front hit and stun loop his own (2026-11-24) [agent AF + me]
+
+- **The user (2026-11-24):** "saberleomon run looks a bit stale from above"; "the hit animation ofsaberleomon doesnt
+  look like a hit"; with a field screenshot "he looks absolutely disgusting" -> "the line-y things on his back"; "and
+  the walk isnt good"; arena screenshots: "he lands on his side sometimes when hit, just like the issue we had with
+  metalgarurumon", "his body floats when poisoned".
+- **Blades [V, me]:** DW2's mane gives him two pairs of flat striped blades on the shoulders (TMD object 0, bone 1:
+  prims 0 / 5 + 1 / 7 out to x +-254 and 124 above the back; 2 / 4 + 3 / 6 beside the spine), seen from the field camera
+  as wings. New work/tools/species_mesh_drop.py (species.json "mesh_drop": object, prims, md5 of the prims' bytes; apply
+  / check; records the drop in the build JSON; build_species_batch.py runs it after species_mesh_turn.py, backup
+  out/backup_20261124_blades/build_species_batch.py.orig): -288 B, vertex pools and animations byte-identical, the back
+  closed underneath. GIF (render): work/out/sabr_blades_20261124/SABR_back_blades_before_after.gif.
+- **Measured before [V, AF]:** walks / run: DW2's clips, trunk, mane and tail one pose every tick (0.0 degrees), paws
+  78-87 under the floor, sliding 15-44 a tick. 0x28 is the hit he gets (183 of 183 logged hits; 0x29 only from behind):
+  rolled onto his side, leaning on a blade tip with the trunk about 205 up (the user's screenshot); without the blades
+  it would hover 117-150. Poison only switches his battle movement to 0x23 (the walk); the screenshot's pose matches the
+  stun loop 0x22 (also the field's 0x0E-0x12 condition loops): hind paws 138-174 in the air every tick [I: matched by
+  pose].
+- **Now (AF's tool and frames files: notes_af.md):** run 0x04 (also 0x24) a big-cat gallop: spine bends and twists, mane
+  bobs, tail swings, legs reach; paws land on the footstep sounds and slide 0.6-3.6 a tick, nothing under the floor.
+  Walk 0x02 (also 0x23, 0x03) a rolling lion walk, paws planted. 0x28: rears with the head snapped back on tick 1,
+  crashes flat on his belly, legs splayed, chin up (no side-roll, no faceplant), trunk on the floor, quick get-up and
+  mane shake; knock-back 196, stopping on the landing tick. 0x22: a dazed sway, four paws on the floor. Checker 25 / 20
+  / 3 -> 26 / 19 / 3.
+- SABR.MMD 99,948 -> 99,660 (blades) -> 99,924 (428 B left of 100,352). g11_test disc 16:41-16:44 (problems 0), exe
+  16:45 (2 of 156 compiled). In game [V]: 18 front hits each to its end, the field run, walk and stun loop; not seen: a
+  real stun or poison. GIFs (renders): work/out/sabr_run_hits_20261124/gifs/.
+- **Open:** 0x29 (from behind) still barely moves and 0x03 shares the walk (a stagger needs 1.5-2 KB; asked the user
+  whether to lift his PS1 size limit, as WarGreymon's). The rear-up shows about 3 ticks after the slot starts in game
+  (not looked into). V-pet sprites not re-run (a full rebuild moves one sprite piece). AE's attack note had landed in
+  VEEM's species.json entry: moved to SABR's (backup out/backup_20261124_blades/species_before_note_move.json).
+
+### 30.140 Triangle at a menu: cancel jumps fixed mod-wide (the farm bug) (2026-11-24) [agent AG]
+
+- **The user:** "when you dont have veggiemon all the previous meat farmers conversaaation bugs and shows all different
+  conversations at once. For example, you can buy veggies from palmon which should be a veggiemon exclusive".
+- **Cause [V]:** at a SELECT, Triangle continues the script right after the menu's text; retail puts a hidden jump there
+  (Palmon's to "See you tomorrow.", Vegiemon's to "See ya!"). dw1_script_lift.py copied that jump as raw bytes, so after
+  the text rewrite moved everything it kept its retail address: Palmon's cancel landed in Vegiemon's branch (Sirloin,
+  then the veggie menu). Mod-wide: 312 such jumps in 56 scripts. The game reads DG.SCN from DW12MAP.BIN, not the ISO's
+  copy (why a lift from the ISO matched retail). Retail is fine.
+- **Fix 1:** dw1_script_lift.py lifts the cancel jump as a label; all 222 retail scripts round-trip byte for byte, text
+  box ids unchanged; the build differs only in cancel jumps.
+- **Fix 2 (the mod's own menus had no cancel code: Triangle ran the next instruction; in g11_play the rift's "Enter?"
+  jumped you in):** retail's rule measured over 328 menus: cancel means decline (167 the last option, 108 end the
+  section, 12 the leave code, 13 a line first, 5 option 1 when that is "no", 23 none). dw1_script_asm.py: SELECT
+  defaults to the last option; explicit `cancel @x` / `cancel end` / `cancel next` / `cancel none`; the lifter writes
+  the clause into lifted retail menus (round trip kept). The 60 mod menus: none of the defaults buys, warps, fights,
+  saves or confirms; explicit targets for the tower floor pages ("Leave"), the library shelf pages (back to the shelf
+  menu) and shelf menu (leave), the rift's "Enter?", "Fight!", Greymon's upgrade. List:
+  work/out/farm_20261124/mod_menus.txt.
+- **In game [V, hidden runs on g11_test]:** Tanemon first talk / daily / the corrupted state; Palmon first talk, daily,
+  the buy loop, Triangle -> "See you tomorrow."; Vegiemon first talk, daily, the veggie sale, Triangle -> "See ya!";
+  Triangle at Gabumon's "Want to look something up?" (ends the talk), a library shelf page (back to the menu), the rift
+  (stays on the rim), a tower floor page ("Come back any time."), "Fight! / Not yet" (no battle). The user's save: slot
+  3 has 74, 82, 246; 225, 186, 789, 793 clear: nothing to clear.
+- **Open:** 25 retail menus copied into mod scripts keep retail's missing cancel (the market Tsunomon's, the Item
+  Shop's): as retail.
+- Notes, sheets, logs: work/out/farm_20261124/ (notes_ag.md, menus_before_g11_play.png, menus_after_g11_test.png).
+
+### 30.141 g11_play rebuilt with the 11-23 / 11-24 batch (2026-11-24) [me]
+
+- In: §30.136-30.140. The user had been told everything goes into g11_play when the game closes; no verdict yet on the
+  SaberLeomon GIFs (AE's attacks, AF's gaits / hit / stun, the blades).
+- Nothing running; backup of the 11-22 18:46 build: work/out/g11_play_backup_20261124/ (bin, cue, diff, exe, both cards;
+  md5-checked); the user's card1.mcd md5 2f8cb893 (saved today: a new Agumon game in slot 3 beside the Infermon saves).
+- g3_build g11_play (lock "LEAD 17:47:18 ..."): problems 0; disc 17:49:10; log
+  work/out/g11_play_backup_20261124/g3_build_g11_play.log.
+- The patch differs from g11_test's (17:36) in content in four files only [V]: dget.c (the daily Mega Cup switch),
+  script_common.c (TOURNAMENT_SCHEDULE), file_table_us.c (DGET_REL.BIN's size), dooa.c (the egg chance 100 -> 20).
+  battle_main.c, doo2.c, file_queue.c and partner_impl.c differ only in the diff's 'index' hash line, their hunks
+  identical.
+- Native: 7 of 156 compiled, 0 failed, 1 warning; exe 17:50:40; imports KERNEL32 / msvcrt / SDL3 / USER32. Log
+  native_build_g11_play.log in the backup folder.
+- Save check on a copy of the cards: slot 1 (Infermon, 203), the Diaboromon tour's 6 slots each 0 from their spot, no
+  crash, Infermon the partner again, 0 differences (as on 11-22, the same one low-memory line) [V]; card1.mcd still md5
+  2f8cb893 after. Lock released 17:51. Not seen in game on g11_play: SaberLeomon, the farm, Triangle at menus, the
+  market's black box (all checked on g11_test).
+
+### 30.142 SaberLeomon floated in his happy emote; a new 0x05 for him; the test hook logs drawn positions (2026-11-25) [agent AH]
+
+- **The user (g11_play, fishing at Dragon Eye Lake, screen 6):** "do you see how high saberleomon is in the air".
+- **Cause [V]:** his happy emote (slot 0x05, played every few seconds while he idles happy) was DW2's clip retargeted
+  and lifted 49 by the build's floor pass: face on the floor, paws up to 80+ over it on ticks 30-46. Not the camera,
+  not the idle, not a per-type table.
+- **Fix:** work/tools/sabr_happy.py writes work/species/sabr_happy_wag.frames.json (a play bow, bounces, tail wags,
+  paw pats; hind paws planted; no root motion); species.json slot_frames "0x05"; spliced; g11_test rebuilt, seen in
+  game. Checker: 0x05 FLAG -> ok.
+- **Test hook:** `log_drawn` in work/native/game/test_hooks_game.c (doc in work/native/host/testhooks.c): the Tamer's
+  and the partner's location, anim / frame, floor point and lowest vertex on screen, bones near the floor. Read only.
+- Notes: work/out/sabr_float_20261125/notes_ah.md. Not in g11_play yet.
+
+### 30.143 Seadramon "stuck" while reeling: the original's design, nothing changed (2026-11-25) [agent AI]
+
+- **The user:** "for like 5 minutes I could have it from mid gauge to just below full gauge without reeling him in".
+- **[V]** The port's reel value matches the decomp's rod math on the retail Tamer model within rounding; the mod does
+  not touch fish.c. He only comes in once tired (powerLeft drains during his runs); mashing faster than 2 ticks per
+  press never reels; holding the gauge near full snaps the line. Short rhythmic presses (X 0.1 s on / 0.1 s off, gauge
+  between light blue and yellow, let go while he runs) landed him in 75-94 s, 5 of 5.
+- Offered, not asked for: a mod tweak so mashing reels. Notes: work/out/seadramon_20261125/notes_ai.md.
+
+### 30.144 The Drill Tunnel sign in English; the "screen_art" registry option (2026-11-25 to 11-27) [agent AJ]
+
+- **The user (screenshot of the retail Ogre sign):** "redesign it to say "drill tunnel" and once ogremon messes with
+  the sign it can say "drill me"". Screen 7 (MAP/MAP1/MAYO11): the signs are object sprites 5 (normal) and 6 (Ogre)
+  in images/8bpp_1.tim; script 8 section 0x33 shows sprite 6 only during Ogremon's scene (visibility isn't saved).
+- **Final design (rev e, the user: "top is good but only for the messed one ... The full sign was nice"):** the
+  normal sign is DRILL / TUNNEL in lime on the black board (the 11-25 23:28 art, byte-identical); Ogremon's sign
+  paints TUNNEL over in glossy black and repaints a notched N-N-E zigzag that reads ME (flat lime, one drip).
+  DRILL ME only during the scene, as retail (the user: "original").
+- **New registry option** `"screen_art"` in work/tools/g9_maps.py: replaces a retail screen's picture and map
+  images from an edited dw1_map folder, checked by a sha1 base; one row for screen 7 in
+  work/maps/file_city_south.json. HD pack: piece 5 21ae6b6599768409, tiles 5bb1f905f90364e4 / 49589c2c6b151af7,
+  piece 6 d06bc3cb84577d0c (index backups work/out/hd/pack_index_backup_2026112*.txt).
+- Scripts, art and sheets: work/out/drill_sign_20261125/ (notes_aj.md; make_art.py, make_ogre_black.py). Not seen at
+  night / dusk; not in g11_play yet.
+
+### 30.145 HD renderer: texture edges stepped row by row at 3x; fixed (2026-11-27) [agent AJ]
+
+- **Seen on** Ogremon's sign in HD (the user sent a crop): slanted edges stepped once per native row; the normal sign
+  was smooth only because it is drawn from the background tile.
+- **Cause [V where marked]:** in draw_tri (work/native/sdk/gpu_hd.c) a span's start texture position comes from a
+  16-bit division plus a truncated step; at 3x an HD pixel corner falls exactly on a third of a texel, the result
+  lands a hair under it, the start bias 0x80 did not cover it, and the smooth page index fell one HD pixel short on
+  spans starting mid-quad (a sprite's second triangle) [I, from the code]. Off-by-one edge samples below the diagonal
+  44 % -> 7 % [V].
+- **Fix:** the start bias 0x80 -> 0x1000 (1/4096 texel). 1x frames pixel-identical [V]; HD frames change on edge rows
+  only (screen 205 14 %), visibly cleaner [V]. 2x exact in binary [I]; 4x / 5x not run.
+
+### 30.146 MetalGarurumon, Seraphimon and Magnadramon raisable; six species removed; stable evolution item numbers (2026-11-27) [agent AK]
+
+- **The user:** routes "perfect" (Garurumon -> MetalGarurumon, Angemon -> Seraphimon, Airdramon -> Magnadramon); "just
+  remove kiwimon from champs, then remove all the suggested rookies"; then "remove dorimon, remove floramon / yes to
+  rest", and after the knock-on (Dorimon was the only way into Veemon, Gazimon, Flamedramon, Raidramon, Apemon; Dodomon
+  had no target): "Keep Dorimon". Seraphimon's finisher keeps healing (the user: "Keep healing").
+- **Megas (207-209) [V, hidden runs]:** partner rows, requirements (approved: all need 6 days, care <= 3, 50 battles or
+  discipline 95; MGRU MP 5000 / Def 500 / Spd 600, weight 50; SERA MP 5000 / Def 500 / Brn 600, 40; MAGN MP 5000 /
+  Spd 500 / Brn 600, 45; gains summing to WarGreymon's), care / voice / weight from their templates. Each evolved by
+  the game's own check and scene, ate, slept, trained, fought a Mega Cup match, saved and loaded. Chart boxes, library
+  pages. The checker's three FLAGs were judged false (no animation changed). Magnadramon has 35 bones: native only [I].
+- **Removed (type IDs kept as hidden stubs, as Crabmon):** Kiwimon (190), Gizamon (183), Tapirmon (192), Mushroomon
+  (196), Candlemon (187), Floramon. Off every route, item, chart box, cup, library page and the test menu; a save
+  holding one loads as its template (Gizamon -> Betamon, Candlemon -> Biyomon, Kiwimon -> Kokatorimon, Tapirmon ->
+  Elecmon, Mushroomon / Floramon -> Palmon), equipped techs kept [V, crafted saves]. The chart's 9 columns split
+  Champions 5 / Ultimates 4.
+- **Graph:** 86 -> 83 Digimon, 176 -> 155 links; nothing unreachable, no Fresh / In-Training / Rookie without a target.
+  Waits: Tanemon led by Offense outside weight 10-20 (retail); Dorimon led by MP or Brains outside 10-20 (it used to
+  become Candlemon; left, listed to the user).
+- **Stable item numbers:** each species owns its evolution item number (`evo_item` in species.json); a removed
+  species' number becomes the retail item again; new species take never-used numbers (next 0x63). Survivors keep
+  g11_play's numbers; MGRU / SERA / MAGN take 0x60-0x62 (retail Frigimon / Mojyamon / Nanimon items). The user's card
+  (block 2, a test save at Jijimon's intro) keeps its Dolphmon / Diaboromon / Kuramon / Dorimon items; its 50 Hair
+  growers (0x61) become Seraphimon items.
+- Notes, graphs, screenshots, backups: work/out/species_routes_20261127/ (notes_ak.md, rounds 1-3). g11_test disc
+  22:49:41 / exe 22:50:51. Not in g11_play yet; the fifth egg's hatch in the rebirth box not run.
+- **Chart icons (agent AL, art only, not in game):** the user: "chart icons for all the new digimon sucks except
+  wargraymon and demidevimon". Cause [V]: fit() outlines with SBOY's index 15 (word 0x0000), which the GPU draws
+  see-through; WARG / DEMI are hand-made with a non-zero near-black outline. 19 icons hand-drawn in SBOY palettes 0-3
+  (work/out/chart_icons_20261127/: review_sheet.png, chart_mock.png, chart_icons_al.json, notes_al.md). Waiting for
+  the user's verdict; wire the grids in as drawn (not through fit()).

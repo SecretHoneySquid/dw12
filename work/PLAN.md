@@ -91,6 +91,137 @@ HD art for new screens in the native pack; more than 11 screens (screen ids are 
      set, the market, the meadow's 4L look, the library room and Jijimon's house load. Backup of the old build and
      the saves: work/out/g11_play_backup_20261114/ (pruned once the user has played it). Pushed: g4-evolution
      3533114 (main not merged).
+   - **The user (2026-11-15, playing the new g11_play):** WaruMonzaemon's 55 scene: the Tamer no longer objects to
+     the meadow (the library opens there): thinking pose (slot 0x10) and "You're not up to anything fishy (again),
+     are you?" (market.dws, done by me); Gabumon on the left side of the building site; a one-time camera pan to
+     the finished library with "Look! The library is done."; the library door closer to the doors (walk up the
+     steps first); arriving inside right by the door, facing into the room. **Built on g11_test (2026-11-15 00:39,
+     NOTES §30.108)** and checked in hidden runs; WaruMonzaemon's reply per the user: "a different man ... gone
+     into the construction business". The first-look scene's trigger is 764 (the raised flag reserved for type 223;
+     no species past 210 yet: move it if species ever reach 223). g11_play rebuilt with it (2026-11-15).
+   - **The user (2026-11-15):** the Battle Tower room (BTOWER / BTOWERP) needs a visible exit at its south edge, where
+     the invisible way-back pad (step-on 52) is; drafts and the build by the agent (work/out/tower_exit_20261115/).
+     Built on g11_test (2026-11-15 21:21, NOTES §30.109): a lit stairway down off the ring's south edge, lamp posts,
+     a glowing exit plate; arrival 0 at (0, -2200). Not in g11_play yet.
+   - **Animation audit (2026-11-15, NOTES §30.110, work/out/anim_audit_20261115/SUMMARY.md):** nothing missing; five
+     shared problems (loop drift on the 16 species built 11-01, 0x2C get-up = victory cheer, the faint starting lying,
+     the 0x0B snap, techs ending off the battle idle) plus per-species ones. **Round 1 (the user: yes, 2026-11-16):**
+     the five shared ones plus Infermon's sleep and Diaboromon's claws, by two agents (work/out/anim_fix_20261116/;
+     backups there). **Round 1 done (NOTES §30.111-30.112)**, checked in game on g11_test 2026-11-16 18:40, and in
+     g11_play with the tower exit. **Round 2 (the user: "go", 2026-11-16; three agents, work/out/anim_fix2_20261116/,
+     backups there; FLAM's get-up becomes a plain rise, no flip): done (NOTES §30.113), in g11_play 2026-11-18
+     with the F1 "Anims" page that plays every fix in game (§30.114).** It covered the other sleeps (TRIC, GIZA, GOMA, KIWI, APEM, FLOR,
+     CAND), walks (KERA, GOMA glide; RAID / MGRU paws), sinking care gestures, hit reactions (DOLP split, SABR leg,
+     CRAB, DIAB 0x28), APEM's frozen victory, FLAM's get-up flip (the user dislikes backflips), INFE Poison Powder.
+   - **The user (2026-11-18): "digimon needs to close their eyes when they sleep".** The added species' DW1 texture
+     copies (op 0x3000, the eye frames) were stripped and DW2's blink parts never converted. **Done (NOTES §30.115,
+     agent I, work/out/eyes_20261118/):** 26 species close their eyes in 0x09 and open them at the next slot (a small
+     anim.c patch, G15; frames from species_eyes.py); SERA, DIAB, DIAX and DEGG skipped (no eyes to close). Checked
+     in game on g11_test, and in g11_play 2026-11-18 20:47. Infermon's closed look (plain white lids on its eyeballs) is a judgement call.
+   - **The user (2026-11-18): "infermons walking animation needs serious work. It looks horrible ... Just copy a real
+     6 legged animal movement".** Also: his sleep "should retract his legs and lay on the ground". **Done on g11_test
+     (NOTES §30.117, agent J, work/out/infe_walk_20261118/):** an alternating-tripod walk and run, a back-to-front
+     wave for the weak walk, planted feet matched to the game's speed, a sleep with the legs folded in. The old
+     walks were the glTF's run clip, not Kuwagamon's. Before / after GIFs: work/out/gifs/INFE_*_compare.gif
+     (anim_gif.py, §30.116). The user liked them; in g11_play 2026-11-18 22:06.
+   - **Seraphimon (the user, 2026-11-18, after his GIFs):** happy 0x05 "looks like he is jerking off", toilet 0x0A
+     and 0x15 "breaking"; the rest are good. His ult (Hand of Fate, slot 0x35) should use the 0x1C jump, flash, and
+     refill his HP and MP to full, with no damage ("He should just heal lol"), for type 208 only. **Done on g11_test
+     (agent K, work/out/sera_20261118/notes_k.md):** the three slots redone (dw1_sera_fixes.py); G16
+     (g16_heal_finisher_patch_sources.py, species.json "finisher_heal"): flash, sparkles, +HP/+MP, full refill, no
+     shot, seen in a Mega Cup match [V] (NOTES §30.118). The "DrawOTag list loops" line is not G16: it prints at
+     the arena exit after any lost match. A late full heal can win him the timeout decision (the user kept it).
+     **Approved (2026-11-19); in g11_play since 2026-11-20 (NOTES §30.129).** Today's faint
+     without the slide (0x2B / 0x2C) and the falls (0x28 / 0x29) go with it (NOTES §30.124, §30.127).
+   - Open, separate: "[gpu] DrawOTag: more than 0x100000 packets, list loops? Stopped." at the arena's exit after a
+     lost match (any opponent, no heal needed; work/out/sera_20261118/runs/fu_timeout_noheal). Retail or the native
+     port is not traced. A looping ordering table could hang a real PS1's GPU.
+   - **Diaboromon (the user, 2026-11-18, after work/out/gifs/DIAB_*.gif):** "eatingg doesnt look like eating, sleep
+     should put him hands under his head to make it comfy and turn his head :), brians looks weird, 0x1d is just him
+     gliding around?" 0x1D is the curling throw: a frozen pose sliding on the root track; retail SkullGreymon moves
+     there. An agent is redoing 0x08 / 0x09 / 0x16 / 0x1D (work/out/diab_20261118/). Agents K and L share a build
+     lock, work/out/BUILD_LOCK. Also: "dynamite kick looks bad ... i dont think he should be able to kick. So remove
+     the move from his set. ice statue spin looks goofy": the same agent drops Dynamite Kick (tech 48) from DIAB's
+     set (saves that know it must not break) and gives Ice Statue a non-spinning cast, for the boss DIAX too.
+     **Done on g11_test (NOTES §30.119, agent L).** The user (2026-11-19): "Good to go". **Approved; in g11_play
+     since 2026-11-20 (NOTES §30.129).** DIAB / DIAX are spliced, not rebuilt (NOTES §30.128).
+   - **The user (2026-11-18): "now we do the other megas and champions and rookies we added. we can skip the
+     younglings".** Review GIFs (numbered panels, field / battle / techs) for 22 species in
+     work/out/gifs/review_20261118/ (make_review.py): megas TRIC SABR WARG INFE MGRU MAGN, champions FLAM RAID
+     KIWI APEM DOLP, rookies VEEM GAZI GIZA GOMA CAND FLOR CRAB TAPI DEMI MUSH KERA. Veedramon (180, the G1 build
+     in out/mods/g1) has no species dir, so it's not in anim_gif yet. Shown group by group; the user named the bad
+     ones by number (the verdicts: NOTES §30.120).
+     - **Done on g11_test (2026-11-19, agents M-U, NOTES §30.121-30.128); in g11_play since 2026-11-20
+       (NOTES §30.129):**
+       - Jaws that move for the 15 jawed species (species_mouth.py, species.json "mouth"). The user: "Jaws look good".
+       - Painted mouths for GOMA MUSH CAND FLOR APEM (G17, species_mouth_frames.py, "mouth_frames"; approved). The
+         split-jaw prototype was rejected ("gomamon looks absolutely cursed"). DEMI's second design, the split grin, is
+         approved ("Use the split grin") and in agent T's last round.
+       - The eyes close in the faint for the 26 eye species (G15). SaberLeomon: hits without the glide (MGRU / RAID
+         too) and a new Howling Blaster (no verdict on it yet).
+       - Faints without the slide (knock-back only while falling), Flamedramon's get-up from WarGreymon's, Gazimon's
+         faint and get-up. The builder's get-up pop is fixed for the rest (agent T).
+       - Veemon's Heat Laser (41 ticks), Tapirmon's techs as hops, Gizamon's 0x33; Veemon's and Gazimon's Fire Tower
+         as hops (per-tick scale); Veemon's techs kept out of the floor (techs_by_dw2).
+       - Hits fall down like the original (hit_falls.py; four- and six-legged species onto the side). The user: "looks
+         great". The pops found after the 20:15 rebuild were fixed by agent U and are in agent T's last round. My first
+         retail measurement was wrong (an off-by-one bone index), see NOTES §30.127.
+       - Crabmon retired (the user: "just remove crabmon entirely"): type 189 is a hidden stub, a saved Crabmon loads
+         as Penguinmon, Tsunomon's heavy MP / Defense / Brains band goes to Penguinmon.
+       - Agent T's last round (U's falls, DEMI's mouth frames) is done (NOTES §30.128). WarGreymon's hit from behind is
+         a two-step stumble now ("wargraymon good"); Infermon's Poison Claw strikes with a front claw ("its good")
+         (NOTES §30.129).
+       - Hits that hovered (the user's screenshot of MetalGarurumon on a blade tip): MGRU 0x28, INFE 0x28 and GOMA's
+         faint / get-up now lie on the floor; all 24 species audited ("good"; in g11_play since 2026-11-20 evening,
+         NOTES §30.130).
+     - **Open from this round:**
+       - GAZI's battle stance stands 21 units under the floor (his front feet). Reported, left.
+       - KERA 0x35 (his finisher): a fast strike, 2 one-tick pops in the checker.
+       - VEEM 0x28: bone 8 turns 132 degrees in one tick (t30). hit_falls.py's POPFIX keys should fix it, but VEEM has
+         68 B left.
+       - WARG 0x33 (tech 5): 4 one-tick pops in the checker.
+       - MGRU get-up 0x2C / 0x15: rolls belly-up, rests on a blade 2 ticks, then springs up twisting in the air (his
+         faint leaves him head backward). MGRU 0x29's root slides 339 with the paws planted. Faints that rise higher
+         than retail's (DOLP, MAGN, TRIC, GIZA, GOMA: DW2 rear-ups and leaps). The user (2026-11-22): "good" (kept as
+         they are; Howling Blaster approved too).
+       - **2026-11-22, the user: "fix please" / "fix"** for the leftovers above and the housekeeping: agent Z (GAZI
+         stance, KERA 0x35, VEEM 0x28, WARG 0x33, MGRU 0x29 slide, MGRU / MAGN walks), agent AA (Crabmon off the F1
+         menu; DIAB / DIAX rebuildable from species.json), agent AB (the DrawOTag line); the lead: drop
+         --mega-cup-daily from g11_play, prune GIFs. Group 4 (Shadow File City, tower extras, Triceramon, widescreen,
+         Rift Chamber camera, MetalGreymon's line): "lets wait a bit with this".
+       - **Gabumon beside Jijimon (the user, 2026-11-22):** "move the gabumon to the left side of jijimon instead of
+         drillogemons shop ... at 25 prosperity he will tell you "I've always dreamed about opening a library! But
+         rent is too expensive...", and then he moves down as normal to the meadows once it opens up." Agent AC.
+         **All of 2026-11-22 done (NOTES §30.131-30.135) and in g11_play since 2026-11-22 evening** (the user:
+         "perfect"); --mega-cup-daily dropped from g11_play; GIFs pruned (1.05 GB).
+       - **2026-11-23 / 11-24 (NOTES §30.136-30.141; in g11_play since 2026-11-24 evening):** the market's black box (a
+         retail text bug, clipped); Centarumon -> SaberLeomon and SaberLeomon care <= 8; SaberLeomon's attacks on
+         their hits (AE), his shoulder blades removed, his own walk / run / front hit / stun loop (AF); Triangle at
+         menus (the farm bug: cancel jumps relocated mod-wide, the mod's 60 menus given safe cancels) (AG).
+       - **Open from 11-23 / 11-24:** no verdict yet on the SaberLeomon GIFs; asked: lift his PS1 size limit for a hit
+         from behind and a slow walk (428 B left); Howling Crusher with the pounce; Buster Dive as a leap. 25 retail
+         menus in mod scripts keep retail's missing cancel. Other DW2-based species may have the same tech timing
+         as SaberLeomon had [I].
+       - **2026-11-25 to 11-27 (NOTES §30.142-30.146; in g11_test, not in g11_play yet):** SaberLeomon's happy emote
+         rebuilt on planted paws (AH); Seadramon's reel is retail behaviour (AI, nothing changed); the Drill Tunnel sign
+         in English with Ogremon's DRILL ME and the "screen_art" registry option (AJ); the HD renderer's row-stepped
+         edges at 3x fixed in gpu_hd.c (AJ); MetalGarurumon / Seraphimon / Magnadramon raisable, Kiwimon, Gizamon,
+         Tapirmon, Mushroomon, Candlemon and Floramon removed, stable evolution item numbers (AK).
+       - **Open from 11-25 to 11-27:** the hand-drawn chart icons (AL) await the user's verdict; g11_play rebuild (the
+         user's go-ahead, backup + savecheck); the laptop (two synced copies: git for code, a one-time USB copy of the
+         ~29 GB of disc data and builds); Seadramon mashing tweak offered; the Dorimon MP / Brains wait listed.
+       - **Left from 11-22 (not asked):** GAZI's walks sink 51-83 and his tail tip goes under in his techs; whether
+         DigiEgg / the boss leave F1's "Evolve into"; whether Gabumon in Jijimon's house fits a real PS1's heap.
+         The library's fragments: being designed with the user.
+       - DIAB / DIAX can't be rebuilt from species.json: the tech-slot shift (Dynamite Kick removed) and 0x07's cry
+         frame (13 live, 16 in a rebuild) exist only in the splices. Splice them, don't rebuild, until species.json
+         carries both.
+       - The F1 test menu still lists Crabmon ("Evolve into", the Anims page). Battle Mode registrations of a Crabmon
+         load the stub.
+       - The DrawOTag line at the arena's exit after a lost match (the bullet above) is still open.
+       - GIF folders worth pruning (sizes 2026-11-19): work/out/gifs 544 MB (review_20261118 459 MB of it),
+         mouth_20261119/gifs 214 MB, infe_walk_20261118 53 MB, diab_20261118 40 MB, eyes_20261118 35 MB; today's
+         agent folders 17-25 MB each. Today's GIFs: 110 files, 391 MB; all GIFs under work/out: 393 files, 1.5 GB.
    - Every Digimon the player has raised (the chart's raised flags) shows its requirements in soft wording ("very
      high Offense", "light", "few care mistakes"), generated from the real evolution data.
    - The others give a vague hint ("Grows from a Champion with great Speed").
@@ -248,7 +379,8 @@ HD art for new screens in the native pack; more than 11 screens (screen ids are 
   and his own launch animation; then the same day his finisher became Terra Force (NOTES §30.85, id 110, the last free
   retail id; the regular Terra Force's ball half the size). Not taken: Fire Tornado as a Great Tornado (no free id
   left for it now).
-- **Mega Cup every day** (`--mega-cup-daily`): a test switch; drop it from g11_play when the user is done testing.
+- **Mega Cup every day** (`--mega-cup-daily`): a test switch; dropped from g11_play 2026-11-22 (NOTES §30.135); g11_test
+  keeps it.
 
 ## MetalGreymon in File City upgrades MetalGreymon to WarGreymon (asked 2026-10-16)
 
@@ -417,7 +549,8 @@ Still open: techs; stat gains and lifetimes.
 **Next:**
 - **G8 (2026-10-14, NOTES §22–23): a fifth Digi-Egg** (purple) hatches **Dodomon** (type 199, the user's Re:Digitize
   model) -> **Dorimon** (type 200, the user's GLB; DemiMeramon retired for now) -> Candlemon / Veemon / Gazimon by highest stat alone; Koromon
-  back to Agumon / Gabumon, Gizamon and Crabmon moved to Tsunomon. Verified in hidden native runs; still to do: the
+  back to Agumon / Gabumon, Gizamon and Crabmon moved to Tsunomon (Crabmon retired 2026-11-19, NOTES §30.126).
+  Verified in hidden native runs; still to do: the
   user's playtest (care, emotes, sleep for both babies). User confirmed: egg, evolutions and items work.
 - **Tree redesign and one-screen chart (2026-10-14, NOTES §24–25):** original Rookies back to their own lists, new
   Champions from new Rookies, WarGreymon and Mushroomon fixed, four retail dead paths fixed by list order
