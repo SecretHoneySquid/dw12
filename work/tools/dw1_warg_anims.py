@@ -389,6 +389,30 @@ def vkeyed(keys, t):
     return np.array([keyed([(k, v[c]) for k, v in keys], t) for c in range(3)])
 
 
+def arc(keys):
+    """Direction keys [(tick, (x, y, z), ease)] as a function of t, along great circles (agent Z, 2026-11-22): vkeyed()
+    blends the components, so a swing between nearly opposite directions passed close to zero length and the arm
+    whipped round in the middle tick (Tremor's wind-up and slam: one-tick pops in species_anim_check). ease (into
+    each key): "s" smoothstep, "lin", "inP" u ** P (a blow speeding up into the impact), "outP" 1 - (1 - u) ** P."""
+    def unit(v):
+        v = np.asarray(v, float)
+        return v / np.linalg.norm(v)
+
+    def f(t):
+        if t <= keys[0][0]:
+            return tuple(keys[0][1])
+        for (t0, v0, _), (t1, v1, e) in zip(keys, keys[1:]):
+            if t <= t1:
+                u = (t - t0) / (t1 - t0)
+                w = (smooth(u) if e == "s" else u if e == "lin" else u ** float(e[2:]) if e.startswith("in")
+                     else 1 - (1 - u) ** float(e[3:]))
+                a, b = unit(v0), unit(v1)
+                th = math.acos(max(-1.0, min(1.0, float(a @ b))))
+                return tuple(a if th < 1e-6 else (math.sin((1 - w) * th) * a + math.sin(w * th) * b) / math.sin(th))
+        return tuple(keys[-1][1])
+    return f
+
+
 def osc(amp, period, phase=0.0, base=0.0):
     """A sine of `amp` about `base`, `period` ticks a cycle."""
     return lambda t: base + amp * math.sin(2 * math.pi * (t / period + phase))
@@ -618,6 +642,10 @@ def _recoil(t):
 # cry at 19. A crouch, a leap with the right gauntlet drawn back at shoulder height (about level, not up),
 # down onto the left knee driving the gauntlet into the ground at 23, a recoil, the feet stepping back into the
 # stance (lifted, and done before the last 4 frames' blend into the stance, which flattened a step into a slide).
+# Agent Z (2026-11-22; the user: "fix please" to the leftovers): the right arm swung LOW -> drawn back in 2 ticks of the
+# 6 (t14-15, 300-355 units a tick at the gauntlet) and back -> into the ground in 2 (t22-23, 400): four one-tick pops
+# in species_anim_check. Now along great circles (arc): the draw-back spread over t11-17, held to 19, the blow speeding
+# up over t19-23 (u ** 1.6) into the ground on 23 as before, a small rebound by 25; every other key unchanged.
 TECH_GESTURES = {
     "tremor": (0x33, dict(
         ticks=35,
@@ -633,8 +661,9 @@ TECH_GESTURES = {
         yaw=[(0, 0), (11, -10), (18, -22), (23, 12), (28, 10), (34, 0)],
         sway=_recoil,
         head_pitch=[(0, 0), (11, 4), (18, -10), (23, -24), (28, -22), (34, 0)],
-        arm_r=[(0, GUARD), (4, GUARD), (11, LOW), (17, (0.40, -0.15, 0.90)), (21, (0.35, -0.10, 0.93)),
-               (23, (0.05, 0.95, -0.30)), (28, (0.05, 0.95, -0.30)), (34, GUARD)],
+        arm_r=arc([(0, GUARD, "s"), (4, GUARD, "s"), (11, LOW, "s"), (17, (0.40, -0.15, 0.90), "s"),
+                   (19, (0.35, -0.10, 0.93), "s"), (23, (0.05, 0.95, -0.30), "in1.6"), (25, (0.08, 0.88, -0.47), "out2"),
+                   (28, (0.05, 0.93, -0.36), "s"), (34, GUARD, "s")]),
         arm_l=[(0, GUARD), (4, GUARD), (11, LOW), (17, (0.45, 0.45, 0.60)), (23, (0.35, 0.75, 0.45)),
                (28, (0.35, 0.75, 0.45)), (34, GUARD)])),
     # Terra Force (the user, 2026-10-31: "Replace powercrane with a really good move"; new_techs.json id 112, on Power

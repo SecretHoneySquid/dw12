@@ -782,12 +782,14 @@
    "from": 209,
    "slot": 1,
    "pos": [
-    -890,
-    1744
+    -2250,
+    1520
    ],
-   "rotation": 3812,
+   "rotation": 3584,
    "set": {
-    "script": 7
+    "script": 7,
+    "follow_mode": 2,
+    "tracking_range": 1500
    }
   }
  ],

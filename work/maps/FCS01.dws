@@ -20,7 +20,8 @@ section 0x100                       ; map head (runMapHeadScript sends the scree
     SET_DIGIMON 0x46 1 0
 @head_end:
 ; Gabumon (record 2, talk 7, his Treasure Hunt NPC type 0x8B) outside his library while it is being built: 60-69,
-; once he has joined (217). From 70 (or 717 / 790) the library is finished and he is inside it (LIBRARY.dws). The
+; once he has joined (217); at the building site's left foot (-2250, 1520), turning to watch the Tamer (follow mode 2,
+; range 1500: fc_south.json; the user, 2026-11-15: "gabumon should be on the left side of the building"). From 70 (or 717 / 790) the library is finished and he is inside it (LIBRARY.dws). The
 ; library itself is in the meadow's pictures only with him: the registry's look rows FCSOUTHL, FCSOUTH1L-4L ("also":
 ; 217; the user, 2026-11-14: "only library if recruit gabumon"); without him every look is the plain one, no door.
     IF trigger(217) else @gabu_end
@@ -42,8 +43,11 @@ section 7                           ; Gabumon by the library's building site (60
     JUMP_TO_FILE $ID_GABUDAY 0x100
 
 section 54                          ; the library's door (step-on; its cells are only in the library looks, made by
-                                    ; fcs_looks/library.py): in once it is finished, else boarded up
+                                    ; fcs_looks/library.py): in once it is finished, else boarded up. Finished
+                                    ; (looks 1L-4L, 2026-11-15) its cells are on the landing in front of the doors,
+                                    ; up the steps; at the building site (0L) still at the foot of the steps
     IF pstat[0x01] >= 70 or trigger(717) or trigger(790) else @lib_shut
+    SET_TRIGGER 764                 ; been in: no first-look scene after this (section 55)
     WARP_TO 0xF4 0 0xFF             ; the library (screen 244), arrival 0 by its back door
     END_SECTION
 @lib_shut:                          ; a step-on fires every frame the Tamer stands on it: step him back off
@@ -51,6 +55,32 @@ section 54                          ; the library's door (step-on; its cells are
     TEXT "It isn't finished yet."
     BYTES 4e fd f2 f9 0e 06 00 00   ; ENTITY_WALK_TO Tamer (-1550, 1550): arrival 4's cell, in front of the steps
     WAIT_FOR_ENTITY 0xFD
+    END_SECTION
+
+section 55                          ; the first look at the finished library (the user, 2026-11-15: "when we approach
+; the library for the first time, it should pan the camera over it and we should go 'Look! The library is done.'").
+; A step-on band round its front (cells 55 in the finished looks 1L-4L, fcs_looks/library.py: 1150-1320 from the foot
+; of its steps, off every arrival; any walk from the rest of the meadow to the steps crosses it), once: trigger 764
+; (free: the raised-flag slot of type 223, which no species has (NUM_DIGIMON 211); the other free bits are the
+; fragments' 636-639 / 641-649, and 770 / 779 may be set in old saves). Also set on going in (section 54), so coming
+; back out (arrival 4 is inside the band) never plays it. A step-on runs every frame the Tamer stands on it.
+    IF trigger(764) then @look_end
+    IF trigger(217) else @look_end
+    IF pstat[0x01] >= 70 or trigger(717) or trigger(790) else @look_end
+    SET_TRIGGER 764
+    BYTES 56 00 fd 00               ; PLAY_ANIMATION Tamer slot 0x00: he stands (a script animation holds him)
+    BYTES 4f 32 0c f9 d0 07         ; MOVE_CAMERA_TO the library's steps (-1780, 2000): picture (160, 120), 50 ticks
+    WAIT_FOR_ENTITY 0xC8            ; the camera
+    BYTES 67 00 14 00               ; DELAY 20: it rests on the library
+    BYTES 56 00 fd 18               ; PLAY_ANIMATION Tamer slot 0x18 (retail: "Anybody home?" at a big house)
+    BYTES 67 00 0f 00               ; DELAY 15
+    SET_DIALOG_OWNER 0xFD
+    TEXT "Look! The library|is done."
+    BYTES 56 00 fd 00               ; PLAY_ANIMATION Tamer slot 0x00: his idle again
+    BYTES 27 00                     ; FADEOUT_HUD 0: the box closes
+    BYTES 50 00 fd 32               ; MOVE_CAMERA_TO_ENTITY the Tamer, 50 ticks: back to him
+    WAIT_FOR_ENTITY 0xC8
+@look_end:
     END_SECTION
 
 section 0xFE                        ; on entry: at 70 he runs up to the Tamer, greets him and goes into his tower
@@ -168,7 +198,7 @@ section 90                          ; the rim (press X)
     SET_DIALOG_OWNER 0xFF
     TEXT "The rift is wide open.|Purple light pours out of|the deep."
     TEXT "Enter?"
-    SELECT @enter @stay "Yes|No"
+    SELECT @enter @stay cancel @stay "Yes|No"
 @stay:                              ; No (or Triangle): stay here
     END_SECTION
 @enter:
@@ -244,11 +274,11 @@ section 90                          ; the rim (press X)
 @vision_again:
     SET_DIALOG_OWNER 0xFF
     TEXT "Look into the green|light again?"
-    SELECT @vision_play @vision_end "Yes|No"
+    SELECT @vision_play @vision_end cancel @vision_end "Yes|No"
 @vision_again5:
     SET_DIALOG_OWNER 0xFF
     TEXT "Look into the purple|light again?"
-    SELECT @vision_play @vision_end "Yes|No"
+    SELECT @vision_play @vision_end cancel @vision_end "Yes|No"
 @vision_play:
     IF pstat[0xDA] == 5 else @vision_hold
     UNSET_TRIGGER 788               ; the Diaboromon vision: he is back on the plaza's roof (788: vanished)

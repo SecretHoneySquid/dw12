@@ -4,7 +4,9 @@
 # (map_kitbash.py: a look recipe's "look": {"art": <folder>} over its base recipe's screen).
 #   python -P -E work/tools/fcs_looks/make.py [1 2 3 4]      (default: all four; numpy, scipy, PIL)
 #   ... make.py 0L 1L 2L 3L 4L: the library's copies of the looks (recipes fc_south_look<n>L.json, "library": true:
-#   library.py draws it in; picked in the game only with Gabumon, the registry's "also": 217)
+#   library.py draws it in; picked in the game only with Gabumon, the registry's "also": 217). Finished (1L-4L,
+#   2026-11-15): look.json "open" (the lane up its steps, walkable over the base's trees), the door cells (54) on its
+#   landing, and "cells" 55: the first-look band round its front (FCS01.dws section 55)
 # For look n it reads work/maps/fc_south_look<n>.json (its "extends" base recipe and "look": {"art", "stage", "zoom"})
 # and writes, in the art folder (work/out: game art, never in git):
 #   screen.json / background.png / collision.png   a dw1_map folder of the look (for map_view.py / map_paint.py)
@@ -214,6 +216,8 @@ def make(n, base_cache={}):   # noqa: B006 (the base is built once per run)
         coll[i] = 53                    # FCS01.dws section 53: into the tower
     lib_blocked, lib_door = [], []
     if lb:
+        for i in lb.get("open", []):    # the finished library's lane up the steps (the base meadow has trees there)
+            coll[i] = 0
         lib_blocked = [i for i in lb["blocked"] if coll[i] in (0, 60, 90)]
         for i in lib_blocked:
             coll[i] = BLOCKED
@@ -236,6 +240,13 @@ def make(n, base_cache={}):   # noqa: B006 (the base is built once per run)
             coll[i] = 0
     rim = [i for i in rim if i not in clear]
     ring = [i for i in ring if i not in clear]
+    band = []
+    if lb and stage > 0:                # the first look at the finished library: a step-on band round its front,
+        spots = [(ex["spawn_x"], ex["spawn_z"]) for ex in base_screen["entities"]["exits"]   # off every arrival
+                 if (ex["spawn_x"], ex["spawn_z"]) != (0, 0)] + [tuple(tw["arrival"][:2]), tuple(lb["arrival"][:2])]
+        band = library.first_look_band(coll, np.array(lb["door_world"], float), np.array(lb["door_n"]), spots)
+        for i in band:
+            coll[i] = library.FIRST_LOOK_VALUE   # FCS01.dws section 55
     coll = bytes(coll)
     blocked = sorted(set(blocked) | set(tower_blocked) | set(lib_blocked))
     screen = json.loads(json.dumps(base_screen))
@@ -251,9 +262,12 @@ def make(n, base_cache={}):   # noqa: B006 (the base is built once per run)
     info = {"note": f"File City South look {n} (stage {look.get('stage', n)}): made by python -P -E "
                     f"work/tools/fcs_looks/make.py {n} from {recipe_path}",
             "base": base_hash, "zoom": look.get("zoom", 1.0), "rim_value": 90, "blocked": blocked, "rim": rim,
-            "ring_value": 60, "ring": ring, "cells": {"53": door} | ({str(library.DOOR_VALUE): lib_door} if lb else {}),
-            "arrivals": arrivals,
-            "fit": rep}
+            "ring_value": 60, "ring": ring, "cells": {"53": door} | ({str(library.DOOR_VALUE): lib_door} if lb else {})
+            | ({str(library.FIRST_LOOK_VALUE): band} if band else {}),
+            "arrivals": arrivals}
+    if lb and lb.get("open"):           # cells the look makes walkable over the base's blocked ones (apply_art)
+        info["open"] = lb["open"]
+    info["fit"] = rep
     (out / "look.json").write_text(json.dumps(info) + "\n", encoding="utf-8")
     for t, name in enumerate(["day", "dusk", "night"]):
         Image.fromarray(got[t].astype(np.uint8)).save(out / f"{name}.png")

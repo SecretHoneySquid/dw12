@@ -2378,7 +2378,21 @@
  "overrides": [
   {
    "screen": 218,
-   "script": "work/maps/jijimon_house.dws"
+   "script": "work/maps/jijimon_house.dws",
+   "npc_copies": [
+    {
+     "from": 0,
+     "set": {
+      "type": 139,
+      "x": -270,
+      "z": 570,
+      "rot_y": 4000,
+      "follow_mode": 2,
+      "tracking_range": 2000,
+      "script": 9
+     }
+    }
+   ]
   },
   {
    "screen": 205,
@@ -2388,6 +2402,18 @@
      "from": 1,
      "set": {
       "type": 130
+     }
+    },
+    {
+     "from": 0,
+     "set": {
+      "type": 139,
+      "x": -270,
+      "z": 640,
+      "rot_y": 0,
+      "follow_mode": 2,
+      "tracking_range": 2000,
+      "script": 9
      }
     }
    ]
@@ -3156,5 +3182,12 @@
  "daily_pstats": [
   208
  ],
- "battle_party_reset": true
+ "battle_party_reset": true,
+ "screen_art": [
+  {
+   "screen": 7,
+   "map": "work/out/drill_sign_20261125/art/s7",
+   "_": "the Drill Tunnel entrance sign in English (2026-11-25, agent AJ): sprite 5 and the background read DRILL / TUNNEL, sprite 6 (shown from Ogremon's scene, trigger 150 without 151, until the screen is left) DRILL ME; made by work/out/drill_sign_20261125/make_art.py from the retail MAYO11 (art.json base); the HD pack has its tiles and pieces"
+  }
+ ]
 }

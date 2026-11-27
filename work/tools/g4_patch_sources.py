@@ -30,6 +30,19 @@ end = re.search(r"\n\S", part)
 part = part[:end.start()] if end else part
 orig_names = [re.search(r"en_us: (.*)", e).group(1).strip() for e in re.split(r"\n    - ", part)[1:]]
 ids = {nm: i for i, nm in enumerate(orig_names[:66])} | {n["name"]: n["type"] for n in prop["new"]}
+# a requirement's "from" may name a retired type (2026-11-27, agent AK: Veemon's and Gazimon's "came from Dorimon"
+# bonus, kept while Dorimon is retired: it can no longer be met); evolution lists may not (the check below)
+RETIRED = {n["name"]: n["type"] for n in prop.get("retired", []) if n["name"] not in ids}
+
+
+def from_id(nm):
+    if nm in ids:
+        return ids[nm]
+    if nm in RETIRED:
+        return RETIRED[nm]
+    raise SystemExit(f"unknown Digimon name {nm!r} in a requirement's 'from'")
+
+
 for nm in [n for n in new] + [t for n in new.values() for t in n["to"]] + list(prop["existing"]["add_to"]) \
         + [t for v in prop["existing"]["add_to"].values() for t in v] + list(prop["existing"]["requirements"]):
     if nm not in ids:
@@ -53,13 +66,13 @@ def req_row(level, q):
     elif level == "Rookie":   # In-Training rule: 1 = "this stat may be the highest"
         for k in q["highest"]:
             v[k] = 1
-        v["digimon"] = ids[q["from"]]
+        v["digimon"] = from_id(q["from"])
     else:
         for k, x in q["stats"].items():
             v[k] = x // 10 if k in ("hp", "mp") else x
         b = q.get("bonus", {})
         if "from" in b:
-            v["digimon"] = ids[b["from"]]
+            v["digimon"] = from_id(b["from"])
         for k in ("discipline", "happiness", "techs"):
             if k in b:
                 v[k] = b[k]

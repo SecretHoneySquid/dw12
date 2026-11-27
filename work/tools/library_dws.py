@@ -3,9 +3,14 @@
 # Output (game text: work/out, ignored by git): LIBRARY.dws (the library room, screen 64 YAKA24's shape remade by
 # fcs_looks/library_room.py, with Gabumon as record 0 / talk 5 at the desk), LIBFRESH / LIBROOKIE / LIBCHAMPA / LIBCHAMPB / LIBULT / LIBMEGA.dws (one script per
 # shelf, reached by JUMP_TO_FILE: a script holds at most 0x4000 bytes), GABUDAY.dws (the daily Champion, shared by
-# every place Gabumon stands), gabumon_room.dws (override of screen 209, the Treasure Hunt room, where he stands until
-# the meadow opens), registry.json (the rows to merge into work/maps/file_city_south.json), gated.txt (every text
-# kept back until 789) and pool.txt (the daily pool's order).
+# every place Gabumon stands: Jijimon's house, the meadow, the library), gabumon_room.dws (override of screen 209, the
+# Treasure Hunt room: retail, but Gabumon no longer stands there), registry.json (the rows to merge into
+# work/maps/file_city_south.json, with his NPC records in Jijimon's two houses), gated.txt (every text kept back until
+# 789) and pool.txt (the daily pool's order).
+# Gabumon in Jijimon's house (the user, 2026-11-22): from his recruitment (217) until the meadow opens (MEADOW_OPEN) he
+# stands at Jijimon's left in both of Jijimon's houses (218 ROOM08 and the bigger 205 ROOM10: the plaza's door picks
+# one), record HOUSE_RECORD, talk HOUSE_TALK. The two hand-written overrides work/maps/jijimon_house.dws and
+# jijimon_house2.dws carry house_head() and house_talk() word for word (checked here); his lines are GABUDAY's (caller 1).
 import json
 import re
 import sys
@@ -22,8 +27,25 @@ GABU_JOINED, DIABO_BEATEN = 217, 789           # Gabumon's join trigger (200 + t
 T_WELCOME = 634                                 # Gabumon's welcome in the finished library said
 T_SITE = 635                                    # his first "I'm working on a library!" said (stage 1, the meadow)
 PS_DATE, PS_INDEX, PS_POOL, PS_CALLER = 0xE4, 0xE8, 0xE9, 0xEA   # unsaved scratch (STORE_DATE fills 0xE4-0xE7)
-CALLERS = {1: 0x06, 2: 0x07, 3: 0x05}           # where he stands -> his talk id: room 209, the meadow, the library
-GABU_NPC = 0x8B                                 # his NPC type in room 209 (MAPHEAD 0xD1: LOAD_DIGIMON 0x8B, record 1)
+HOUSE_TALK = 0x09                               # his talk id in Jijimon's houses (sections 9: free in scripts 178 and 165)
+CALLERS = {1: HOUSE_TALK, 2: 0x07, 3: 0x05}     # where he stands -> his talk id: Jijimon's house, the meadow, the library
+GABU_NPC = 0x8B                                 # his NPC type (retail room 209's record 1: MAPHEAD 0xD1, LOAD_DIGIMON 0x8B)
+HOUSE_RECORD = 4                                # his NPC record in both houses (218: after retail 0-3; 205: after 0-2
+#                                                 and the Devimon copy 3), a copy of Jijimon's record 0 (registry
+#                                                 "npc_copies") at Jijimon's left as the camera sees it, ~300 away. The
+#                                                 game's touch test is boxes of DIGIMON_DATA radius (Tamer 100, Gabumon
+#                                                 130, Jijimon 120, Botamon 95): straight in front of Gabumon the Tamer
+#                                                 touches neither Jijimon nor (218) Botamon. 205: in front of the toy
+#                                                 shelf, a little deeper than Jijimon, so the way past him to the back
+#                                                 room (between the bed and him) stays wide: at (-300, 520) it was 40
+#                                                 units and a scripted walk stuck (work/out/gabumon_20261122/notes_ac.md)
+HOUSES = {218: {"house": "work/maps/jijimon_house.dws", "pos": (-270, 570), "rot": 4000, "retail_records": 4},
+          205: {"house": "work/maps/jijimon_house2.dws", "pos": (-270, 640), "rot": 0, "retail_records": 3}}
+HOUSE_RANGE = 2000                              # follow mode 2's square: the whole room (he turns to watch the Tamer)
+HOUSE_DREAM = 25                                # from this prosperity he also dreams of a library (the user's line)
+HOUSE_HELLO = [["Hi there!", "I learn about a new", "digivolution every day."]]   # "!" ends its line: the font sets
+#                                                 "! " tight ("Hi!I learn", seen in game 2026-11-22)
+HOUSE_DREAM_LINES = [["I've always dreamed about", "opening a library!"], ["But rent is too expensive..."]]
 LIB_SCREEN, MEADOW = 244, 239
 LOOKS = [(798, "FCSOUTH4", 4), (796, "FCSOUTH3", 3), (793, "FCSOUTH2", 2), (628, "FCSOUTH1", 1)]   # today's rows
 DOOR_STEP = 54                                  # the library door's step-on value / FCS01 section (free in FCS01)
@@ -48,8 +70,10 @@ MEADOW_OPEN = "pstat[0x01] >= 60 or trigger(717) or trigger(790)"   # market.dws
 # Agumon or Gabumon, main.c), then the eggs' lines in the rebirth box's order (REINCARNATE_BABY_TYPE: Botamon,
 # Punimon, Poyomon, Yuramon; then Dodomon, the mod's fifth egg), each In-Training's Rookies in the game's own order
 # (retail first), Kunemon (any In-Training in his bed) before the fifth egg; a Champion enters at its first source.
-ROOKIE_ORDER = ["Agumon", "Gabumon", "Elecmon", "Penguinmon", "Gomamon", "Tapirmon", "Gizamon", "Crabmon", "Patamon",
-                "Biyomon", "DemiDevimon", "Palmon", "Betamon", "Floramon", "Mushroomon", "Kunemon", "Candlemon",
+ROOKIE_ORDER = ["Agumon", "Gabumon", "Elecmon", "Penguinmon", "Gomamon", "Patamon",   # (Crabmon retired 2026-11-19:
+                # his Champions all enter earlier, so the pool's order is unchanged; Tapirmon, Gizamon, Mushroomon and
+                # Candlemon retired 2026-11-27, agent AK: they would KeyError, being unreachable now)
+                "Biyomon", "DemiDevimon", "Palmon", "Betamon", "Kunemon",   # (Floramon retired 2026-11-27, round 2)
                 "Veemon", "Gazimon"]
 CHAMP_SPLIT = "L"                               # the Champion shelf: A-K and L-Z
 
@@ -105,7 +129,7 @@ class Gen:
 
     def menus(self, members, tag, back):
         """Paged name menus (narrator box: 3 names + "More", the last page up to 3 + "Back"); every entry returns
-        to its own page. Cancel (Triangle) goes back too."""
+        to its own page. Cancel (Triangle) goes back too, from any page (SELECT's cancel, dw1_script_asm.py)."""
         L, out, pages = self.L, [], []
         rest = list(members)
         while rest:
@@ -123,7 +147,7 @@ class Gen:
                 if T.line_px(ln) > T.LINE_PX:
                     self.probs.append(f"menu line too wide: {ln}")
             out += [f"@{tag}_{k}:", "    SET_DIALOG_OWNER 0xFF",
-                    f'    SELECT {" ".join(labels)} "{"|".join(lines)}"', f"    {back}"]
+                    f'    SELECT {" ".join(labels)} cancel @{tag}_back "{"|".join(lines)}"']
             for t in pg:
                 out += [f"@{tag}_{k}_{t}:", f"    JUMP_AND_LINK @e_{t}", f"    JUMP_TO @{tag}_{k}"]
         out += [f"@{tag}_back:", f"    {back}"]
@@ -186,7 +210,7 @@ class Gen:
             "section 0x60                        ; back from GABUDAY: the shelves on offer",
             "    SET_DIALOG_OWNER 0x05",
             '    TEXT "Want to look something up?"',
-            "    SELECT @g_read @g_no \"Read the shelves|Not now\"",
+            "    SELECT @g_read @g_no cancel @g_no \"Read the shelves|Not now\"",
             "@g_no:",
             "    END_SECTION",
             "@g_read:",
@@ -195,16 +219,13 @@ class Gen:
             "section 0x61                        ; the shelf menu (the shelf scripts come back here)",
             "@shelves:",
             "    SET_DIALOG_OWNER 0xFF",
-            "    SELECT @s_fresh @s_rookie @s_champ @s_more \"Fresh and In-Training|Rookie|Champion|More shelves\"",
-            "    END_SECTION",
-            "@s_more:",
+            "    SELECT @s_fresh @s_rookie @s_champ @s_more cancel end \"Fresh and In-Training|Rookie|Champion|More shelves\"",
+            "@s_more:                            ; Triangle on these two: Back",
             "    SET_DIALOG_OWNER 0xFF",
             "    SELECT @s_ult @s_mega @shelves \"Ultimate|Mega|Back\"",
-            "    END_SECTION",
             "@s_champ:",
             "    SET_DIALOG_OWNER 0xFF",
             "    SELECT @s_champa @s_champb @shelves \"Champions A to K|Champions L to Z|Back\"",
-            "    END_SECTION",
             f"@s_fresh:\n    JUMP_TO_FILE $ID_{b['fresh']} 0x100",
             f"@s_rookie:\n    JUMP_TO_FILE $ID_{b['rookie']} 0x100",
             f"@s_champa:\n    JUMP_TO_FILE $ID_{b['champa']} 0x100",
@@ -229,6 +250,8 @@ class Gen:
         champs = [t for t in L.reach if L.shelf(t) == "Champion" and t not in L.secret]
         order = []
         for rk in ROOKIE_ORDER:
+            if rk not in by_name:   # a Rookie the current tree does not let a player raise: skipped
+                continue
             for x in L.to.get(by_name[rk], []):
                 if x in champs and x not in order:
                     order.append(x)
@@ -259,14 +282,20 @@ class Gen:
             "; from a pool as big as the number of Digimon that have joined the city (the RECRUITS join triggers,",
             f"; at most {n}), in the order of pool.txt. The day: STORE_DATE 0x{PS_DATE:02X} (year 0x{PS_DATE:02X},",
             f"; day 0-29 0x{PS_DATE + 1:02X}): index = (year x 30 + day) mod pool, the same all day. Entered by",
-            "; JUMP_TO_FILE from wherever he stands, with pstat 0xEA = 1 (room 209, talk 6), 2 (the meadow, talk 7) or 3",
+            f"; JUMP_TO_FILE from wherever he stands, with pstat 0xEA = 1 (Jijimon's house, talk {HOUSE_TALK}: a greeting",
+            f"; first, and from {HOUSE_DREAM} prosperity his library dream after the Champion), 2 (the meadow, talk 7) or 3",
             "; (the library, talk 5: it goes back to LIBRARY section 0x60 afterwards). Scratch pstats 0xE4-0xEA (unsaved).",
             "",
             "section 0x100",
             f"    SWITCH 0x{PS_CALLER:02X} @own1 @own1 @own2 @own3",
         ]
+        for bx in (HOUSE_HELLO, HOUSE_DREAM_LINES):
+            check_boxes(bx, "Gabumon in Jijimon's house", self.probs)
+            if any(len(b) > H.SPEAKER_LINES for b in bx):
+                self.probs.append(f"Gabumon in Jijimon's house: a box of more than {H.SPEAKER_LINES} lines")
         for k, tid in CALLERS.items():
-            lines += [f"@own{k}:", f"    SET_DIALOG_OWNER 0x{tid:02X}", "    JUMP_TO @go"]
+            lines += [f"@own{k}:", f"    SET_DIALOG_OWNER 0x{tid:02X}"] + (text_ops(HOUSE_HELLO) if k == 1 else []) \
+                + ["    JUMP_TO @go"]
         lines += ["@go:", f"    SET_PSTAT 0x{PS_POOL:02X} 0x00            ; recruits"]
         for k, (nm, trig) in enumerate(rec):
             lines += [f"    IF trigger({trig}) else @r{k}            ; {nm}", f"    ADD_TO_PSTAT 0x{PS_POOL:02X} 0x01",
@@ -290,27 +319,71 @@ class Gen:
         for k, t in enumerate(order):
             lines += [f"@c{k}:                               ; {L.names[t]}"] + text_ops(self.daily_line(t)) + \
                      ["    JUMP_TO @done"]
-        lines += ["@done:", f"    IF pstat[0x{PS_CALLER:02X}] == 3 else @end", "    JUMP_TO_FILE $ID_LIBRARY 0x60", "@end:",
-                  "    END_SECTION"]
+        lines += ["@done:", f"    IF pstat[0x{PS_CALLER:02X}] == 3 else @not_lib", "    JUMP_TO_FILE $ID_LIBRARY 0x60",
+                  "@not_lib:                           ; Jijimon's house: the library dream, from the city's prosperity",
+                  f"    IF pstat[0x{PS_CALLER:02X}] == 1 and pstat[0x01] >= {HOUSE_DREAM} else @end"] \
+            + text_ops(HOUSE_DREAM_LINES) + ["@end:", "    END_SECTION"]
         return "\n".join(lines) + "\n", order
 
-    # ------------------------------------------------------------ room 209 (before the meadow opens)
+    # ------------------------------------------------------------ room 209: retail without Gabumon
     def room_script(self):
         return "\n".join([
-            "; The Treasure Hunt room (screen 209, ROOM14: Drimogemon and, once he has joined (217), Gabumon), generated by",
-            "; work/tools/library_dws.py. Gabumon stands here until the meadow opens (the market's path: prosperity 60, or",
-            "; 717 / 790); then outside his library in the meadow (stage 1), then inside it (LIBRARY). His talk keeps the",
-            "; retail lines and adds today's Champion (GABUDAY). Drimogemon's better finds go by trigger 217, not by him.",
+            "; The Treasure Hunt room (screen 209, ROOM14), generated by work/tools/library_dws.py: retail, but Gabumon is",
+            "; no longer placed here (retail places him, record 1, once he has joined, 217). Since 2026-11-22 he stands at",
+            "; Jijimon's left in Jijimon's house until the meadow opens (jijimon_house.dws / jijimon_house2.dws), then",
+            "; outside his library in the meadow (stage 1), then inside it (LIBRARY). Drimogemon's better finds go by",
+            "; trigger 217 (script 169), not by where Gabumon stands. The room's events are retail script 169's.",
             "",
-            "section 0x100                       ; map head, as MAPHEAD.SCN section 209",
+            "section 0x100                       ; map head, as MAPHEAD.SCN section 209 without Gabumon",
             "#lift 0 $SCREEN x",
             "#sub ~SET_SCRIPT 169 ~SET_SCRIPT $SCRIPT ~",
-            f"#sub ~IF trigger\\(217\\) else (@\\w+)~IF {MEADOW_OPEN} then \\1\\n    IF trigger(217) else \\1~",
+            f"#sub ~    IF trigger\\({GABU_JOINED}\\) else (@\\w+)\\n    LOAD_DIGIMON 0x{GABU_NPC:02X}\\n"
+            f"    SET_DIGIMON 0x{GABU_NPC:02X} 0x01 0x00\\n~~",
             "",
             "#lift-script 169 r",
-            f"#sub ~(section 0x6\\n(?:.*\\n)*?)    END_SECTION 0x00~\\1    SET_PSTAT 0x{PS_CALLER:02X} 0x01\\n"
-            "    JUMP_TO_FILE $ID_GABUDAY 0x100~",
         ]) + "\n"
+
+    # ------------------------------------------------------------ Jijimon's two houses (before the meadow opens)
+    def house_head(self):
+        """The lines both houses' map heads carry (after the residents): Gabumon placed from 217 until the meadow opens."""
+        return "\n".join([
+            f"    ; Gabumon (work/tools/library_dws.py house_head): from his recruitment ({GABU_JOINED}) until the meadow opens,",
+            f"    ; at Jijimon's left (record {HOUSE_RECORD}: the registry's npc_copies, talk {HOUSE_TALK}, watching the Tamer)",
+            f"    IF trigger({GABU_JOINED}) else @gabu_no",
+            f"    IF {MEADOW_OPEN} then @gabu_no",
+            f"    LOAD_DIGIMON 0x{GABU_NPC:02X}",
+            f"    SET_DIGIMON 0x{GABU_NPC:02X} {HOUSE_RECORD} 0",
+            "@gabu_no:",
+        ]) + "\n"
+
+    def house_talk(self):
+        """Both houses' talk section for him: his lines are GABUDAY's (caller 1: the greeting, today's Champion, from
+        HOUSE_DREAM prosperity the library dream)."""
+        return "\n".join([
+            f"section 0x{HOUSE_TALK:X}                         ; Gabumon (work/tools/library_dws.py house_talk): GABUDAY, caller 1",
+            f"    SET_PSTAT 0x{PS_CALLER:02X} 0x01",
+            "    JUMP_TO_FILE $ID_GABUDAY 0x100",
+        ]) + "\n"
+
+    def house_npc_copy(self, screen):
+        h = HOUSES[screen]
+        return {"from": 0, "set": {"type": GABU_NPC, "x": h["pos"][0], "z": h["pos"][1], "rot_y": h["rot"],
+                                   "follow_mode": 2, "tracking_range": HOUSE_RANGE, "script": HOUSE_TALK}}
+
+    def check_houses(self):
+        """The two hand-written house overrides carry house_head() and house_talk() word for word, and the registry
+        (work/maps/file_city_south.json) gives each house record HOUSE_RECORD as house_npc_copy()."""
+        reg = json.loads((ROOT / "work/maps/file_city_south.json").read_text(encoding="utf-8"))
+        for screen, h in HOUSES.items():
+            src = (ROOT / h["house"]).read_text(encoding="utf-8").replace("\r\n", "\n")
+            for part, text in (("house_head", self.house_head()), ("house_talk", self.house_talk())):
+                if text not in src:
+                    self.probs.append(f"{h['house']}: {part}() is not in it word for word")
+            o = [o for o in reg.get("overrides", []) if o.get("screen") == screen]
+            copies = o[0].get("npc_copies", []) if o else []
+            retail = h["retail_records"]   # the screen's retail NPC records; the copies come after them
+            if len(copies) <= HOUSE_RECORD - retail or copies[HOUSE_RECORD - retail] != self.house_npc_copy(screen):
+                self.probs.append(f"registry: screen {screen}'s record {HOUSE_RECORD} is not house_npc_copy({screen})")
 
     # ------------------------------------------------------------ the meadow (stage 1): a draft, not wired
     def meadow_draft(self):
@@ -375,6 +448,7 @@ def main():
     files["LIBRARY"] = g.library_script([(k, n) for k, n, _, _ in books])
     files["GABUDAY"], order = g.gabuday_script()
     files["gabumon_room"] = g.room_script()
+    g.check_houses()
     files["meadow_gabumon_DRAFT"] = g.meadow_draft()
     sizes = {}
     for name, text in files.items():
@@ -399,6 +473,9 @@ def main():
                      "npcs": [{"from": 209, "slot": 1, "pos": [-320, 255], "rotation": 3072,
                                "set": {"script": 5, "follow_mode": 2, "tracking_range": 1600}}]}],
         "overrides": [{"screen": 209, "script": f"{OUT_REL}/gabumon_room.dws"}],
+        "_house_note": f"Jijimon's houses: each override's npc_copies gets this record (number {HOUSE_RECORD}, after the "
+                       "screen's retail records and 205's Devimon copy); their .dws carry house_head() / house_talk()",
+        "house_npc_copies": {str(s): g.house_npc_copy(s) for s in HOUSES},
         "scripts": [{"name": n, "script": f"{OUT_REL}/{n}.dws"} for _, n, _, _ in books]
         + [{"name": "GABUDAY", "script": f"{OUT_REL}/GABUDAY.dws"}],
     }

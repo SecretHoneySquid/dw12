@@ -40,6 +40,10 @@ BLOCKED, SHELF = 0x80, 0x51
 GABUMON = {"A": (-320, 255, 3072), "B": (-150, -345, 2048)}   # A: at the counter's open (right) end, facing the camera
 # the talk slot (x0, z0, x1, z1): desk cells left walkable between Gabumon and the side the Tamer talks from
 SLOT = {"A": None, "B": (-210, -345, -90, -15)}                 # A: nothing between him and the Tamer
+# arrival 0 (from the meadow's door): right in front of the back door, facing into the room (3072: +x, towards the
+# camera), off the door's press-X cells (the user, 2026-11-15: "spawn in the library facing like we came from the
+# outside, and just by the door"; was screen 64's (-600, 500), facing -z)
+ARRIVAL = (-950, 550, 3072)
 
 
 def ensure_src():
@@ -380,6 +384,11 @@ def cells(cover, foot, coll, v):
         if i not in slot:
             coll[i] = BLOCKED
     coll[gcell[1] * D.GRID + gcell[0]] = BLOCKED            # nobody walks onto his spot
+    # the back door's press-X (0x52): only the two columns against the door (x < -1000; the Tamer can stand in the
+    # inner one); the third, retail's, is floor now: the arrival stands there (ARRIVAL, 2026-11-15)
+    for i, c in enumerate(coll):
+        if c == 0x52 and D.cell_centre(i % D.GRID, i // D.GRID)[0] > -1000:
+            coll[i] = 0
     # shelves' press-X: the game reads the value under the Tamer's centre (getTileTrigger) and keeps his centre a
     # radius (100 or more) from blocked cells (checkMapCollisionX / Z), so the row right against the shelves can never
     # be stood on: the walkable cells of the two rows along the left wall's shelves (z -1400 .. -1200) and the right
@@ -472,7 +481,9 @@ def build(v, out, preview=False):
         keep.append(it)
     screen["objects"]["instances"] = keep
     images = match_objects(screen, images, pic.astype(np.int64), words[0], keep)
-    screen["entities"]["exits"][0].update(target_screen=239, target_exit=4)
+    ax, az, arot = ARRIVAL
+    screen["entities"]["exits"][0].update(target_screen=239, target_exit=4, spawn_x=ax, spawn_y=0, spawn_z=az,
+                                          rotation=arot)
     screen["entry"].update(npcs=True)
     out.mkdir(parents=True, exist_ok=True)
     D.write_dir(out, screen, images, (W, H, pic.astype(np.uint8).tobytes()), new_coll)

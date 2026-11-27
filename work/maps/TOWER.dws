@@ -1,6 +1,7 @@
 ; Battle Tower (screen 241, BTOWER): File City's tournament arena, the steel ring (STDDAT T_TOGI drawn as a field
 ; screen by work/tools/tower_arena.py), reached from the dark tower in File City South (its door, step-on 53 there; the
-; pad at the ring's near edge here, step-on 52, leads back). The host WaruMonzaemon (NPC slot 0, talk 5) runs the floor
+; stairway down off the ring's near edge here, its plate step-on 52, leads back). The host WaruMonzaemon (NPC slot 0,
+; talk 5) runs the floor
 ; menu. A floor's fight: the floor's arena version (its NPC records: a screen holds 8) is loaded with that floor's
 ; opponents in the ring (the map head reads pstat 0xD7 = a fight is due, 0xD8 = the floor) and section 0xFE (run after
 ; a script's warp) starts it as a story battle with a set party (pstat 0xFA = 1, 0xFB-0xFD their talk ids; DW1 battles
@@ -56,8 +57,9 @@ section 0xFE                        ; after a script's warp into this room: a fi
 @fe_end:
     END_SECTION
 
-section 52                          ; the pad at the ring's near edge: back to File City South
-    BYTES 4e fd 00 00 06 f6 00 00   ; ENTITY_WALK_TO Tamer (0, -2554): onto the pad
+section 52                          ; the way out at the ring's near edge: back to File City South (its plate, at
+                                    ; the top of the stairway down: tower_exit.py, 2026-11-15)
+    BYTES 4e fd 00 00 7a f4 00 00   ; ENTITY_WALK_TO Tamer (0, -2950): onto the plate's middle, towards the stairs
     WARP_TO 0xEF 2 0xFF             ; File City South (239), arrival 2 at the foot of the tower's ramp
     END_SECTION
 
@@ -91,22 +93,19 @@ section 5                           ; the host: floors cleared, then the floor m
 @pick:
     TEXT "Which floor?"
     SWITCH 0xD9 @page1 @page1 @page1 @page2 @page2 @page2 @page3 @page3 @page3 @page4 @page4
-; The menu box shows four lines: the floors in pages; Triangle (cancel) leaves on any page.
+; The menu box shows four lines: the floors in pages; Triangle (cancel) leaves on any page (not "More floors").
 @page1:
     SET_DIALOG_OWNER 0xFF
-    SELECT @f1 @f2 @f3 @page2 "Floor 1|Floor 2|Floor 3|More floors"
-    JUMP_TO @bye
+    SELECT @f1 @f2 @f3 @page2 cancel @bye "Floor 1|Floor 2|Floor 3|More floors"
 @page2:
     SET_DIALOG_OWNER 0xFF
-    SELECT @f4 @f5 @f6 @page3 "Floor 4|Floor 5|Floor 6|More floors"
-    JUMP_TO @bye
+    SELECT @f4 @f5 @f6 @page3 cancel @bye "Floor 4|Floor 5|Floor 6|More floors"
 @page3:
     SET_DIALOG_OWNER 0xFF
-    SELECT @f7 @f8 @f9 @page4 "Floor 7|Floor 8|Floor 9|More floors"
-    JUMP_TO @bye
+    SELECT @f7 @f8 @f9 @page4 cancel @bye "Floor 7|Floor 8|Floor 9|More floors"
 @page4:
     SET_DIALOG_OWNER 0xFF
-    SELECT @f10 @page1 @bye "Floor 10|Floors 1 to 3|Leave"
+    SELECT @f10 @page1 @bye cancel @bye "Floor 10|Floors 1 to 3|Leave"
 @bye:
     SET_DIALOG_OWNER 0x05
     TEXT "Come back any time.|I'll be here."
@@ -159,7 +158,7 @@ section 5                           ; the host: floors cleared, then the floor m
 
 @ask:
     SET_DIALOG_OWNER 0xFF
-    SELECT @fight @not_yet "Fight!|Not yet"
+    SELECT @fight @not_yet cancel @not_yet "Fight!|Not yet"
 @not_yet:
     SET_DIALOG_OWNER 0x05
     TEXT "Come back when you are|ready."

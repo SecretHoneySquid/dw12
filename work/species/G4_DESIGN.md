@@ -23,49 +23,40 @@ New types in **bold**. Existing paths are unchanged; only targets are added.
 
 | Digimon | Level | Evolves from | Evolves to |
 |---|---|---|---|
-| **Dorimon** | In-Training | **Dodomon** | **Candlemon**, **Veemon**, **Gazimon** |
+| **Dorimon** | In-Training | **Dodomon** | **Veemon**, **Gazimon** |
 | **Tsumemon** | In-Training | **Kuramon** | **Keramon** |
-| Tanemon | In-Training | Yuramon | Palmon, Betamon, **Floramon**, **Mushroomon** |
 | Tokomon | In-Training | Poyomon | Patamon, Biyomon, **DemiDevimon** |
-| Tsunomon | In-Training | Punimon | Elecmon, Penguinmon, **Gomamon**, **Tapirmon**, **Gizamon**, **Crabmon** |
-| **Candlemon** | Rookie | **Dorimon** | Meramon, **Flamedramon**, Bakemon |
-| **Crabmon** | Rookie | Tsunomon | Shellmon, Coelamon, **Dolphmon**, Whamon |
+| Tsunomon | In-Training | Punimon | Elecmon, Penguinmon, **Gomamon** |
 | **DemiDevimon** | Rookie | Tokomon | Devimon, Bakemon, Ogremon, Kokatorimon |
-| **Floramon** | Rookie | Tanemon | **Kiwimon**, Vegiemon, Ninjamon, Whamon |
 | **Gazimon** | Rookie | **Dorimon** | **Apemon**, Garurumon, Ogremon, Drimogemon, Centarumon |
-| **Gizamon** | Rookie | Tsunomon | **Dolphmon**, Seadramon, Coelamon, Whamon |
 | **Gomamon** | Rookie | Tsunomon | **Dolphmon**, Whamon, Shellmon |
 | **Keramon** | Rookie | **Tsumemon** | **Infermon** |
-| **Mushroomon** | Rookie | Tanemon | Vegiemon, **Kiwimon**, Bakemon |
-| **Tapirmon** | Rookie | Tsunomon | **Apemon**, Bakemon, Unimon |
 | **Veemon** | Rookie | **Dorimon** | **Veedramon**, **Flamedramon**, **Raidramon**, Greymon |
-| **Apemon** | Champion | **Gazimon**, **Tapirmon** | **SaberLeomon**, **Triceramon** |
-| **Dolphmon** | Champion | **Gizamon**, **Gomamon**, **Crabmon** | MegaSeadramon, Mamemon |
-| **Flamedramon** | Champion | **Veemon**, **Candlemon** | MetalGreymon, Andromon, **WarGreymon** |
-| **Kiwimon** | Champion | **Floramon**, **Mushroomon** | Phoenixmon, Piximon |
+| **Apemon** | Champion | **Gazimon** | **SaberLeomon**, **Triceramon** |
+| **Dolphmon** | Champion | **Gomamon** | MegaSeadramon, Mamemon |
+| **Flamedramon** | Champion | **Veemon** | MetalGreymon, Andromon, **WarGreymon** |
 | **Raidramon** | Champion | **Veemon** | **SaberLeomon**, Andromon |
 | **Veedramon** | Champion | Betamon, **Veemon** | MetalGreymon, Megadramon |
-| Bakemon | Champion | Elecmon, Kunemon, **Candlemon**, **Tapirmon**, **DemiDevimon**, **Mushroomon** | SkullGreymon, Giromon |
-| Centarumon | Champion | Agumon, Gabumon, **Gazimon** | Andromon, Giromon |
-| Coelamon | Champion | Betamon, Palmon, **Gizamon**, **Crabmon** | MegaSeadramon |
+| Airdramon | Champion | Biyomon | Megadramon, Phoenixmon, **Magnadramon** |
+| Angemon | Champion | Elecmon, Patamon | Andromon, Phoenixmon, **Seraphimon** |
+| Bakemon | Champion | Elecmon, Kunemon, **DemiDevimon** | SkullGreymon, Giromon |
+| Centarumon | Champion | Agumon, Gabumon, **Gazimon** | Andromon, Giromon, **SaberLeomon** |
 | Devimon | Champion | **DemiDevimon** | SkullGreymon, Megadramon |
 | Drimogemon | Champion | Gabumon, Patamon, **Gazimon** | MetalGreymon, **Triceramon** |
-| Garurumon | Champion | Gabumon, Penguinmon, **Gazimon** | SkullGreymon, MegaSeadramon, **SaberLeomon** |
+| Garurumon | Champion | Gabumon, Penguinmon, **Gazimon** | SkullGreymon, MegaSeadramon, **SaberLeomon**, **MetalGarurumon** |
 | Greymon | Champion | Agumon, **Veemon** | MetalGreymon, SkullGreymon, **WarGreymon** |
 | Kokatorimon | Champion | Elecmon, Biyomon, **DemiDevimon** | Phoenixmon, Piximon |
 | Leomon | Champion | Elecmon, Patamon | Andromon, Mamemon, **SaberLeomon** |
-| Meramon | Champion | Agumon, **Candlemon** | MetalGreymon, Andromon |
 | Monochromon | Champion | Agumon, Gabumon | MetalGreymon, MetalMamemon, **Triceramon** |
-| Ninjamon | Champion | Palmon, **Floramon** | Piximon, MetalMamemon, Mamemon |
 | Ogremon | Champion | Gabumon, Patamon, **Gazimon**, **DemiDevimon** | Andromon, Giromon |
-| Seadramon | Champion | Betamon, **Gizamon** | Megadramon, MegaSeadramon |
-| Shellmon | Champion | Betamon, Penguinmon, **Gomamon**, **Crabmon** | H-Kabuterimon, MegaSeadramon |
-| Unimon | Champion | Patamon, Biyomon, **Tapirmon** | Giromon, Phoenixmon |
-| Vegiemon | Champion | Kunemon, Palmon, **Floramon**, **Mushroomon** | Piximon |
-| Whamon | Champion | Betamon, Palmon, Penguinmon, **Gizamon**, **Gomamon**, **Floramon**, **Crabmon** | MegaSeadramon, Mamemon |
+| Shellmon | Champion | Betamon, Penguinmon, **Gomamon** | H-Kabuterimon, MegaSeadramon |
+| Whamon | Champion | Betamon, Palmon, Penguinmon, **Gomamon** | MegaSeadramon, Mamemon |
 | **Diaboromon** | Ultimate | **Infermon** | - |
 | **Infermon** | Ultimate | **Keramon** | **Diaboromon** |
-| **SaberLeomon** | Ultimate | Garurumon, Leomon, **Raidramon**, **Apemon** | - |
+| **Magnadramon** | Ultimate | Airdramon | - |
+| **MetalGarurumon** | Ultimate | Garurumon | - |
+| **SaberLeomon** | Ultimate | Garurumon, Centarumon, Leomon, **Raidramon**, **Apemon** | - |
+| **Seraphimon** | Ultimate | Angemon | - |
 | **Triceramon** | Ultimate | Drimogemon, Monochromon, **Apemon** | - |
 | **WarGreymon** | Ultimate | Greymon, **Flamedramon** | - |
 | Andromon | Ultimate | Meramon, Angemon, Ogremon, Centarumon, Leomon, **Flamedramon**, **Raidramon** | - |
@@ -73,8 +64,6 @@ New types in **bold**. Existing paths are unchanged; only targets are added.
 | MegaSeadramon | Ultimate | Seadramon, Garurumon, Whamon, Shellmon, Coelamon, **Dolphmon** | - |
 | Megadramon | Ultimate | Devimon, Airdramon, Tyrannomon, Seadramon, **Veedramon** | - |
 | MetalGreymon | Ultimate | Greymon, Tyrannomon, Meramon, Drimogemon, Monochromon, **Veedramon**, **Flamedramon** | - |
-| Phoenixmon | Ultimate | Airdramon, Angemon, Birdramon, Unimon, Kokatorimon, **Kiwimon** | - |
-| Piximon | Ultimate | Vegiemon, Kokatorimon, Kuwagamon, Ninjamon, **Kiwimon** | - |
 
 ## In-Training outcomes after the change (simulated)
 
@@ -95,12 +84,12 @@ Which Rookie each In-Training becomes, by the partner's highest stat (rows) and 
 
 | Highest stat | wt 5 | wt 10 | wt 15 | wt 20 | wt 25 | wt 30 |
 |---|---|---|---|---|---|---|
-| HP | **Gomamon** | Elecmon | Elecmon | Elecmon | **Gizamon** | **Gizamon** |
-| MP | **Gomamon** | Penguinmon | Penguinmon | Penguinmon | **Crabmon** | **Crabmon** |
-| Off | **Tapirmon** | Elecmon | Elecmon | Elecmon | **Gizamon** | **Gizamon** |
-| Def | **Gomamon** | Penguinmon | Penguinmon | Penguinmon | **Crabmon** | **Crabmon** |
-| Spd | **Tapirmon** | Elecmon | Elecmon | Elecmon | **Gizamon** | **Gizamon** |
-| Brn | **Tapirmon** | Penguinmon | Penguinmon | Penguinmon | **Crabmon** | **Crabmon** |
+| HP | **Gomamon** | Elecmon | Elecmon | Elecmon | Elecmon | Elecmon |
+| MP | **Gomamon** | Penguinmon | Penguinmon | Penguinmon | Penguinmon | Penguinmon |
+| Off | Elecmon | Elecmon | Elecmon | Elecmon | Elecmon | Elecmon |
+| Def | **Gomamon** | Penguinmon | Penguinmon | Penguinmon | Penguinmon | Penguinmon |
+| Spd | Elecmon | Elecmon | Elecmon | Elecmon | Elecmon | Elecmon |
+| Brn | Penguinmon | Penguinmon | Penguinmon | Penguinmon | Penguinmon | Penguinmon |
 
 **Tokomon**
 
@@ -117,12 +106,12 @@ Which Rookie each In-Training becomes, by the partner's highest stat (rows) and 
 
 | Highest stat | wt 5 | wt 10 | wt 15 | wt 20 | wt 25 | wt 30 |
 |---|---|---|---|---|---|---|
-| HP | **Mushroomon** | Betamon | Betamon | Betamon | Betamon | Betamon |
-| MP | **Floramon** | Palmon | Palmon | Palmon | Palmon | Palmon |
-| Off | **Mushroomon** | **Mushroomon** | Palmon | Palmon | **Mushroomon** | **Mushroomon** |
-| Def | **Mushroomon** | Betamon | Betamon | Betamon | Betamon | Betamon |
-| Spd | **Floramon** | Palmon | Palmon | Palmon | Palmon | Palmon |
-| Brn | **Floramon** | Palmon | Palmon | Palmon | Palmon | Palmon |
+| HP | Betamon | Betamon | Betamon | Betamon | Betamon | Betamon |
+| MP | Palmon | Palmon | Palmon | Palmon | Palmon | Palmon |
+| Off | - | Palmon | Palmon | Palmon | - | - |
+| Def | Betamon | Betamon | Betamon | Betamon | Betamon | Betamon |
+| Spd | Palmon | Palmon | Palmon | Palmon | Palmon | Palmon |
+| Brn | Palmon | Palmon | Palmon | Palmon | Palmon | Palmon |
 
 ## New Rookies: requirements
 
@@ -130,14 +119,8 @@ Which Rookie each In-Training becomes, by the partner's highest stat (rows) and 
 |---|---|---|---|---|---|
 | **Veemon** | highest: Off/Spd | min 0 | 15 (10–20) | from Dorimon | Agumon: highest: HP/MP/Off; min 0; 15 (10–20); from Koromon |
 | **Gazimon** | highest: HP/Def | min 0 | 15 (10–20) | from Dorimon | Gabumon: highest: Def/Spd/Brn; min 0; 15 (10–20); from Koromon |
-| **Gizamon** | highest: HP/Off/Spd | min 0 | 25 (20–30) | from Tsunomon | Betamon: highest: HP/MP/Def; min 0; 15 (10–20); from Tanemon |
 | **Gomamon** | highest: HP/MP/Def | min 0 | 5 (1–10) | from Tsunomon | Penguinmon: highest: MP/Def/Brn; min 0; 15 (10–20); from Tsunomon |
-| **Candlemon** | highest: MP/Brn | min 0 | 15 (10–20) | from Dorimon | Biyomon: highest: MP/Def/Spd; min 0; 15 (10–20); from Tokomon |
-| **Floramon** | highest: MP/Spd/Brn | min 0 | 5 (1–10) | from Tanemon | Palmon: highest: MP/Spd/Brn; min 0; 15 (10–20); from Tanemon |
-| **Crabmon** | highest: MP/Def/Brn | min 0 | 25 (20–30) | from Tsunomon | Betamon: highest: HP/MP/Def; min 0; 15 (10–20); from Tanemon |
-| **Tapirmon** | highest: Off/Spd/Brn | min 0 | 5 (1–10) | from Tsunomon | Elecmon: highest: HP/Off/Spd; min 0; 15 (10–20); from Tsunomon |
 | **DemiDevimon** | highest: Off/Spd/Brn | min 0 | 5 (1–10) | from Tokomon | Patamon: highest: HP/Off/Brn; min 0; 15 (10–20); from Tokomon |
-| **Mushroomon** | highest: HP/Off/Def | min 0 | 5 (1–10) | from Tanemon | Palmon: highest: MP/Spd/Brn; min 0; 15 (10–20); from Tanemon |
 | **Keramon** | highest: HP/MP/Off/Def/Spd/Brn | min 0 | 10 (5–15) | from Tsumemon | Patamon: highest: HP/Off/Brn; min 0; 15 (10–20); from Tokomon |
 
 ## New Rookies: specialties, techs and stat gains
@@ -146,14 +129,8 @@ Which Rookie each In-Training becomes, by the partner's highest stat (rows) and 
 |---|---|---|---|---|
 | **Veemon** | Battle/Fire | Sonic Jab ✓, Muscle Charge ✓, Spit Fire ✓, Fire Tower ✓, Heat Laser ✓, Magma Bomb ✓, Red Inferno ✓, Vee Headbutt ~ | Pepper Breath ✓ | HP +1000, MP +500, Off +100, Def +50, Spd +50, Brn +50 (as Agumon) |
 | **Gazimon** | Battle/Earth | Sonic Jab ✓, Dynamite Kick ✓, War Cry ✓, Megaton Punch ✓, Tremar ✓, Fire Tower ✓, Heat Laser ✓ | Blue Blaster ✓ | HP +500, MP +500, Off +50, Def +100, Spd +100, Brn +50 (as Gabumon) |
-| **Gizamon** | Ice/Air | Ice Needle ✓, Winter Blast ✓, Water Blit ✓, Giga Freeze ✓, Aqua Magic ✓, Static Elect ✓, Electric Cloud ✓ | Electric Shock ✓ | HP +1000, MP +500, Off +50, Def +100, Spd +50, Brn +50 (as Betamon) |
 | **Gomamon** | Ice/Earth | Water Blit ✓, Ice Needle ✓, Winter Blast ✓, Giga Freeze ✓, Aqua Magic ✓, Charm Perfume ✓, Poison Claw ✓, Marching Fishes ~ | Super Slap ✓ | HP +500, MP +500, Off +50, Def +100, Spd +50, Brn +100 (as Penguinmon) |
-| **Candlemon** | Fire/Air | Spit Fire ✓, Heat Laser ✓, Electric Cloud ✓, Wind Cutter ✓, Spinning Shot ✓, Confused Storm ✓, Hurricane ✓ | Spiral Twister ✓ | HP +500, MP +1000, Off +50, Def +50, Spd +100, Brn +50 (as Biyomon) |
-| **Floramon** | Earth/Ice | Poison Claw ✓, Charm Perfume ✓, Poison Powder ✓, Mass Morph ✓, Tear Drop ✓, Water Blit ✓, Aqua Magic ✓ | Poison Ivy ✓ | HP +500, MP +1000, Off +50, Def +50, Spd +50, Brn +100 (as Palmon) |
-| **Crabmon** | Ice/Earth | Water Blit ✓, Ice Needle ✓, Giga Freeze ✓, Aqua Magic ✓, Winter Blast ✓, Bug ~, Insect Plague ~ | Electric Shock ✓ | HP +1000, MP +500, Off +50, Def +100, Spd +50, Brn +50 (as Betamon) |
-| **Tapirmon** | Air/Battle | Dynamite Kick ✓, Counter ✓, Muscle Charge ✓, Static Elect ✓, Megalo Spark ✓, Electric Cloud ✓, Wind Cutter ✓ | Super Thunder Strike ✓ | HP +500, MP +500, Off +100, Def +50, Spd +100, Brn +50 (as Elecmon) |
 | **DemiDevimon** | Air/Battle | Sonic Jab ✓, Dynamite Kick ✓, Buster Dive ✓, War Cry ✓, Wind Cutter ✓, Spinning Shot ✓, Confused Storm ✓, Demi Dart ~ | Boom Bubble ✓ | HP +500, MP +500, Off +100, Def +50, Spd +50, Brn +100 (as Patamon) |
-| **Mushroomon** | Earth/Ice | Poison Claw ✓, Charm Perfume ✓, Mass Morph ✓, Poison Powder ✓, Tear Drop ✓, Water Blit ✓, Aqua Magic ✓ | Poison Ivy ✓ | HP +500, MP +1000, Off +50, Def +50, Spd +50, Brn +100 (as Palmon) |
 | **Keramon** | Battle/Air | Sonic Jab ✓, Dynamite Kick ✓, Buster Dive ✓, War Cry ✓, Wind Cutter ✓, Spinning Shot ✓, Confused Storm ✓ | Boom Bubble ✓ | HP +500, MP +500, Off +100, Def +50, Spd +50, Brn +100 (as Patamon) |
 
 ## New Champions: requirements
@@ -163,7 +140,6 @@ Which Rookie each In-Training becomes, by the partner's highest stat (rows) and 
 | **Veedramon** | HP 1000, Off 100, Def 100 | max 3 | 30 (25–35) | from Veemon or 35 techs | Greymon: Off 100, Def 100, Spd 100, Brn 100; max 1; 30 (25–35); discipline 90 or 35 techs |
 | **Flamedramon** | Off 100, Spd 100 | max 3 | 20 (15–25) | 10 battles or 28 techs | Tyrannomon: HP 1000, Def 100; max 5; 30 (25–35); max 5 battles or 28 techs |
 | **Raidramon** | HP 1000, Spd 100 | max 1 | 20 (15–25) | discipline 80 or 35 techs | Garurumon: MP 1000, Spd 100; max 1; 30 (25–35); discipline 90 or 28 techs |
-| **Kiwimon** | MP 1000, Spd 100 | min 3 | 30 (25–35) | happiness 50 or 28 techs | Kokatorimon: HP 1000; min 3; 30 (25–35); from Biyomon or 28 techs |
 | **Apemon** | HP 1000, Off 100, Spd 100 | min 5 | 30 (25–35) | 15 battles or 28 techs | Ogremon: HP 1000, Off 100; min 5; 30 (25–35); 15 battles or 35 techs |
 | **Dolphmon** | MP 1000, Def 100 | max 3 | 20 (15–25) | happiness 60 or 28 techs | Whamon: HP 1000, Brn 100; max 5; 40 (35–45); discipline 60 or 28 techs |
 
@@ -174,7 +150,6 @@ Which Rookie each In-Training becomes, by the partner's highest stat (rows) and 
 | **Veedramon** | Battle/Fire/Air | Spit Fire ✓, Fire Tower ✓, Magma Bomb ✓, Prominence Beam ✓, Heat Laser ✓, Red Inferno ✓, Meltdown ✓, Dynamite Kick ✓, Counter ✓, Muscle Charge ✓, Megalo Spark ✓, Spinning Shot ✓ | Mega Flame ✓ | HP +2000, MP +1500, Off +200, Def +150, Spd +150, Brn +150 |
 | **Flamedramon** | Fire/Battle | Spit Fire ✓, Prominence Beam ✓, Red Inferno ✓, Sonic Jab ✓, Dynamite Kick ✓, Megaton Punch ✓, Buster Dive ✓, Tremar ✓, War Cry ✓, Muscle Charge ✓, Fire Rocket ~ | Blaze Blast ✓ | HP +2000, MP +1500, Off +150, Def +200, Spd +150, Brn +150 (as Tyrannomon) |
 | **Raidramon** | Battle/Ice/Air | Megaton Punch ✓, Buster Dive ✓, War Cry ✓, Giga Freeze ✓, Ice Statue ✓, Winter Blast ✓, Ice Needle ✓, Aqua Magic ✓, Spit Fire ✓, Blue Thunder ~ | Howling Blaster ✓ | HP +1500, MP +1500, Off +150, Def +200, Spd +150, Brn +150 (as Garurumon) |
-| **Kiwimon** | Air/Earth | Dynamite Kick ✓, Tremar ✓, War Cry ✓, Static Elect ✓, Megalo Spark ✓, Electric Cloud ✓, Wind Cutter ✓, Spinning Shot ✓, Confused Storm ✓, Hurricane ✓ | Frozen Fire Shot ✓ | HP +2500, MP +1500, Off +100, Def +150, Spd +150, Brn +150 (as Kokatorimon) |
 | **Apemon** | Battle/Earth | Sonic Jab ✓, Dynamite Kick ✓, Megaton Punch ✓, Buster Dive ✓, War Cry ✓, Tremar ✓, Poison Claw ✓, Insect Plague ✓, Spit Fire ✓, Magma Bomb ✓ | Pummel Whack ✓ | HP +2500, MP +1000, Off +250, Def +150, Spd +150, Brn +100 (as Ogremon) |
 | **Dolphmon** | Ice/Earth | Tear Drop ✓, Water Blit ✓, Ice Needle ✓, Winter Blast ✓, Giga Freeze ✓, Ice Statue ✓, Aurora Freeze ✓, Aqua Magic ✓, Charm Perfume ✓, Poison Powder ✓ | Blasting Spout ✓ | HP +2500, MP +1500, Off +100, Def +150, Spd +100, Brn +200 (as Whamon) |
 
@@ -183,10 +158,13 @@ Which Rookie each In-Training becomes, by the partner's highest stat (rows) and 
 | Digimon | Stats | Care mistakes | Weight | Bonus (any one) | For comparison: a DW1 row of this level |
 |---|---|---|---|---|---|
 | **Triceramon** | HP 5000, Off 400, Def 500 | max 5 | 60 (55–65) | 40 battles or 35 techs | MetalGreymon: HP 4000, MP 3000, Off 500, Def 500, Spd 300, Brn 300; max 10; 65 (60–70); discipline 95 or 30 battles or 30 techs |
-| **SaberLeomon** | HP 3000, MP 3000, Off 500, Spd 500, Brn 300 | max 3 | 30 (25–35) | discipline 95 or 50 battles or 40 techs | MetalGreymon: HP 4000, MP 3000, Off 500, Def 500, Spd 300, Brn 300; max 10; 65 (60–70); discipline 95 or 30 battles or 30 techs |
+| **SaberLeomon** | HP 3000, MP 3000, Off 500, Spd 500, Brn 300 | max 8 | 30 (25–35) | discipline 95 or 50 battles or 40 techs | MetalGreymon: HP 4000, MP 3000, Off 500, Def 500, Spd 300, Brn 300; max 10; 65 (60–70); discipline 95 or 30 battles or 30 techs |
 | **WarGreymon** | HP 5000, Off 600, Spd 500 | max 3 | 50 (45–55) | discipline 95 or 50 battles | MetalGreymon: HP 4000, MP 3000, Off 500, Def 500, Spd 300, Brn 300; max 10; 65 (60–70); discipline 95 or 30 battles or 30 techs |
 | **Infermon** | MP 2000, Def 300 | max 2 | 60 (55–65) | discipline 95 (all four needed) | MetalGreymon: HP 4000, MP 3000, Off 500, Def 500, Spd 300, Brn 300; max 10; 65 (60–70); discipline 95 or 30 battles or 30 techs |
 | **Diaboromon** | HP 4000, Off 400, Def 400, Brn 400 | - | - | happiness below 0 (checked once a day: the stats and this, both needed; no care or weight condition) | SkullGreymon: HP 4000, MP 6000, Off 400, Def 400, Spd 200, Brn 500; min 10; 30 (25–35); 40 battles or 45 techs |
+| **MetalGarurumon** | MP 5000, Def 500, Spd 600 | max 3 | 50 (45–55) | discipline 95 or 50 battles | MetalGreymon: HP 4000, MP 3000, Off 500, Def 500, Spd 300, Brn 300; max 10; 65 (60–70); discipline 95 or 30 battles or 30 techs |
+| **Seraphimon** | MP 5000, Def 500, Brn 600 | max 3 | 40 (35–45) | discipline 95 or 50 battles | MetalGreymon: HP 4000, MP 3000, Off 500, Def 500, Spd 300, Brn 300; max 10; 65 (60–70); discipline 95 or 30 battles or 30 techs |
+| **Magnadramon** | MP 5000, Spd 500, Brn 600 | max 3 | 45 (40–50) | discipline 95 or 50 battles | Megadramon: HP 3000, MP 5000, Off 500, Def 300, Spd 400, Brn 400; max 10; 55 (50–60); 30 battles or 30 techs |
 
 ## New Ultimates: specialties, techs and stat gains
 
@@ -196,19 +174,24 @@ Which Rookie each In-Training becomes, by the partner's highest stat (rows) and 
 | **SaberLeomon** | Battle/Ice/Air | Megaton Punch ✓, Buster Dive ✓, War Cry ✓, Giga Freeze ✓, Ice Statue ✓, Winter Blast ✓, Ice Needle ✓, Aqua Magic ✓, Fire Tower ✓, Magma Bomb ✓, Spit Fire ✓, Howling Crusher ~ | Howling Blaster ✓ | HP +4000, MP +4000, Off +600, Def +400, Spd +600, Brn +400 |
 | **WarGreymon** | Fire/Battle | Heat Laser ✓, Inifinity Burn ✓, Meltdown ✓, Megaton Punch ✓, Buster Dive ✓, Tremar ✓, Terra Force ~, Pulse Laser ✓ | Terra Force ~ | HP +5000, MP +4000, Off +700, Def +500, Spd +600, Brn +400 |
 | **Infermon** | Earth/Battle/Air | Sonic Jab ✓, Muscle Charge ✓, Wind Cutter ✓, Spinning Shot ✓, Poison Claw ✓, Danger Sting ✓, Green Trap ✓, Charm Perfume ✓, Poison Powder ✓, Mass Morph ✓ | Scissor Claw ✓ | HP +4000, MP +4000, Off +400, Def +500, Spd +400, Brn +400 |
-| **Diaboromon** | Battle/Ice/Mech | Sonic Jab ✓, Dynamite Kick ✓, Megaton Punch ✓, Counter ✓, Buster Dive ✓, Tremar ✓, War Cry ✓, Muscle Charge ✓, Giga Freeze ✓, Ice Statue ✓, Winter Blast ✓, Pulse Laser ✓, All Range Beam ✓ | Dark Shot ✓ | HP +5000, MP +4000, Off +600, Def +600, Spd +500, Brn +600 |
+| **Diaboromon** | Battle/Ice/Mech | Sonic Jab ✓, Megaton Punch ✓, Counter ✓, Buster Dive ✓, Tremar ✓, War Cry ✓, Muscle Charge ✓, Giga Freeze ✓, Ice Statue ✓, Winter Blast ✓, Pulse Laser ✓, All Range Beam ✓ | Dark Shot ✓ | HP +5000, MP +4000, Off +600, Def +600, Spd +500, Brn +600 |
+| **MetalGarurumon** | Ice/Battle | Ice Statue ✓, Giga Freeze ✓, Buster Dive ✓, Megaton Punch ✓, Winter Blast ✓, Ice Needle ✓, War Cry ✓ | Howling Blaster ✓ | HP +4000, MP +5000, Off +600, Def +500, Spd +700, Brn +400 |
+| **Seraphimon** | Air/Battle | Megalo Spark ✓, Hurricane ✓, Spinning Shot ✓, Confused Storm ✓, Counter ✓, Wind Cutter ✓, Dynamite Kick ✓ | Hand of Fate ✓ | HP +4000, MP +5000, Off +500, Def +600, Spd +400, Brn +700 |
+| **Magnadramon** | Mech/Ice | DG Dimension ✓, All Range Beam ✓, Delete Program ✓, Ice Statue ✓, Pulse Laser ✓, Giga Freeze ✓, Megaton Punch ✓ | Genoside Attack ✓ | HP +4000, MP +5000, Off +500, Def +500, Spd +600, Brn +600 |
 
 ## Changes to original Digimon
 
 - **Devimon** gets a requirement row: Off 100, Brn 100 | min 5 | 30 (25–35) | from DemiDevimon or 15 battles. Devimon has no requirement row and appears in no original evolution path; in DW1 it is only an evolution-item target (EVOLUTION_ITEM_TARGET has 0x06; map scripts not checked). So DemiDevimon -> Devimon needs a row, and the row affects nothing else.
-- Tsunomon (In-Training) gains targets: Gomamon, Tapirmon, Gizamon, Crabmon → 6/6 slots used.
+- Tsunomon (In-Training) gains targets: Gomamon → 3/6 slots used.
 - Tokomon (In-Training) gains targets: DemiDevimon → 3/6 slots used.
-- Tanemon (In-Training) gains targets: Floramon, Mushroomon → 4/6 slots used.
 - Monochromon (Champion) gains targets: Triceramon → 3/6 slots used.
 - Drimogemon (Champion) gains targets: Triceramon → 2/6 slots used.
 - Leomon (Champion) gains targets: SaberLeomon → 3/6 slots used.
-- Garurumon (Champion) gains targets: SaberLeomon → 3/6 slots used.
+- Garurumon (Champion) gains targets: SaberLeomon, MetalGarurumon → 4/6 slots used.
 - Greymon (Champion) gains targets: WarGreymon → 3/6 slots used.
+- Centarumon (Champion) gains targets: SaberLeomon → 3/6 slots used.
+- Angemon (Champion) gains targets: Seraphimon → 3/6 slots used.
+- Airdramon (Champion) gains targets: Magnadramon → 3/6 slots used.
 
 ## Reference: all original DW1 partners
 

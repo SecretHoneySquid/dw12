@@ -74,7 +74,6 @@
     "0xd2": {
       "0x05": 10,
       "0x08": 10,
-      "0x0c": 10,
       "0x0d": 10,
       "0x19": 10
     },
@@ -138,7 +137,23 @@
     }
   },
   "jaw_by_dw2": {
-    "0xeb": {"jaw_object": 4, "template_jaw": 5, "shut": [114, 0, 0], "calm": {"slots": ["0x00", "0x01", "0x21"], "keep": 0.25}}
+    "0xeb": {
+      "jaw_object": 4,
+      "template_jaw": 5,
+      "shut": [
+        114,
+        0,
+        0
+      ],
+      "calm": {
+        "slots": [
+          "0x00",
+          "0x01",
+          "0x21"
+        ],
+        "keep": 0.25
+      }
+    }
   },
   "_jaw_by_dw2": "a DW2 jaw (jaw_object: its mesh object, which stays when tech-anchor pins renumber the bones; or jaw: its final bone id) opens as the template jaw (template bone id) does in the template slots: the limb mappings leave it out, so it held the idle's opening (Magnadramon 'never moves her mouth', the user, 2026-11-01; Megadramon's jaw, his bone 5, opens 50-64 degrees to eat and scold), from 'shut' (the jaw's turn on its head with the mouth closed, DW1 angle units: hers from the most closed frame of her DW2 casts, a 21-unit gap between snout and jaw tips; her idle's most closed tick gapes 35); 'calm': the species' own DW2 clips in these slots keep only 'keep' of their jaw motion from shut (her idle breathed with the mouth open; the user: 'close mouth more often, like when sleeping etc')",
   "retarget_complex_slots": [
@@ -152,7 +167,8 @@
     "0x13",
     "0x17",
     "0x18",
-    "0x1c"
+    "0x1c",
+    "0x2a"
   ],
   "retarget_complex_loop_slots": [
     "0x19",
@@ -199,6 +215,14 @@
     "0xcb": "all"
   },
   "slots_by_dw2": {
+    "_0x0b": "2026-11-16 round 1: Kiwimon (0xc6) and Mushroomon (0xdb) praise with their templates' own reactions (structural mapping; Kokatorimon raises and pecks its head, Palmon waves and lifts a leg): their DW2 cheers barely moved, even eased in from the idle. Flamedramon, Gomamon, Raidramon and Tapirmon keep the eased cheer (their templates' own jumped into the floor, tumbled, or moved less).",
+    "0xc6": {
+      "0x0b": "template",
+      "0x09": "template"
+    },
+    "0xdb": {
+      "0x0b": "template"
+    },
     "0x83": {
       "0x09": "template"
     },
@@ -212,7 +236,8 @@
       "0x09": "template"
     },
     "0xcf": {
-      "0x09": "template"
+      "0x09": "rest",
+      "0x2a": "template"
     },
     "0xeb": {
       "0x09": "template"
@@ -221,7 +246,8 @@
       "0x09": "template"
     },
     "0x92": {
-      "0x05": 10
+      "0x05": 10,
+      "0x2c": "rise:crouch"
     },
     "0xcd": {
       "0x0b": "template"
@@ -254,9 +280,58 @@
     "DIAX": {
       "0x05": 11,
       "0x07": 12
+    },
+    "0xcb": {
+      "0x09": "template"
+    },
+    "0x84": {
+      "0x09": "rest/droop=35/pitch=8"
+    },
+    "0xb6": {
+      "0x09": "rest/droop=35",
+      "0x02": "gait/amp=35/lift=28/tail=14/bob=0.04",
+      "0x03": "gait/amp=28/lift=22/tail=12/bob=0.03",
+      "0x23": "gait/amp=28/lift=22/tail=12/bob=0.03",
+      "0x04": "gait/amp=40/lift=30/tail=16/bob=0.05/strokes=2",
+      "0x24": "gait/amp=40/lift=30/tail=16/bob=0.05/strokes=2"
+    },
+    "0xbc": {
+      "0x09": "rest"
     }
   },
   "blend_in": 6,
+  "_round1_dw2": "2026-11-16 animation fixes, round 1 (the user said yes): DW2 species only (dw1_new_species.py, not the glTF path). slots_dw2: the faint 0x2B is 'fall:22' (the battle stance until the template's body comes down, then DW2's own knock-down, eased in, its last pose held; DW2 100 started lying, a snap) and the get-up 0x2C is 'rise:90' (DW2's getting-up from the faint's last pose, ending in the battle stance; was the victory cheer 10, also in the death scene). Both lifted to rest on the floor. ease_dw2: the praise cheer 0x0B and the victory 0x2A ease in from and out to the home pose [in, out frames] (the cheer started 0.4-1.9x height off the idle). tech_ease_dw2: every tech eases out into the battle stance after its strike and measured hit (frame count kept), and in from it before the strike (WarGreymon's and Seraphimon's casts started off their own stance). complex_loop_back_dw2: retarget_complex_loop_slots with an intro play the intro and one template cycle, then ease back to their first frame (they drifted a pose a cycle; close_loop's ramp flattened them). share_dw2: where the template's 0x15 is its 0x2C (the get-up), 0x15 plays the new get-up too (one blob; the retargeted template get-up lay half in the floor).",
+  "slots_dw2": {
+    "0x2b": "fall:22",
+    "0x2c": "rise:90"
+  },
+  "ease_dw2": {
+    "0x0b": [
+      8,
+      6
+    ],
+    "0x2a": [
+      8,
+      6
+    ]
+  },
+  "tech_ease_dw2": {
+    "in": 6,
+    "out": 10,
+    "linear": true
+  },
+  "complex_loop_back_dw2": true,
+  "_round2_dw2": "2026-11-16/18 animation fixes, round 2 (agent E; audit work/out/anim_audit_20261115; notes work/out/anim_fix2_20261116/e/notes_e.md): DW2 species only. floor_dw2: the floor pass (dw1_new_species.FloorPass) lifts parts under the floor (body lift, two-bone IK for legs and arms, a one-bone part swung), smoothed, a first / last / loop-start frame that is the home pose kept; only where a slot sinks deeper than the species template's own slot ('vs_template', scaled by height; the PS1 budget), the sleep 0x09 always; walks / runs ('loco_slots') only for 'loco' (Raidramon, MetalGarurumon: front paws 100-127 under); 'skip': WarGreymon, Seraphimon, Magnadramon. Sleeps: Triceramon and Kiwimon their templates' own (Monochromon settles onto its belly, Kokatorimon roosts); Gizamon, Gomamon, Apemon, Candlemon 'rest[/droop=D/pitch=P]' (rest_down: the body settles onto the floor, a hovering one is set down on it, the head droops; their DW2 lying poses ended belly-up or sitting, Candlemon dropped from its hover). Gomamon's walks 'gait/...' (gait_walk: flippers row fore and aft, lifted on the way forward, tail wag, body bob; on Penguinmon's waddle it glided). Apemon's victory 0x2A: Ogremon's own (club raised), retargeted (retarget_complex_slots 0x2a) and eased from / to the stance (ease_template_dw2); was one held pose for 87 ticks. Flamedramon's get-up 0x2C 'rise:crouch' (rise_crouch: a sit-up from the faint into a crouch, then up into the stance; DW2's was a kip-up flip). Dolphmon's scold 0x0C: Whamon's own (Birdramon's leapt 470 units and tumbled nose-first).",
+  "tech_positions_by_dw2": {
+    "_": "2026-11-16: WarGreymon's Terra Force (0x34, tech 112) and his finisher (0x36 = 0x34) were spliced over Power Crane's and Giga Destroyer's slots (positions 6 and 14 of MetalGreymon's list), keeping their sound cues; a rebuild twins new techs to his first tech (position 0), which moved the cry from frame 11 to 16",
+    "0xd5": {
+      "6": 6,
+      "8": 14
+    }
+  },
+  "share_dw2": {
+    "0x15": "0x2c"
+  },
   "mapping_by_dw2": {
     "0xd9": {
       "0x0c": "structural",
@@ -286,7 +361,8 @@
       "0x08": "structural"
     },
     "0xc6": {
-      "0x08": "structural"
+      "0x08": "structural",
+      "0x0b": "structural"
     },
     "0xce": {
       "0x08": "structural"
@@ -301,7 +377,8 @@
       "0x08": "structural"
     },
     "0xdb": {
-      "0x08": "structural"
+      "0x08": "structural",
+      "0x0b": "structural"
     },
     "0xcd": {
       "0x08": "structural",
@@ -327,9 +404,64 @@
     "0xd5"
   ],
   "flap_by_dw2": {
-    "0xd9": ["0x02", "0x03", "0x04", "0x23", "0x24"]
+    "0xd9": [
+      "0x02",
+      "0x03",
+      "0x04",
+      "0x23",
+      "0x24"
+    ]
   },
   "sounds_by_dw2": {
-    "0xd9": {"0x07": [[8, "0x332"]], "0x0d": [[10, "0x333"]]}
+    "0xd9": {
+      "0x07": [
+        [
+          8,
+          "0x332"
+        ]
+      ],
+      "0x0d": [
+        [
+          10,
+          "0x333"
+        ]
+      ]
+    }
+  },
+  "floor_dw2": {
+    "skip": [
+      "0xd5",
+      "0xd6",
+      "0xeb"
+    ],
+    "loco": [
+      "0x93",
+      "0xc4"
+    ],
+    "loco_slots": [
+      "0x02",
+      "0x03",
+      "0x04",
+      "0x1b",
+      "0x23",
+      "0x24"
+    ],
+    "vs_template": true,
+    "always": [
+      "0x09"
+    ],
+    "_techs_by_dw2": "2026-11-19 (agent T, work/out/cleanup_20261119/notes_t.md): technique slots that get the floor pass too (always). Veemon's 0x2F and 0x35: a hand 36 / a foot 47 units under the floor (species_anim_check FLAG); 0x30 plays the same animation as 0x35 (one stored copy), so it is listed too.",
+    "techs_by_dw2": {
+      "0x91": [
+        "0x2f",
+        "0x30",
+        "0x35"
+      ]
+    }
+  },
+  "ease_template_dw2": {
+    "0xcf": [
+      "0x2a"
+    ]
   }
 }

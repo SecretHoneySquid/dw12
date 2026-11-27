@@ -6,6 +6,9 @@
 ; record's type. Only one of the two is placed, so talk 6 (the recordkeeper's hints: script 211 section 8) finds
 ; whichever stands there. The house's events are the retail script's (165), copied as they are. $SCRIPT and $SCREEN
 ; are filled in by g9_maps.py.
+; Gabumon (the user, 2026-11-22): from his recruitment (217) until the meadow opens (60 / 717 / 790) he stands at
+; Jijimon's left (record 4: the registry's second copy, of record 0, talk 9) and watches the Tamer, as in the first
+; house (jijimon_house.dws); library_dws.py's house_head() / house_talk(), checked there; lines: GABUDAY's.
 
 section 0x100                       ; map head, as MAPHEAD.SCN section 0xCD
     SET_SCRIPT $SCRIPT $SCREEN
@@ -26,6 +29,13 @@ section 0x100                       ; map head, as MAPHEAD.SCN section 0xCD
 @no_keeper:
     LOAD_DIGIMON 0x1E               ; Tokomon
     SET_DIGIMON 0x1E 2 0
+    ; Gabumon (work/tools/library_dws.py house_head): from his recruitment (217) until the meadow opens,
+    ; at Jijimon's left (record 4: the registry's npc_copies, talk 9, watching the Tamer)
+    IF trigger(217) else @gabu_no
+    IF pstat[0x01] >= 60 or trigger(717) or trigger(790) then @gabu_no
+    LOAD_DIGIMON 0x8B
+    SET_DIGIMON 0x8B 4 0
+@gabu_no:
     END_SECTION
 
 #lift-script 165 r
@@ -41,3 +51,8 @@ section 0x100                       ; map head, as MAPHEAD.SCN section 0xCD
 #sub ~(section 0x55\n)(    IF !trigger\(94\) else (@r_L_\w+)\n)~\1    IF trigger(797) and !trigger(789) and pstat[0xD1] != 1 then \3\n\2~
 ; Tokomon / Keramon (talk 7 here) while Jijimon is away
 #sub ~(section 0x7\n)~\1    IF trigger(797) and !trigger(789) else @toko2_away_no\n    SET_DIALOG_OWNER 0x07\n    TEXT "Jijimon is gone. He packed|his things and ran."\n    TEXT "He knew what was coming.|The old ones always know."\n    END_SECTION 0x00\n@toko2_away_no:\n~
+
+; Gabumon's talk (from his recruitment until the meadow opens; the lines are GABUDAY's, caller 1)
+section 0x9                         ; Gabumon (work/tools/library_dws.py house_talk): GABUDAY, caller 1
+    SET_PSTAT 0xEA 0x01
+    JUMP_TO_FILE $ID_GABUDAY 0x100

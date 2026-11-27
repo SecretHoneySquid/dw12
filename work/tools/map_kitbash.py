@@ -436,7 +436,8 @@ def apply_art(screen, images, bg, coll, art):
     """A look whose art was made beforehand (work/tools/fcs_looks/make.py: numpy, so not part of the disc build): its
     folder's picture and palettes replace the base screen's; its crater's cells (look.json) go over the base's
     collision, blocked, press-X rim and step-on ring on walkable cells only (doors, arrivals and paths stay the
-    base's), plus its "cells" ({value: [cells]}, the tower's door) and "arrivals" ({exit: [x, z, rotation]}); other
+    base's), plus its "cells" ({value: [cells]}, the tower's door) and "arrivals" ({exit: [x, z, rotation]}), and
+    first its optional "open" (cells made walkable over the base's blocked ones: the library's steps); other
     exits, arrivals and NPCs stay the base's. A zoomed look (look.json "zoom" != 1: the picture shrunk about
     its centre, make.py zoom_screen) also brings its camera's projection distance and picture size (setup
     projection / width / height / tiles, the TFS's tile words); the camera's position stays."""
@@ -456,6 +457,8 @@ def apply_art(screen, images, bg, coll, art):
     rim = info.get("rim_value", 90)
     ring = info.get("ring_value", 60)
     n = [0, 0, 0]
+    for i in info.get("open", []):   # cells the look makes walkable over the base's blocked ones (the finished
+        coll[i] = 0                  # library's steps, fcs_looks/library.py, 2026-11-15); looks without it: unchanged
     for i in info["blocked"]:
         if coll[i] in (0, rim, ring):
             coll[i] = BLOCKED
@@ -473,6 +476,7 @@ def apply_art(screen, images, bg, coll, art):
             if coll[i] == 0:
                 coll[i] = int(value)
     print(f"look: art {art}: {n[0]} cells blocked, {n[1]} rim cells ({rim}), {n[2]} ring cells ({ring})" +
+          (f", {len(info['open'])} cells opened" if info.get("open") else "") +
           (f", zoom {info['zoom']:.3f} (projection {a_s['projection']}, {abg[0]} x {abg[1]})" if zoomed else ""))
     tfs = dict(screen["tfs"], palettes=ascreen["tfs"]["palettes"])
     if zoomed:

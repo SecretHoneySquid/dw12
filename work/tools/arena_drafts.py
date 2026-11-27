@@ -173,10 +173,11 @@ def look_up(grid, span, cell, x, z):
     return grid[j, i]
 
 
-def draft(name, stage, eyes=None):
+def draft(name, stage, eyes=None, exit=None):
     """The draft's picture (1x, RGB). Draft A's eyes in the crowd: with `eyes` (a list) they are left out of the
     picture and listed there instead, (x, y) of each pair's left eye (the right one 3 pixels on) and the light's
-    colour times its strength, for the game to draw them (tower_arena.py, g11_eyes_patch_sources.py)."""
+    colour times its strength, for the game to draw them (tower_arena.py, g11_eyes_patch_sources.py). `exit`: a
+    tower_exit.py variant drawn at the ring's near edge (the way out; None: as before)."""
     st = STAGES[stage]
     L, dark, glow = st["light"], st["dark"], st["glow"]
     skip = {"fence", "crowd", "stands", "ground", "lamp", "lens", "beam"} if name == "D" else set()
@@ -206,6 +207,9 @@ def draft(name, stage, eyes=None):
     strip = mat["side"] & (sy > 35) & (sy < 95)
     E[strip] += L * 0.9 * glow
     E[mat["side"]] += (L * 0.18 * glow * np.exp(-np.abs(sy[mat["side"]] - 65) / 60)[:, None])
+    if exit is not None:   # the room's way out at the near edge (tower_exit.py, 2026-11-15; the materials are not touched,
+        import tower_exit as TX   # so the crowd's eyes stay where they were)
+        TX.draw(exit, o, d, out, E, mat, fx, fz, st, L, glow, dark)
 
     if name == "B":
         Lo = lum(img)

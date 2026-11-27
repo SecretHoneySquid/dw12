@@ -26,8 +26,9 @@ LEVEL = {1: "Fresh", 2: "In-Training", 3: "Rookie", 4: "Champion", 5: "Ultimate"
 LEVEL_NUM = {v: k for k, v in LEVEL.items()}
 SHELVES = ["Fresh", "In-Training", "Rookie", "Champion", "Ultimate", "Mega"]
 # DW1 has no Mega level (all are level 5); the mod treats these raisable ones as Megas (NOTES 30.78: the Mega Cup's
-# entrants WarGreymon, SaberLeomon, Phoenixmon, H-Kabuterimon; Diaboromon 204 is the raisable one, 206 the boss)
-MEGA = {59, 60, 197, 198, 204}
+# entrants WarGreymon, SaberLeomon, Phoenixmon, H-Kabuterimon; Diaboromon 204 is the raisable one, 206 the boss;
+# 2026-11-27: MetalGarurumon 207, Seraphimon 208, Magnadramon 209 raisable, from Garurumon / Angemon / Airdramon)
+MEGA = {59, 60, 197, 198, 204, 207, 208, 209}
 HOURS = {1: "after 6 hours", 2: "after a day", 3: "after 3 days", 4: "after 6 days", 5: "after 6 days"}
 NARRATOR_LINES, SPEAKER_LINES = 4, 3
 NUM_ORIGINAL, NUM_PARTNER = 180, 66
@@ -109,11 +110,14 @@ def load():
     to = {t: to[t] for t in range(1, len(to))}
     prop = json.loads((ROOT / "work/species/g4_proposal.json").read_text(encoding="utf-8"))
     ids = {n: i for i, n in enumerate(names[:NUM_PARTNER])} | {n["name"]: n["type"] for n in prop["new"]}
+    # a requirement's "from" may name a retired type, as g4_patch_sources.py allows (2026-11-27: Veemon's and
+    # Gazimon's "came from Dorimon"); only the requirement rows see these names
+    rids = ids | {n["name"]: n["type"] for n in prop.get("retired", []) if n["name"] not in ids}
     to.setdefault(4, []).append(180)   # G1: Betamon -> Veedramon
     for n in prop["new"]:
         t = n["type"]
         names[t], level[t] = n["name"], LEVEL_NUM[n["level"]]
-        reqs[t] = req_row(n["level"], n.get("req") or {}, ids)
+        reqs[t] = req_row(n["level"], n.get("req") or {}, rids)
         to.setdefault(t, [])
     for n in prop["new"]:
         for x in n.get("to", []):
@@ -124,7 +128,7 @@ def load():
             if ids[x] not in to[ids[src]]:
                 to[ids[src]].append(ids[x])
     for nm, q in prop["existing"]["requirements"].items():
-        reqs[ids[nm]] = req_row("Champion", q, ids)
+        reqs[ids[nm]] = req_row("Champion", q, rids)
     for t in range(NUM_PARTNER):
         reqs.setdefault(t, {k: -1 for k in FIELDS} | {"flags": 0})
     species = json.loads((ROOT / "work/species/species.json").read_text(encoding="utf-8"))["species"]
@@ -363,6 +367,10 @@ class Lib:
             reach.add(t)
             todo += [x for x in self.to.get(t, []) if x in self.sources and t in self.sources[x]]
         self.reach = reach
+        # the pages' "From:" lists name only sources a player can raise (2026-11-27, agent AK: while Dorimon was
+        # retired, SaberLeomon's, Triceramon's and WarGreymon's still named the unreachable Raidramon, Apemon and
+        # Flamedramon)
+        self.sources = {x: [s for s in ss if s in reach] for x, ss in self.sources.items()}
         # the Diaboromon line (the user, 2026-11-12: hidden from the library until Diaboromon is beaten, trigger 789):
         # the secret egg's hatchling and everything that only grows from the line, up to Diaboromon
         sec, todo = set(), [self.secret_fresh] if self.secret_fresh else []

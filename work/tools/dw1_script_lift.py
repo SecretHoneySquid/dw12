@@ -49,34 +49,90 @@ def table(data):
 
 
 JUMP_TABLES = True   # see decode
+CANCEL_STUB = b"\x12\x00"   # what retail menus have right after their text (see decode)
+
+
+class Decoded(dict):
+    """decode's result, {offset: (end, targets)}; cancel_only: the offsets only a menu's cancel path reaches."""
+    cancel_only = frozenset()
 
 
 def decode(data, starts, tables=None):
     """{offset: (end, targets)} of every instruction reachable from `starts`. With JUMP_TABLES, a JUMP_TO followed by
     another JUMP_TO is a jump table and its entries are decoded too: the game reads entry n of such a section as the
     word at section + 4n + 2 (resolveMapHeadEntry: shop and jukebox lines in MAPHEAD.SCN; getCupDataJumpTableEntry:
-    the arena's cup texts), so every entry needs a label, or moved text would leave it pointing at the old place."""
+    the arena's cup texts), so every entry needs a label, or moved text would leave it pointing at the old place.
+    A menu's cancel path is code too: Triangle on a SELECT goes on at the menu text's end + 2 (tickSelectionDialogue
+    sets SCRIPT_POINTER to DIALOGUE_SELECTION.endPointer, scriptShowSelection), and retail menus put 12 00 there and
+    then the cancel code, mostly a JUMP_TO to the menu's "No" line or END_SECTION (305 of 328 menus). Left as BYTES,
+    that JUMP_TO kept its retail offset when the text around it moved: Triangle at the plaza farm's Palmon's
+    "Buy / Don't buy" jumped into Vegiemon's lines (2026-11-24). The cancel paths are decoded after everything else;
+    the instructions only they reach are in the result's .cancel_only (their TEXT is written as BYTES, so the text
+    rewrite's box ids stay as they were). A stub then joins its SELECT, which the lift writes as
+    SELECT ... cancel @x / end / next / none "..." (dw1_script_asm.py)."""
     tables = JUMP_TABLES if tables is None else tables
     d = bytearray(data) + bytearray(64)
-    insns, todo = {}, list(starts)
-    while todo:
-        i = todo.pop()
-        while i not in insns and 0 <= i < len(data) and i % 2 == 0:
-            try:
-                _, targets, nxt = D.insn(d, i)
-            except (struct.error, IndexError):
-                break                       # not an instruction after all: these bytes stay BYTES
-            if nxt > len(data) or any(not 0 <= t < len(data) for t in targets):
-                break
-            insns[i] = (nxt, targets)
-            todo += [t for t in targets if 0 <= t < len(data)]
-            if d[i] in D.STOPS:
-                if tables and d[i] == 0x16 and d[nxt] == 0x16 and d[nxt + 1] == 0 and nxt + 4 <= len(data):
-                    i = nxt                 # the next entry of a jump table
-                    continue
-                break
-            i = nxt
+    insns, todo = Decoded(), list(starts)
+
+    def walk(tables):
+        while todo:
+            i = todo.pop()
+            while i not in insns and 0 <= i < len(data) and i % 2 == 0:
+                try:
+                    _, targets, nxt = D.insn(d, i)
+                except (struct.error, IndexError):
+                    break                   # not an instruction after all: these bytes stay BYTES
+                if nxt > len(data) or any(not 0 <= t < len(data) for t in targets):
+                    break
+                insns[i] = (nxt, targets)
+                todo.extend(t for t in targets if 0 <= t < len(data))
+                if d[i] in D.STOPS:
+                    if tables and d[i] == 0x16 and d[nxt] == 0x16 and d[nxt + 1] == 0 and nxt + 4 <= len(data):
+                        i = nxt             # the next entry of a jump table
+                        continue
+                    break
+                i = nxt
+    walk(tables)
+    plain = set(insns)
+    while True:                             # the menus' cancel paths (a cancel path may hold a menu too)
+        todo.extend(insns[i][0] + 2 for i in insns if d[i] == 0x10
+                    and d[insns[i][0]:insns[i][0] + 2] == CANCEL_STUB and insns[i][0] + 2 not in insns)
+        if not todo:
+            break
+        walk(False)                         # no jump tables there (script 126 has a dead JUMP_TO after one)
+    # each menu with a stub takes it into its SELECT (the language's "cancel"): 12 00 and a JUMP_TO (its target
+    # joins the menu's) or END_SECTION 0x00 when nothing else jumps there or starts there; else 12 00 only, its
+    # cancel code staying separate ("cancel next")
+    targeted = {t for n, ts in insns.values() for t in ts} | set(starts)
+    for i in sorted(i for i in insns if d[i] == 0x10):
+        end, targets = insns[i]
+        if d[end:end + 2] != CANCEL_STUB:
+            continue
+        c = end + 2
+        if c in insns and c not in targeted and d[c] == 0x16 and insns[c][0] == c + 4:
+            insns[i] = (c + 4, targets + insns[c][1])
+            del insns[c]
+        elif c in insns and c not in targeted and d[c] == 0xFE and d[c + 1] == 0:
+            insns[i] = (c + 2, targets)
+            del insns[c]
+        else:
+            insns[i] = (c, targets)
+    insns.cancel_only = frozenset(set(insns) - plain)
     return insns
+
+
+def box_end(data, i, end):
+    """Where a TEXT's or a SELECT's text ends (a SELECT's cancel stub follows it, see decode)."""
+    if data[i] != 0x10:
+        return end
+    return D.text(bytearray(data) + bytearray(64), i + 2 + (data[i + 1] + 1) * 2)[1]
+
+
+def render_at(data, insns, i, lab, rev):
+    """render() for decoded instruction i; a TEXT only a menu's cancel path reaches stays BYTES (see decode)."""
+    if i in insns.cancel_only and data[i] == 0x1A:
+        return f"BYTES {data[i:insns[i][0]].hex(' ')}", True
+    return render(data, i, insns[i][0], lab, rev)
 
 
 def data_tables(data):
@@ -162,9 +218,13 @@ def render(data, i, end, lab, rev):
     elif op == 0x10:
         n = raw[1]
         targets = struct.unpack_from(f"<{n}H", raw, 2)
-        body = raw[2 + 2 * n:]
-        if body[:2] == TEXT_HEAD and body.endswith(A.END_TEXT):
-            line = f"SELECT {' '.join(lab(t) for t in targets)} \"{render_text(body[2:-4])}\""
+        body = raw[2 + 2 * n:box_end(data, i, end) - i]
+        tail = raw[len(body) + 2 + 2 * n:]
+        cancel = {b"": "none", CANCEL_STUB: "next", CANCEL_STUB + b"\xfe\x00": "end"}.get(bytes(tail))
+        if cancel is None and len(tail) == 6 and tail[:4] == CANCEL_STUB + b"\x16\x00":
+            cancel = lab(struct.unpack_from("<H", tail, 4)[0])
+        if body[:2] == TEXT_HEAD and body.endswith(A.END_TEXT) and cancel is not None:
+            line = f"SELECT {' '.join(lab(t) for t in targets)} cancel {cancel} \"{render_text(body[2:-4])}\""
     elif op == 0x18:
         n = struct.unpack_from("<H", raw, 2)[0]
         line = f"SWITCH 0x{raw[1]:02X} " + " ".join(lab(t) for t in struct.unpack_from(f"<{n}H", raw, 4))
@@ -241,7 +301,7 @@ def _lift(data, prefix, relocatable, tables):
         if pos >= end:
             break
         if pos in insns:
-            line, movable = render(data, pos, insns[pos][0], lab, rev)
+            line, movable = render_at(data, insns, pos, lab, rev)
             if relocatable and not movable:
                 raise ValueError(f"the jump at 0x{pos:X} cannot be moved ({line})")
             out.append("    " + line)
@@ -271,7 +331,7 @@ def lift_section(data, section, prefix):
     for i in sorted(insns):
         if i in names and (i != entry or out):
             out.append(f"{names[i]}:")
-        line, movable = render(data, i, insns[i][0], lab, rev)
+        line, movable = render_at(data, insns, i, lab, rev)
         if not movable:
             raise ValueError(f"section 0x{section:X}: the jump at 0x{i:X} cannot be moved ({line})")
         out.append("    " + line)

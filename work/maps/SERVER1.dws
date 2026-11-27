@@ -14,7 +14,7 @@ section 81                          ; press X in front of the dome
     SET_DIALOG_OWNER 0xFF
     TEXT "The dome hums with data.|Something huge is moving|inside it."
     SET_DIALOG_OWNER 0xFD
-    SELECT @enter @stay "Step inside|Not now"
+    SELECT @enter @stay cancel @stay "Step inside|Not now"
 @enter:
     WARP_TO 0xF3 0x00 0xFF          ; DATAARENA (screen 243), arrival 0
     END_SECTION

@@ -14,14 +14,24 @@ stems = [sp["stem"] for sp in json.loads(Path(sys.argv[2]).read_text(encoding="u
 if "DODO" not in stems or "DRMN" not in stems:
     sys.exit("species.json lists no DODO / DRMN: nothing to do")
 DODO, DRMN = 181 + stems.index("DODO"), 181 + stems.index("DRMN")
+# Dorimon retired (species.json "retired_to"; 2026-11-27, agent AK, the user: "remove dorimon"): Dodomon has no target
+# until the user picks one, so it never grows (an explicit -1: getFreshEvolutionTarget leaves 'result' unset
+# otherwise), and Kunemon's bed no longer lists the stub
+GONE = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))["species"][stems.index("DRMN")].get("retired_to") is not None
 
 # Fresh -> In-Training is fixed per baby (getFreshEvolutionTarget); Kunemon's bed (screen 1) takes any In-Training
-G.edit("src/main/evolution.c", lambda s: G.rep(G.rep(
-    s, "  if (currentDigimon == 0x2b)\n    result = 0x2c;\n",
-    f"  if (currentDigimon == 0x2b)\n    result = 0x2c;\n  if (currentDigimon == {DODO}) /* dw12 G8: Dodomon */\n"
-    f"    result = {DRMN};\n"),
-    "        (type == 0x02 || type == 0x1E || type == 0x10 || type == 0x2c) &&",
-    f"        (type == 0x02 || type == 0x1E || type == 0x10 || type == 0x2c || type == {DRMN}) &&"))
+if GONE:
+    G.edit("src/main/evolution.c", lambda s: G.rep(
+        s, "  if (currentDigimon == 0x2b)\n    result = 0x2c;\n",
+        f"  if (currentDigimon == 0x2b)\n    result = 0x2c;\n  if (currentDigimon == {DODO}) /* dw12 G8: Dodomon; Dorimon "
+        "retired: no target yet, never grows */\n    return -1;\n"))
+else:
+    G.edit("src/main/evolution.c", lambda s: G.rep(G.rep(
+        s, "  if (currentDigimon == 0x2b)\n    result = 0x2c;\n",
+        f"  if (currentDigimon == 0x2b)\n    result = 0x2c;\n  if (currentDigimon == {DODO}) /* dw12 G8: Dodomon */\n"
+        f"    result = {DRMN};\n"),
+        "        (type == 0x02 || type == 0x1E || type == 0x10 || type == 0x2c) &&",
+        f"        (type == 0x02 || type == 0x1E || type == 0x10 || type == 0x2c || type == {DRMN}) &&"))
 
 # a hatched baby starts with fixed base stats (plus the inherited share); Dodomon takes Botamon's
 G.edit("src/main/partner_impl.c", lambda s: G.rep(
@@ -35,5 +45,6 @@ if "DMER" in stems:
     G.edit("src/main/anim.c", lambda s: G.rep(s, "\tcase 0x7f:\n\t\ttexX = 0x2c;\n",
                                               f"\tcase 0x7f:\n\tcase {DMER}: /* dw12 G8: DemiMeramon partner */\n\t\ttexX = 0x2c;\n"))
 
-print(f"G8 line: Dodomon {DODO} -> Dorimon {DRMN} (Fresh evolution, hatch stats, Kunemon's bed)"
+print((f"G8 line: Dodomon {DODO} never grows (Dorimon {DRMN} retired), hatch stats" if GONE else
+       f"G8 line: Dodomon {DODO} -> Dorimon {DRMN} (Fresh evolution, hatch stats, Kunemon's bed)")
       + (" + DemiMeramon's flame frames" if "DMER" in stems else ""))

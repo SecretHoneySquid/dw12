@@ -201,17 +201,82 @@ G.edit("src/main/file_table_us.c", ftable)
 G.edit("text/main/main.yaml", lambda s: s.rstrip("\n") + "\n" + "".join(
     f"    - name: {cname(m)}\n      ja: {sp.get('ja', m['name'])}\n      en_us: {m['name']}\n" for m, sp in zip(metas, cfg["species"])))
 
-# --- optional test: evolution items 0x47.. turn any partner into type 180, 181, ... (no level check for new types).
-# "hidden" species (species.json; G11's vision egg) get no item: nothing in normal play may turn a partner into them
-# (the items follow list order, so a hidden species should stay at the end of the list).
-shown = [(t, m) for t, m, sp in zip(types, metas, cfg["species"]) if not sp.get("hidden")]
-if "--evo-item-test" in opts:
-    targets = [0xB4] + [t for t, _ in shown]
+# --- retired species (species.json "retired_to": a type number; Crabmon, 2026-11-19): the entry stays in the list so no
+# later type renumbers (a hidden stub: its model, data and texture slot are still built), and loading a save turns a
+# partner of that type into its stand-in before anything reads the type. Equipped techs follow their tech id into the
+# stand-in's list (or drop when it has none), and a lost finisher is picked as initializePartner picks one (the highest
+# list entry in 0x3A..0x70); G6's guards run after this on the stand-in's list. Battle Mode's registrations are left
+# as they are (the stub still loads). A save without such a partner is not touched.
+RETIRED = [(t, int(sp["retired_to"])) for t, sp in zip(types, cfg["species"]) if sp.get("retired_to") is not None]
+for _t, _to in RETIRED:
+    if not (0 < _to < FIRST_TYPE + n) or _to in {t for t, _ in RETIRED}:
+        raise SystemExit(f"type {_t}: \"retired_to\" {_to} is not a live type")
+if RETIRED:
+    # the native test menu (game/devmenu_game.c, game/anim_viewer_game.c) offers no retired type: "Evolve into" and
+    # the Anims page's Digimon row skip it (2026-11-22, agent AA); a macro only, so the PS1 build is unchanged
+    G.edit("include/dw/params.h", lambda s: G.rep(
+        s, "#define TEMPLATE_TYPE(type)\t((type) < NUM_ORIGINAL_DIGIMON ? (type) : ORIGINAL_DIGIMON_TYPES[type])\n",
+        "#define TEMPLATE_TYPE(type)\t((type) < NUM_ORIGINAL_DIGIMON ? (type) : ORIGINAL_DIGIMON_TYPES[type])\n"
+        "/* dw12 G3: retired types (species.json \"retired_to\"): hidden stubs that nothing offers any more */\n"
+        "#define DW12_RETIRED_TYPE(type)\t(" + " || ".join(f"(type) == {t}" for t, _ in RETIRED) + ")\n"))
+    _pairs = ", ".join(f"{{ {t}, {to} }}" for t, to in RETIRED)
+    G.edit("src/main/main_menu.c", lambda s: G.rep(
+        s, "\tint32_t i;\n\n\tSAVED_STATE.playerPos = savegame->tamerPosition;\n",
+        "\tint32_t i;\n\n"
+        "\t{ /* dw12 G3: a saved partner of a retired type (species.json \"retired_to\") loads as its stand-in */\n"
+        f"\t\tstatic const int16_t retired[{len(RETIRED)}][2] = {{ {_pairs} }};\n"
+        "\t\tuint8_t *eq = savegame->stats.base.moves;\n"
+        "\t\tint32_t k, j, tech;\n"
+        f"\t\tfor (k = 0; k < {len(RETIRED)}; k++) {{\n"
+        "\t\t\tif (savegame->partnerType != retired[k][0])\n"
+        "\t\t\t\tcontinue;\n"
+        "\t\t\tfor (i = 0; i < 4; i++) {\n"
+        "\t\t\t\tif (eq[i] == 0xff)\n"
+        "\t\t\t\t\tcontinue;\n"
+        "\t\t\t\ttech = (eq[i] >= 0x2e && eq[i] < 0x2e + 16) ? DIGIMON_DATA[retired[k][0]].moves[eq[i] - 0x2e] : 0xff;\n"
+        "\t\t\t\teq[i] = 0xff;\n"
+        "\t\t\t\tfor (j = 0; tech != 0xff && j < 16; j++) {\n"
+        "\t\t\t\t\tif (DIGIMON_DATA[retired[k][1]].moves[j] == tech) {\n"
+        "\t\t\t\t\t\teq[i] = j + 0x2e;\n"
+        "\t\t\t\t\t\tbreak;\n"
+        "\t\t\t\t\t}\n"
+        "\t\t\t\t}\n"
+        "\t\t\t}\n"
+        "\t\t\tfor (j = 15; eq[3] == 0xff && j >= 0; j--) {\n"
+        "\t\t\t\ttech = DIGIMON_DATA[retired[k][1]].moves[j];\n"
+        "\t\t\t\tif (tech != 0xff && tech >= 0x3a && tech < 0x71)\n"
+        "\t\t\t\t\teq[3] = j + 0x2e;\n"
+        "\t\t\t}\n"
+        "\t\t\tsavegame->partnerType = retired[k][1];\n"
+        "\t\t\tbreak;\n"
+        "\t\t}\n"
+        "\t}\n"
+        "\tSAVED_STATE.playerPos = savegame->tamerPosition;\n"))
 
+# --- optional test: evolution items turn any partner into a new type (no level check for new types). Stable numbers
+# (2026-11-27, agent AK; they followed list order before, so hiding a species moved every later item): each species
+# keeps its own item for good, species.json "evo_item" (G1's Veedramon 0x47). A "hidden" species (retired or never
+# offered: G11's vision egg, the boss) gets none: its number keeps its retail target and text, and is never given to
+# another species (a new species takes a number no species has had: the next after the highest).
+EVO_ITEM_LO, EVO_ITEM_HI = 0x47, 0x47 + 44 - 1   # EVOLUTION_ITEM_TARGET[44]
+ITEMS = {0x47: (0xB4, "Veedramon")}              # item -> (type, name)
+_owner = {0x47: "VEED (G1)"}
+for t, m, sp in zip(types, metas, cfg["species"]):
+    if sp.get("evo_item") is None:
+        continue
+    it = int(sp["evo_item"], 16)
+    if not EVO_ITEM_LO <= it <= EVO_ITEM_HI or it in _owner:
+        raise SystemExit(f"{sp['stem']}: evo_item {sp['evo_item']} out of 0x47..0x72 or already {_owner.get(it)}'s")
+    _owner[it] = sp["stem"]
+    if not sp.get("hidden"):
+        ITEMS[it] = (t, m["name"])
+NO_ITEM = [m["name"] for m, sp in zip(metas, cfg["species"]) if not sp.get("hidden") and sp.get("evo_item") is None]
+if "--evo-item-test" in opts:
     def items(s):
         a, b = G.array_body(s, r"uint8_t EVOLUTION_ITEM_TARGET\[44\] = \{")
         vals = G.flat(s[a:b])
-        vals[:len(targets)] = [f"0x{t:02x}" for t in targets]
+        for it, (t, _) in ITEMS.items():
+            vals[it - EVO_ITEM_LO] = f"0x{t:02x}"
         body = "\n" + "".join("\t" + ", ".join(vals[i:i + 8]) + ",\n" for i in range(0, len(vals), 8))
         s = s[:a] + body + s[b:]
         return G.rep(s, "\t\tif (level != DIGIMON_DATA[ENTITY_TABLE[1]->type].level) {",
@@ -243,7 +308,6 @@ if "--evo-item-test" in opts:
 
     # The re-targeted items' descriptions name their new Digimon (the item menu showed "Digivolve to Birdramon!" on
     # an item that gives Gazimon). ITEM_DESCS entries are in item order, NULL entries included (gen_text.py).
-    target_names = ["Veedramon"] + [m["name"] for _, m in shown]
 
     def descriptions(s):
         head = s.index("\nITEM_DESCS:\n")
@@ -251,11 +315,11 @@ if "--evo-item-test" in opts:
         end = head + 1 + nxt.start() + 1 if nxt else len(s)
         sec = s[head:end]
         starts = [m.start() for m in re.finditer(r"^    - ", sec, re.M)] + [len(sec)]
-        for k, name in enumerate(target_names):
-            a, b = starts[0x47 + k], starts[0x47 + k + 1]
+        for it, (_, name) in sorted(ITEMS.items()):
+            a, b = starts[it], starts[it + 1]
             entry = sec[a:b]
             if "en_us: Digivolve to " not in entry:
-                sys.exit(f"ITEM_DESCS entry 0x{0x47 + k:02x} is not an evolution item's: {entry.splitlines()[0]}")
+                sys.exit(f"ITEM_DESCS entry 0x{it:02x} is not an evolution item's: {entry.splitlines()[0]}")
             new = re.sub(r"^      en_us: .*$", f"      en_us: Digivolve to {name}!", entry, count=1, flags=re.M)
             sec = sec[:a] + new + sec[b:]
             delta = len(new) - len(entry)
@@ -265,5 +329,7 @@ if "--evo-item-test" in opts:
     G.edit("text/main/item.yaml", descriptions)
 
 print(f"G3 source changes applied: types {types[0]}..{types[-1]} ({', '.join(m['stem'] for m in metas)})"
-      + (f"; evolution items 0x47..0x{0x47 + len(shown):02x} -> types 180..{shown[-1][0]}" if "--evo-item-test" in opts else "")
-      + "".join(f"; type {t} ({m['name']}) hidden" for t, m, sp in zip(types, metas, cfg["species"]) if sp.get("hidden")))
+      + (("; evolution items " + ", ".join(f"0x{it:02x} {t}" for it, (t, _) in sorted(ITEMS.items()))
+          + (f" (no item: {', '.join(NO_ITEM)})" if NO_ITEM else "")) if "--evo-item-test" in opts else "")
+      + "".join(f"; type {t} ({m['name']}) hidden" for t, m, sp in zip(types, metas, cfg["species"]) if sp.get("hidden"))
+      + "".join(f"; type {t} retired: a saved partner loads as type {to}" for t, to in RETIRED))

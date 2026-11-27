@@ -1,4 +1,4 @@
-# Build every species in a species list JSON (DW2 Digimon and skinned glTFs with dw1_new_species.py, one-mesh babies with dw1_species_rigid.py, Digi-Eggs with dw1_species_egg.py; in parallel) and print one line per species.
+# Build every species in a species list JSON (DW2 Digimon and skinned glTFs with dw1_new_species.py, one-mesh babies with dw1_species_rigid.py, Digi-Eggs with dw1_species_egg.py; in parallel) and print one line per species; then the model pieces' turns (species_mesh_turn.py), the sleep eye frames (species_eyes.py), the painted mouth frames (species_mouth_frames.py) and the V-pet sprites.
 #   python build_species_batch.py <species.json> <dw2 extracted dir> <dw1 disks/us> <dw1 decomp root> <out dir> [--only STEM,...]
 import json
 import subprocess
@@ -24,7 +24,11 @@ def main():
                 # "slot_frames": {"0x02": "work/species/x.frames.json"}: baked animations in place of template slots'
                 + [x for slot, f in sp.get("slot_frames", {}).items() for x in ("--slot-frames", f"{slot}={root / f}")]
                 # "slot_same": {"0x36": "0x34"}: a slot that plays an earlier slot's built animation
-                + [x for slot, src in sp.get("slot_same", {}).items() for x in ("--slot-same", f"{slot}={src}")])
+                + [x for slot, src in sp.get("slot_same", {}).items() for x in ("--slot-same", f"{slot}={src}")]
+                # "mouth": {"jaw" / "jaw_object", "shut", "wide", ...}: the jaw's motion in every slot (species_mouth.py)
+                + (["--mouth", json.dumps(sp["mouth"])] if sp.get("mouth") else [])
+                # "slot_tol": {"0x1c": 3}: those slots' encoder tolerance N times coarser (PS1 budget)
+                + (["--slot-tol", ",".join(f"{k}={v}" for k, v in sp["slot_tol"].items())] if sp.get("slot_tol") else []))
 
     def run(sp):
         root = Path(__file__).resolve().parents[2]
@@ -84,6 +88,42 @@ def main():
         results = list(ex.map(run, [sp for sp in cfg["species"] if only is None or sp["stem"] in only]))
     for stem, rc, msg in results:
         print(f"{'OK  ' if rc == 0 else 'FAIL'} {stem}: {msg}")
+    # model pieces turned about their joints (species_mesh_turn.py, species.json "mesh_turn": Gazimon's paws, agent Z
+    # 2026-11-22), on the fresh model before anything else reads it
+    turns = [stem for stem, rc, _ in results if rc == 0 and any(sp["stem"] == stem and sp.get("mesh_turn")
+                                                                  for sp in cfg["species"])]
+    if turns:
+        r = subprocess.run([sys.executable, "-P", "-E", str(Path(__file__).parent / "species_mesh_turn.py"), "apply",
+                            a[4], a[0]] + turns)
+        if r.returncode:
+            sys.exit("species_mesh_turn.py failed")
+    # polygons removed from the model (species_mesh_drop.py, species.json "mesh_drop": SaberLeomon's shoulder blades,
+    # 2026-11-24), after the turns, before anything else reads the model
+    drops = [stem for stem, rc, _ in results if rc == 0 and any(sp["stem"] == stem and sp.get("mesh_drop")
+                                                                  for sp in cfg["species"])]
+    if drops:
+        r = subprocess.run([sys.executable, "-P", "-E", str(Path(__file__).parent / "species_mesh_drop.py"), "apply",
+                            a[4], a[0]] + drops)
+        if r.returncode:
+            sys.exit("species_mesh_drop.py failed")
+    # the sleep's eye frames (species_eyes.py, species.json "sleep_eyes") into the rebuilt textures / model files,
+    # before the V-pet sprites, which go around them
+    eyes = [stem for stem, rc, _ in results if rc == 0 and any(sp["stem"] == stem and "sleep_eyes" in sp
+                                                                 for sp in cfg["species"])]
+    if eyes:
+        r = subprocess.run([sys.executable, "-P", "-E", str(Path(__file__).parent / "species_eyes.py"), "apply", a[4],
+                            a[0], a[1]] + eyes)
+        if r.returncode:
+            sys.exit("species_eyes.py failed")
+    # the painted mouths' frames (species_mouth_frames.py, species.json "mouth_frames"), around the eye frames and
+    # before the V-pet sprites, which go around them too
+    mouths = [stem for stem, rc, _ in results if rc == 0 and any(sp["stem"] == stem and "mouth_frames" in sp
+                                                                   for sp in cfg["species"])]
+    if mouths:
+        r = subprocess.run([sys.executable, "-P", "-E", str(Path(__file__).parent / "species_mouth_frames.py"), "apply",
+                            a[4], a[0]] + mouths)
+        if r.returncode:
+            sys.exit("species_mouth_frames.py failed")
     # the V-pet flat sprites (vpet_sprites.py) back into the live build's rebuilt textures (a scratch build would
     # record its own spots in work/out/vpet)
     repo = Path(__file__).resolve().parents[2]

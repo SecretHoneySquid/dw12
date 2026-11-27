@@ -6,7 +6,8 @@
 # animation in that slot, keeping its root motion and sounds: for a slot the donor build lacks (WarGreymon's Buster
 # Dive is tech slot 0x32 of the 10-16 build's nine; a build now gives him four). The base's species JSON (next to it)
 # gives the skeleton. A slot given as SLOT=SRC (a slot number) plays the base's own animation of slot SRC (one stored
-# copy: WarGreymon's finisher 0x36 = his Terra Force 0x34).
+# copy: WarGreymon's finisher 0x36 = his Terra Force 0x34). A frames file spliced into a species whose build JSON has a
+# "mouth" record gets the same jaw motion as a rebuild would give it (species_mouth.py).
 import sys
 from pathlib import Path
 
@@ -37,8 +38,9 @@ def main():
             import dw1_new_species as NS
             meta = json.loads(next(Path(a[0]).parent.glob("*.json")).read_text())
             ta = M.decode_anim(base.anim.anims[table[s]], meta["bone_count"])
+            # the build's mouth record (species.json "mouth"): the file's jaw gets the slot's mouth motion, as a rebuild
             b, _ = NS.slot_frames_blob(spec[1], meta["bone_count"], [tuple(x) for x in meta["skeleton"]], ta,
-                                       ta["head"] & 0x7FFF)
+                                       ta["head"] & 0x7FFF, mouth=meta.get("mouth"), slot=s)
         elif s >= len(table) or s >= len(donor.anim.table) or donor.anim.table[s] is None:
             sys.exit(f"slot {s:#04x}: not in both MMDs")
         else:

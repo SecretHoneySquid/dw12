@@ -196,6 +196,31 @@ G.edit("src/main/main_menu.c", lambda s: G.rep(G.rep(
     "\t}\n"),
     "void loadSavegame(SavegamePayload *savegame)\n{",   # (no header declares it: each caller does, as here)
     "void learnMove(int32_t move);\n\nvoid loadSavegame(SavegamePayload *savegame)\n{"))
+# loading a save: an equipped tech slot that no longer names a tech in the type's list (a tech taken off a list after
+# the save was made moves the later slots down one: Diaboromon's Dynamite Kick, 2026-11-18, agent L) is unequipped,
+# and a finisher lost that way is picked again as initializePartner picks it (the highest list entry in 0x3A..0x70).
+# A valid save is left as it is: every equipped slot of it names a tech.
+G.edit("src/main/main_menu.c", lambda s: G.rep(
+    s, "\tCURRENT_FRAME = savegame->currentFrame;\n",
+    "\t{ /* dw12: equipped tech slots past the type's list drop (a tech taken off the list after the save) */\n"
+    "\t\tuint8_t *eq = savegame->stats.base.moves;\n"
+    "\t\tuint8_t *list = DIGIMON_DATA[savegame->partnerType].moves;\n"
+    "\t\tint32_t lostFinisher = 0;\n"
+    "\t\tfor (i = 0; i < 4; i++) {\n"
+    "\t\t\tif (eq[i] != 0xff && (eq[i] < 0x2e || eq[i] >= 0x2e + 16 || list[eq[i] - 0x2e] == 0xff)) {\n"
+    "\t\t\t\teq[i] = 0xff;\n"
+    "\t\t\t\tif (i == 3)\n"
+    "\t\t\t\t\tlostFinisher = 1;\n"
+    "\t\t\t}\n"
+    "\t\t}\n"
+    "\t\tfor (i = 15; lostFinisher && i >= 0; i--) {\n"
+    "\t\t\tif (list[i] != 0xff && list[i] >= 0x3a && list[i] < 0x71) {\n"
+    "\t\t\t\teq[3] = i + 0x2e;\n"
+    "\t\t\t\tbreak;\n"
+    "\t\t\t}\n"
+    "\t\t}\n"
+    "\t}\n"
+    "\tCURRENT_FRAME = savegame->currentFrame;\n"))
 print(f"G6 source changes applied: {len(techs)} techs ({', '.join(t['name'] for t in techs)}), EFE blocks at sector {efe_sector:#x}"
       + "".join(f"; {t['name']} status chance {t['statusChance']}%" for t in retail_changes))
 

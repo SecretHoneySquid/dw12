@@ -236,6 +236,14 @@ def build():
         # G11: retail US text layout bugs in code: the battle-end MP Consumption Bonus message (it never closed: a
         # soft-lock) and the sleep menu's cut "Save and go to sleep"
         print(run([sys.executable, "-I", str(TOOLS / "g11_textfix_patch_sources.py"), str(DW1)]).strip())
+        # G11: retail's arena exit drew a looping ordering table (every cup, won or lost): gameLoop's frame went on in
+        # the cup's last, already drawn table and linked DR_OFFSETS there twice (a GPU timeout on a PS1, the native
+        # DrawOTag loop warning); now it goes on in a cleared table of the next buffer, as after a field battle
+        print(run([sys.executable, "-I", str(TOOLS / "g11_otfix_patch_sources.py"), str(DW1)]).strip())
+        # G11: retail's shop amount box (US tab codes in drawString2) cleared 24 words past the text area's right edge,
+        # into the background tile in VRAM slot (768, 256): a black box on the ground (the market, 2026-11-23); text
+        # clears now stay inside the text area
+        print(run([sys.executable, "-I", str(TOOLS / "g11_textclip_patch_sources.py"), str(DW1)]).strip())
         if all(s in stems for s in ("SABR", "WARG", "DIAB", "MGRU", "SERA", "MAGN")) and cfg.get("proposal"):
             # G12: the Mega Cup (arena cup 23) and the new Digimon in the retail cups
             print(run([sys.executable, "-I", str(TOOLS / "g12_megacup_patch_sources.py"), str(DW1), str(SPECIES),
@@ -249,6 +257,18 @@ def build():
         # G14: the arena / Battle Mode fight camera framed for big fighters; techs a hit interrupts only early on
         print(run([sys.executable, "-I", str(TOOLS / "g14_battle_patch_sources.py"), str(DW1),
                    str(ROOT / "work/species/new_techs.json"), str(SPECIES), str(SPECIES_BUILD)]).strip())
+        if any("sleep_eyes" in sp for sp in cfg["species"]):   # G15: the added Digimon close their eyes in their
+            # sleep and open them for every other slot (anim.c; frames from species_eyes.py, checked against them)
+            print(run([sys.executable, "-I", str(TOOLS / "g15_sleep_eyes_patch_sources.py"), str(DW1), str(SPECIES),
+                       str(SPECIES_BUILD)]).strip())
+        if any("mouth_frames" in sp for sp in cfg["species"]):   # G17: painted mouths that move (anim.c, on anchors
+            # of its own beside G15's; frames from species_mouth_frames.py, checked against their crc)
+            print(run([sys.executable, "-I", str(TOOLS / "g17_mouth_frames_patch_sources.py"), str(DW1), str(SPECIES),
+                       str(SPECIES_BUILD)]).strip())
+        if any("finisher_heal" in sp for sp in cfg["species"]):   # G16: finishers that heal their user instead of
+            # hitting (Seraphimon's; no effect script, a white flash and HP / MP to max on a frame of the finisher)
+            print(run([sys.executable, "-I", str(TOOLS / "g16_heal_finisher_patch_sources.py"), str(DW1),
+                       str(SPECIES)]).strip())
         if g9:   # G9: new screens' rows, names, file table entries, map heads (and the rewritten scripts)
             print(run([sys.executable, "-I", str(TOOLS / "g9_patch_sources.py"), str(DW1), str(g9_dir / "g9_manifest.json"),
                        "--base", str(lba["DW12.BIN"][0] + g9_first)]).strip())
@@ -380,16 +400,18 @@ def build():
     lines.append("DW12_SYM = {" + ", ".join(f"{k} = 0x{v:08X}" for k, v in sorted(syms.items()) if k not in main_syms) + "}")
     lines += ["DW12_LEVELS = {" + ", ".join(f"[{t}] = {lv}" for t, lv in sorted(levels.items())) + "}",
               "DW12_NAMES = {" + ", ".join(f'[{t}] = "{nm}"' for t, nm in sorted(names.items())) + "}"]
-    if test:   # the give-item window lists the remapped evolution items (G3 --evo-item-test: 0x47 + i -> type 180 + i)
+    if test:   # the give-item window lists the remapped evolution items (G3 --evo-item-test)
         tnames = {180: "Veedramon"}
-        tnames.update({181 + i: sp.get("name", sp["stem"]) for i, sp in enumerate(cfg["species"])
-                       if not sp.get("hidden")})   # hidden species get no item (g3_patch_sources.py)
+        tnames.update({181 + i: sp.get("name", sp["stem"]) for i, sp in enumerate(cfg["species"])})
         for n in (json.loads((ROOT / cfg["proposal"]).read_text(encoding="utf-8"))["new"] if cfg.get("proposal") else []):
             tnames[n["type"]] = n["name"]
-        rows = [f'    {{0x{0x47 + t - 180:02X}, "{tnames[t]}"}}' for t in sorted(tnames)]
-        (out / "items.lua").write_text(f"-- {name}: evolution items 0x47..0x{0x47 + max(tnames) - 180:02X} -> types "
-                                       f"180..{max(tnames)} (any partner, no level check)\nDW12_ITEMS = {{\n"
-                                       + ",\n".join(rows) + "\n}\n", encoding="utf-8")
+        # each species' own item, species.json "evo_item" (stable since 2026-11-27, agent AK; a hidden species' number
+        # keeps its retail target), as g3_patch_sources.py assigns them
+        owned = {0x47: 180} | {int(sp["evo_item"], 16): 181 + i for i, sp in enumerate(cfg["species"])
+                               if sp.get("evo_item") is not None and not sp.get("hidden")}
+        rows = [f'    {{0x{it:02X}, "{tnames[t]}"}}' for it, t in sorted(owned.items())]
+        (out / "items.lua").write_text(f"-- {name}: evolution items -> the new types (species.json evo_item; any partner, "
+                                       f"no level check)\nDW12_ITEMS = {{\n" + ",\n".join(rows) + "\n}\n", encoding="utf-8")
     if (out / "items.lua").exists():
         lines.append(f"dofile('{out.as_posix()}/items.lua')")
     lines.append(f"dofile('{tools}/redux_evo_test.lua')")

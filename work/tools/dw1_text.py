@@ -161,9 +161,9 @@ def box_ops(data):
     rev = {v: k for k, v in names.items()}
     out = []
     for i in sorted(insns):
-        line, _ = L.render(data, i, insns[i][0], lambda t: names.get(t, f"0x{t:X}"), rev)
+        line, _ = L.render_at(data, insns, i, lambda t: names.get(t, f"0x{t:X}"), rev)
         if line.startswith(("TEXT ", "SELECT ")):
-            out.append((i, insns[i][0]))
+            out.append((i, L.box_end(data, i, insns[i][0])))   # a SELECT's cancel stub is not its text
     return out
 
 

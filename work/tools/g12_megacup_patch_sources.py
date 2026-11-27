@@ -65,8 +65,11 @@ hidden = {181 + i for i, sp in enumerate(species) if sp.get("hidden")}
 HIDDEN_ENTRANTS = {"MAGN": ["Dino", "Wing"], "MGRU": ["Animal"], "SERA": ["Wing", "Human"]}
 BODY.update({sp["name"]: HIDDEN_ENTRANTS[sp["stem"]] for sp in species if sp["stem"] in HIDDEN_ENTRANTS})
 LEVEL_NAMES = {v: k for k, v in LEVEL.items()}
+# (2026-11-27, agent AK: the three are raisable now, with proposal entries; a species with one is counted from there
+# only, its body cups still from HIDDEN_ENTRANTS)
 extra = [{"type": TYPE[sp["stem"]], "name": sp["name"], "level": LEVEL_NAMES[sp["level"]],
-          "specialties": sp["specialties"]} for sp in species if sp["stem"] in HIDDEN_ENTRANTS]
+          "specialties": sp["specialties"]} for sp in species if sp["stem"] in HIDDEN_ENTRANTS
+         and TYPE[sp["stem"]] not in {n["type"] for n in proposal["new"]}]
 elig, fair = [0] * (NUM_DIGIMON - 180), [0] * (NUM_DIGIMON - 180)
 rows = []
 for n in proposal["new"] + extra:

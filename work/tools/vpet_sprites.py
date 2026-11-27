@@ -3,7 +3,8 @@
 #   python -P -E vpet_sprites.py make <species build dir> <out dir> [STEM ...]   (<out dir>/<STEM>.json, preview.png)
 #   python -P -E vpet_sprites.py apply <species build dir> <out dir> [STEM ...]
 #   python -P -E vpet_sprites.py veed <dw1 root> <g1 mods dir> <folder> <out dir>   (G1's Veedramon, type 180: make + apply)
-# apply writes the black-and-white frames into each species' TIM where no primitive samples (the retail corner u 0xE0,
+# apply writes the black-and-white frames into each species' TIM where no primitive samples and no stored sleep-eye
+# frame lies (the build JSON's "sleep_eyes" "reserved", species_eyes.py) (the retail corner u 0xE0,
 # v 0x60, 32 x 32, when free, as model.c renderFlatDigimon reads it; else up to four free 15 x 15 spots) with the
 # retail palette in CLUT row 15, and records the spots ("flat_uv") for the G13 patch (g13_vpet_patch_sources.py),
 # which also uploads the colour frames into the bracket's sheet. Game-derived: keep <out dir> in work/out.
@@ -288,6 +289,11 @@ def apply(d, sprite):
     or None when its texture has no free spot."""
     mmd = M.Mmd.parse((d / f"{d.name}.MMD").read_bytes())
     used, rows = used_map(mmd)
+    meta_p = d / f"{d.name}.json"   # the sleep's stored eye frames (species_eyes.py) are taken too, and the painted
+    meta = json.loads(meta_p.read_text(encoding="utf-8")) if meta_p.exists() else {}   # mouth's (species_mouth_frames.py)
+    for x, y, w, h in (meta.get("sleep_eyes", {}).get("reserved", []) + meta.get("mouth_frames", {}).get("reserved", [])):
+        for j in range(h):
+            used[(y + j) * 256 + x:(y + j) * 256 + x + w] = b"\1" * w
     if 15 in rows:
         sys.exit(f"{d.name}: its primitives use CLUT row 15, the flat sprite's palette")
     places = flat_places(used)

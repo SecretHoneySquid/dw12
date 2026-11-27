@@ -18,8 +18,10 @@ MEDAL_CELLS = [(16 * k, 176) for k in range(16)]       # medal pictures (only th
 RECT_A = (64, 160, 192, 16)    # u, v, width px, height (covers FREE_CELLS)
 RECT_B = (0, 176, 96, 16)      # covers the MEDAL_CELLS in use (at least the first 6, as before)
 # layout (screen pixels; a box is 18 px with its border, drawn at posX - 1): levels left to right, each in its own frame
-GROUPS = [(1, 1), (2, 1), (3, 3), (4, 6), (5, 3)]   # (level, columns): Fresh, In-Training, Rookie, Champion, Ultimate
-# (Champions: 6 columns since G10 added Infermon, the 36th; PAD 2 keeps the chart within the 320-pixel screen)
+GROUPS = [(1, 1), (2, 1), (3, 3), (4, 5), (5, 4)]   # (level, columns): Fresh, In-Training, Rookie, Champion, Ultimate
+# (Champions: 6 columns since G10 added Infermon, the 36th; PAD 2 keeps the chart within the 320-pixel screen.
+# 2026-11-27, agent AK: the same 9 columns split 5 / 4: Kiwimon retired leaves 34 Champions (35 cells), MetalGarurumon,
+# Seraphimon and Magnadramon raisable make 23 Ultimates (28 cells; 3 columns held 21))
 PITCH, ROWS, TOP, LEFT, PAD, GAP, FRAME_Y = 20, 7, 0x2B, 14, 2, 3, 0x27
 FRAME_RGB = {1: (165, 90, 115), 2: (110, 45, 90), 3: (15, 80, 130), 4: (0, 135, 65), 5: (175, 100, 45)}   # retail fills
 

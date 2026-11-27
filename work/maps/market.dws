@@ -103,9 +103,13 @@ section 0x0F                        ; WaruMonzaemon (talk 15), by the fountain f
     TEXT "My name is WaruMonzaemon.|I'm building something|south of here."
     TEXT "A tower, for fighting.|Digimon will come from all|over. Most of them will lose."
     TEXT "Have you ever listened|to the ground down there?|It's never quite still."
-    JUMP_AND_LINK @w55_protest
+    JUMP_AND_LINK @w55_wonder
+    SET_DIALOG_OWNER 0xFD
+    TEXT "Hmm... You're not up to|anything fishy, are you?"
+    BYTES 56 00 fd 00               ; PLAY_ANIMATION Tamer slot 0x00: his idle again
     SET_DIALOG_OWNER 0x0F
-    TEXT "I already have.|Nobody stopped me.|Nobody even asked."
+    TEXT "Fishy? Me? I'm a different|man these days."
+    TEXT "I've gone into the|construction business.|Towers are my specialty."
     TEXT "Come back when the city|has grown a little more.|I'll save you a place."
     JUMP_TO @w55_said
 @w55_met:
@@ -120,9 +124,13 @@ section 0x0F                        ; WaruMonzaemon (talk 15), by the fountain f
     TEXT "Toys break so easily.|I wanted to build|something that lasts."
     TEXT "A tower, south of here.|A place for fighting.|For a great many fights."
     TEXT "Have you ever listened|to the ground down there?|It's never quite still."
-    JUMP_AND_LINK @w55_protest
+    JUMP_AND_LINK @w55_wonder
+    SET_DIALOG_OWNER 0xFD
+    TEXT "Hmm... You're not up to|anything fishy again,|are you?"
+    BYTES 56 00 fd 00               ; PLAY_ANIMATION Tamer slot 0x00: his idle again
     SET_DIALOG_OWNER 0x0F
-    TEXT "I already have.|Nobody stopped me.|Nobody even asked."
+    TEXT "Fishy? Not at all. I'm a|different man now, Tamer."
+    TEXT "I've gone into the|construction business.|Towers are my specialty."
     TEXT "Come back when the city|has grown a little more.|I'll save you a place."
 @w55_said:
     SET_TRIGGER 720                 ; his scene is seen (Jijimon's hint stops; F1 can clear it)
@@ -132,13 +140,14 @@ section 0x0F                        ; WaruMonzaemon (talk 15), by the fountain f
     SET_DIALOG_OWNER 0x0F
     TEXT "Come back when the city|has grown a little more.|I'll save you a place."
     END_SECTION 0x00
-@w55_protest:                       ; the Tamer objects (the user, 2026-10-26: his emotes while he talks): slot 0x07,
-                                    ; arms thrown up, retail's "Stop! Do you want to ruin the island?!" (script 31)
-    BYTES 56 00 fd 07               ; PLAY_ANIMATION Tamer slot 0x07 (17 ticks, then he stands)
-    BYTES 67 00 0a 00               ; DELAY 10: the box opens as his arms go up
-    SET_DIALOG_OWNER 0xFD
-    TEXT "Wait! You can't just dig|up the meadow like that!"
-    BYTES 56 00 fd 00               ; PLAY_ANIMATION Tamer slot 0x00: his idle again
+@w55_wonder:                        ; the Tamer wonders (the user, 2026-11-15: the library opens with the meadow, so
+                                    ; he can't be against the meadow any more; "do the thinking emote and ask 'you are
+                                    ; not up to anything fishy again, are you?'"; slot 0x10 is the user's pick, retail's
+                                    ; examining pose, e.g. "There are engraved letters here."). Was 2026-10-26 .. 11-14:
+                                    ; slot 0x07 and "Wait! You can't just dig up the meadow like that!"; his reply was
+                                    ; "I already have. Nobody stopped me. Nobody even asked."
+    BYTES 56 00 fd 10               ; PLAY_ANIMATION Tamer slot 0x10: thinking
+    BYTES 67 00 14 00               ; DELAY 20: the box opens while he thinks (the caller says the line, then idle)
     JUMP_RETURN
 
 section 0x10                        ; Drimogemon (talk 16), digging into the bottom hedge: his Drill Tunnel talk

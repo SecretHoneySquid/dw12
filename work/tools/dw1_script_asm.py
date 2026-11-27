@@ -11,7 +11,14 @@
 #                                joins: and / or (none: the result restarts from this condition);
 #                                jumps: else @l (if false), then @l (if true)
 #   TEXT "Line one.|Line two."   US text: '|' starts a new line, {01 06} is a raw 2-byte control unit
-#   SELECT @yes @no "Yes|No"     a menu: one jump per line of the text
+#   SELECT @yes @no "Yes|No"     a menu: one jump per line of the text. Triangle (cancel) jumps to the last one
+#                                (retail's rule: its menus put the "no / leave" line last and cancel to it, or end)
+#   SELECT @a @b cancel @x "A|B" Triangle jumps to @x instead; cancel end: Triangle ends the section; cancel next:
+#                                the code written after the menu is Triangle's; cancel none: nothing (as 23 retail
+#                                menus: Triangle then runs whatever bytes follow). 'cancel X' may also follow the text.
+#                                On Triangle the game goes on at the menu text's end + 2 (tickSelectionDialogue:
+#                                DIALOGUE_SELECTION.endPointer); a menu is written as retail's: the text, 12 00, then
+#                                JUMP_TO @x or END_SECTION (cancel next: 12 00 only).
 #   SWITCH 0x2a @a @b @c         jump by a pstat's value
 #   BYTES 64 13                  raw bytes (any op the schema does not know)
 #   #lift 162 0x33 mk            (g9 builds) a retail section's code here, labels prefixed with mk_
@@ -26,6 +33,7 @@ import sys
 from pathlib import Path
 
 MAX_SIZE = 0x4000
+CANCEL_STUB = b"\x12\x00"   # after a menu's text: where Triangle goes on (+2), then the cancel code (see SELECT)
 
 # op: (code, fields) with x = zero byte, b = u8, h = u16, L = u16 label (jump target), after the op byte.
 SCHEMA = {
@@ -237,14 +245,19 @@ def encode(line, where, labels):
     if op == "IF":
         return encode_if(rest, where, lab)
     if op == "SELECT":
-        m = re.fullmatch(r'((?:@\w+\s+)+)"(.*)"', rest)
-        if not m:
-            raise SyntaxError(f'{where}: SELECT @a @b "A|B"')
+        m = re.fullmatch(r'((?:@\w+\s+)+)(?:cancel\s+(@\w+|end|next|none)\s+)?"(.*)"(?:\s+cancel\s+(@\w+|end|next|none))?',
+                         rest)
+        if not m or (m.group(2) and m.group(4)):
+            raise SyntaxError(f'{where}: SELECT @a @b [cancel @x|end|next|none] "A|B"')
         targets = m.group(1).split()
-        if len(targets) != m.group(2).count("|") + 1:
+        if len(targets) != m.group(3).count("|") + 1:
             raise SyntaxError(f"{where}: one jump per menu line")
+        cancel = m.group(2) or m.group(4) or targets[-1]
+        stub = {"none": b"", "next": CANCEL_STUB, "end": CANCEL_STUB + b"\xfe\x00"}.get(cancel)
+        if stub is None:
+            stub = CANCEL_STUB + b"\x16\x00" + struct.pack("<H", lab(cancel))
         return (bytes([0x10, len(targets)]) + b"".join(struct.pack("<H", lab(t)) for t in targets) + b"\x1a\x00" +
-                encode_text(m.group(2), where) + END_TEXT)
+                encode_text(m.group(3), where) + END_TEXT + stub)
     if op == "SWITCH":
         p = rest.split()
         if len(p) < 2:

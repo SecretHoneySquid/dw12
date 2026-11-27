@@ -44,6 +44,11 @@
 #   the body N times about the vertical while it plays; "/strike=K" lands the clip's frame K (30 fps, from the
 #   segment's start) on the strike instead of its fastest moment. A clip map entry may be a segment: "105=fa01@280-350" (30 fps
 #   frames of the glTF clip, both ends included; eased in from and back to idle when it starts or ends mid-motion).
+#   --slot-tol 0x1c=3,... (build_species_batch.py passes species.json "slot_tol"): those slots' encoder tolerance N
+#   times coarser than the build's step (bytes for the PS1 budget from slots nobody would notice).
+#   --mouth JSON (build_species_batch.py passes species.json "mouth"): the jaw moves in every slot by what the Digimon
+#   does there (species_mouth.py: shut at rest and asleep, bites when eating, open on its cries...), also in
+#   --slot-frames files; the build JSON keeps the resolved record ("mouth") for species_slot_splice.py.
 import json
 import math
 import re
@@ -58,6 +63,7 @@ import dw1_evo_data  # noqa: E402
 import dw1_mmd as M  # noqa: E402
 import dw1_skin_from_dw2 as S  # noqa: E402
 import dw2_model as D  # noqa: E402
+import species_mouth as MO  # noqa: E402
 import tim as T  # noqa: E402
 
 MAX_MMD = 0x18800  # PARTNER_MODEL_BUFFER (100,352 B = 49 sectors, so a whole-sector read never overflows it)
@@ -772,6 +778,71 @@ def _slerp_angles(a, b, t, prev):
     return [v + round((p - v) / A.TURN) * A.TURN for v, p in zip(out, prev)]
 
 
+def _smooth(x):
+    x = min(1.0, max(0.0, x))
+    return x * x * (3 - 2 * x)
+
+
+def _pose_between(a, b, w, prev_rot):
+    """One bone's 9 values a fraction w of the way from a to b: scale and offset linear, the turn along the shortest
+    rotation (quaternion slerp), its angles unwrapped next to prev_rot."""
+    rot = _slerp_angles(a[3:6], b[3:6], w, prev_rot) if w > 0 else \
+        [v + round((p - v) / A.TURN) * A.TURN for v, p in zip(a[3:6], prev_rot)]
+    return [x + (y - x) * w for x, y in zip(a[:3], b[:3])] + rot + [x + (y - x) * w for x, y in zip(a[6:9], b[6:9])]
+
+
+def ease_from(frames, home, n, linear=False):
+    """In place: the first n frames start at `home` (one pose, per bone 9 values) and ease (smoothstep) into the
+    clip: frame 0 is home, frame n the clip's own. Angles are made continuous afterwards (A.unwrap_euler)."""
+    n = min(n, len(frames) - 1)
+    if n < 1:
+        return
+    prev = [list(b[3:6]) for b in home]
+    for f in range(n):
+        w = f / n if linear else _smooth(f / n)
+        row = [_pose_between(h, c, w, p) for h, c, p in zip(home, frames[f], prev)]
+        prev = [r[3:6] for r in row]
+        frames[f] = row
+    A.unwrap_euler(frames)
+
+
+def ease_to(frames, home, start, linear=False):
+    """In place: from frame `start` on, the clip eases (smoothstep) into `home`, which the last frame reaches."""
+    n = len(frames) - 1 - start
+    if n < 1:
+        return
+    base = [[list(b) for b in fr] for fr in frames[start:]]
+    prev = [list(b[3:6]) for b in frames[start]]
+    for k in range(1, n + 1):
+        w = k / n if linear else _smooth(k / n)
+        row = [_pose_between(c, h, w, p) for c, h, p in zip(base[k], home, prev)]
+        prev = [r[3:6] for r in row]
+        frames[start + k] = row
+    A.unwrap_euler(frames)
+
+
+def back_to_start(frames, n_back):
+    """A forever loop that returns: n_back frames easing (smoothstep, slerp) from the last frame back to the first,
+    the last of them the first frame itself, so the cycle closes and the gesture plays again from its start."""
+    first, last = frames[0], frames[-1]
+    prev = [list(b[3:6]) for b in last]
+    for k in range(1, n_back + 1):
+        w = _smooth(k / n_back)
+        row = [_pose_between(c, h, w, p) for c, h, p in zip(last, first, prev)]
+        prev = [r[3:6] for r in row]
+        frames.append(row)
+    A.unwrap_euler(frames)
+
+
+def loop_section(ta):
+    """(start frame, end frame) of a stream's forever loop: the endloop at frame Le jumps back to frame Ls, so a cycle
+    is Le - Ls ticks and starts on tick Ls - 1; None without a forever loop."""
+    if not any(o[0] == "loop" and o[1] & 0xFF == 0xFF for o in ta["ops"]):
+        return None
+    ends = [o for o in ta["ops"] if o[0] == "endloop"]
+    return (ends[-1][2], ends[-1][1] & 0xFFF) if ends else None
+
+
 def held_pose_blob(idle_blob, n_final, final_skel, path):
     """(blob, frames) of a held pose (--held-pose): from the idle animation's first frame, eased (smoothstep; each
     bone turns along its shortest rotation, quaternion slerp) into the pose of `path` over its ease_frames, then that
@@ -819,26 +890,46 @@ def anim_frames_blob(n_final, final_skel, path):
     return A.encode(frames, False, len(frames), loop), frames, loop
 
 
-def slot_frames_blob(path, n_final, final_skel, ta, fc):
+def slot_frames_blob(path, n_final, final_skel, ta, fc, mouth=None, slot=None):
     """(blob, frames) of --slot-frames: a template slot's animation replaced by the bone values per tick of `path` (the
     --anim-frames file format; its "loop" decides), the template slot's sound cues re-timed to the file's length, root
     motion from the file's "root" (per tick [rx, ry, rz, x, y, z] of bone 0: in a loop the last tick's offset is what
     the entity moves each cycle, as the template walks do) or, for a file of the template slot's own length, the
-    template's root records. No scale."""
+    template's root records. Scale: the file's "scale" (per bone 1..n-1 [sx, sy, sz], 4096 = 1, the same every tick:
+    a build whose own clips scale bones, Dolphmon's root parts 1.15), its "scale_frames" (per tick, per bone 1..n-1
+    [sx, sy, sz]: a slot whose clip scales bones as it plays, Veemon's Fire Tower stretching his forearms 20 %) or
+    none. With `mouth` (species_mouth.resolve's
+    record), the jaw gets the slot's mouth motion (species_mouth.apply; the file's jaw counts from its first frame, as a retarget's: frames files carry the idle's jaw)."""
     spec = json.loads(Path(path).read_text(encoding="utf-8"))
     if spec["bone_count"] != n_final or spec["skeleton"] != json.loads(json.dumps(final_skel)):
         sys.exit(f"{path}: made for another skeleton (bone count or parents differ from this build's)")
-    frames = [[[4096.0, 4096.0, 4096.0] + [float(v) for v in b] for b in f] for f in spec["frames"]]
+    sc = spec.get("scale") or [[4096.0] * 3] * (n_final - 1)   # per bone [sx, sy, sz], every tick (4096 = 1)
+    if len(sc) != n_final - 1 or any(len(b) != 3 for b in sc):
+        sys.exit(f"{path}: \"scale\" needs {n_final - 1} bones x 3 values")
+    sc_t = spec.get("scale_frames") or [sc] * len(spec["frames"])   # per tick, per bone [sx, sy, sz]
+    if spec.get("scale") and spec.get("scale_frames"):
+        sys.exit(f"{path}: \"scale\" or \"scale_frames\", not both")
+    if len(sc_t) != len(spec["frames"]) or any(len(s) != n_final - 1 or any(len(b) != 3 for b in s) for s in sc_t):
+        sys.exit(f"{path}: \"scale_frames\" needs one row per frame of {n_final - 1} bones x 3 values")
+    frames = [[[float(v) for v in s[i]] + [float(v) for v in b] for i, b in enumerate(f)]
+              for f, s in zip(spec["frames"], sc_t)]
     if len(frames) < 2 or any(len(f) != n_final - 1 or any(len(b) != 9 for b in f) for f in frames):
         sys.exit(f"{path}: needs at least 2 frames of {n_final - 1} bones x 6 values")
+    has_scale = any(abs(v - 4096) > A.TOL["scale"] for s in sc_t for b in s for v in b)
     n, loop = len(frames), bool(spec.get("loop"))
     A.unwrap_euler(frames)
     if loop:
         A.close_loop(frames)
     roots, sounds = template_parts(ta)
     extra = []
-    for f, op in sounds:   # footsteps and cries at the same point of the motion
-        g = max(1, min(n, round((f - 1) * (n - 1) / max(1, fc - 1)) + 1))
+    # "sound_frames" (optional, one frame per template cue, in order): the file's own frames for the cues instead
+    # (Seraphimon's self-heal finisher, dw1_sera_fixes.py, 2026-11-18: his cry on the flash, not where the template's
+    # strike falls in proportion)
+    own = spec.get("sound_frames")
+    if own is not None and len(own) != len(sounds):
+        sys.exit(f"{path}: \"sound_frames\" has {len(own)} frames for the template slot's {len(sounds)} sound cues")
+    for k, (f, op) in enumerate(sounds):   # footsteps and cries at the same point of the motion
+        g = max(1, min(n, round((f - 1) * (n - 1) / max(1, fc - 1)) + 1)) if own is None else max(1, min(n, int(own[k])))
         extra.append((g, (op[0], (op[1] & 0xF000) | g, *op[2:])))
     root_track = None
     if spec.get("root"):
@@ -847,9 +938,21 @@ def slot_frames_blob(path, n_final, final_skel, ta, fc):
         root_track, roots = [[4096.0, 4096.0, 4096.0] + [float(v) for v in r] for r in spec["root"]], []
     elif n != fc:
         sys.exit(f"{path}: {n} frames where the template slot has {fc}: give it a root track")
-    return A.encode(frames, False, n, loop, root_records=roots, extra_ops=extra, root_track=root_track), frames
+    # "tol" (optional, e.g. {"rot": 1, "loc": 0.5}): this file's encoder precision instead of the build's. Infermon's
+    # insect walks (glb_round3_fixes.py, 2026-11-18): at the default (rot 6 a channel) the error added up along his
+    # four-joint legs and the planted feet slid up to 9 units and sank 4; at rot 1 / loc 0.5 they hold within 2-3
+    if mouth is not None and slot is not None:
+        MO.apply(frames, mouth, slot, extra, loop, own=False, final_skel=final_skel)
+    saved = dict(A.TOL)
+    A.TOL.update({k: float(v) for k, v in (spec.get("tol") or {}).items() if k in A.TOL})
+    try:
+        return A.encode(frames, has_scale, n, loop, root_records=roots, extra_ops=extra, root_track=root_track), frames
+    finally:
+        A.TOL.update(saved)
 
 
+DW2_RATE = 1.5     # DW2 clips play 1.5 of their frames per DW1 frame at their own pace (as GLB_RATE)
+PIN_TICKS = 6      # a get-up's ground lift eases in from its first frame / out to its last over this many ticks
 TIMING_SLACK = 3   # glTF techs share one animation when their template strikes differ by at most this many frames (0.15 s)
 
 
@@ -1139,6 +1242,456 @@ def ground_fix(rows, want, skel, bones):
             fr[j - 1][7] -= low - w
 
 
+# --- round-2 floor pass (2026-11-16, DW2 species: moveset "floor_dw2"). Pure Python: the DW2 path runs with -I.
+# The audit (work/out/anim_audit_20261115) found care gestures, walks, sleeps and hits with parts 35-260 units under
+# the floor (Gomamon's sad gesture, Raidramon's front paws in every walk, Triceramon's block). Per frame, as
+# glb_round1_fixes.py does for the glTF species: a body part under the floor lifts the body; a limb's part under it
+# lifts the limb (two-bone IK straight up, the knee keeping its bend side and the foot its turn; a one- or two-bone
+# limb swings up about its root); what is left lifts the body. The amounts are smoothed over time (a short running
+# maximum, then a blur; around the cycle in a loop), and a one-shot's first or last frame that was on the floor stays
+# exactly as it was (it is the idle the game switches from or to).
+_UP = (0.0, -1.0, 0.0)   # DW1: y points down
+KNEE_MIN = 45.0   # FloorPass: the tightest knee fold (degrees between thigh and shin) its IK makes
+FLOOR_CLEAR = 3.0  # FloorPass: parts may reach this far under the floor (DW1 units): a toe dipping a few units is left be
+FOLD_MARGIN = 20.0  # FloorPass: the knee folds its coherent way unless the other way is this many degrees shorter
+SWING_IK = 50.0   # FloorPass: the largest swing (degrees) of a leg's hip-to-foot line its IK makes
+SWING_MAX = 35.0  # FloorPass: the largest swing (degrees) of a one- or two-bone limb; the body lifts the rest
+# FloorPass on an opted-in technique slot (moveset floor_dw2 "techs_by_dw2"): smooth_need's (reach, blur): a lift
+# that follows the need tick by tick with a 3-tick blur; the walks' (2, 2) floated Veemon's jump kick (0x35) 30 units
+# over the floor for 4 ticks after its landing
+TECH_FLOOR_SMOOTH = (0, 1)
+
+
+def hull_points(verts, n_dirs=96):
+    """The vertices that are farthest along some of n_dirs directions (a golden spiral): the lowest point of a part
+    in any pose is one of them to within about 1.5 % of the part's size, at a tenth of the work."""
+    if len(verts) <= 24:
+        return [list(v) for v in verts]
+    keep = set()
+    for i in range(n_dirs):
+        y = 1 - 2 * (i + 0.5) / n_dirs
+        r = math.sqrt(max(0.0, 1 - y * y))
+        a = i * math.pi * (3 - math.sqrt(5))
+        d = (r * math.cos(a), y, r * math.sin(a))
+        keep.add(max(range(len(verts)), key=lambda k: d[0] * verts[k][0] + d[1] * verts[k][1] + d[2] * verts[k][2]))
+    return [list(verts[k]) for k in sorted(keep)]
+
+
+def _orth(r):
+    """A 3x3 matrix's columns normalised (the turn without the scale)."""
+    n = [math.sqrt(sum(r[i][c] ** 2 for i in range(3))) or 1.0 for c in range(3)]
+    return [[r[i][c] / n[c] for c in range(3)] for i in range(3)]
+
+
+def _tr(m):
+    return [[m[j][i] for j in range(3)] for i in range(3)]
+
+
+def _rot_between(a, b):
+    """The shortest rotation taking direction a to direction b."""
+    a, b = _unit(a), _unit(b)
+    v = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    s = math.sqrt(sum(x * x for x in v))
+    c = sum(x * y for x, y in zip(a, b))
+    if s < 1e-9:
+        if c > 0:
+            return [[1.0, 0, 0], [0, 1.0, 0], [0, 0, 1.0]]
+        ax = _unit([0.0, -a[2], a[1]] if abs(a[0]) < 0.9 else [-a[1], a[0], 0.0])
+        return _axis_angle(ax, math.pi)
+    return _axis_angle([x / s for x in v], math.atan2(s, c))
+
+
+def smooth_need(vals, loop, reach=2, blur=2):
+    """A running maximum over +-reach frames, then a box blur over +-blur (around the cycle in a loop): a lift that
+    starts a little before it is needed and fades a little after (glb_round1_fixes.smooth_up)."""
+    n = len(vals)
+    if n == 0:
+        return vals
+    idx = (lambda i: i % n) if loop else (lambda i: min(n - 1, max(0, i)))
+    mx = [max(vals[idx(i + k)] for k in range(-reach, reach + 1)) for i in range(n)]
+    return [sum(mx[idx(i + k)] for k in range(-blur, blur + 1)) / (2 * blur + 1) for i in range(n)]
+
+
+class FloorPass:
+    """The floor pass over one species' frames (real bones 1..n-1, DW1 units, y down)."""
+
+    def __init__(self, skel, mesh_pts, limbs, floor, idle_row):
+        self.skel, self.n = skel, len(skel)
+        self.kids = {b: [c for c in range(1, self.n) if skel[c][1] == b] for b in range(self.n)}
+        self.pts = {j: hull_points(v) for j, v in mesh_pts.items()}
+        self.floor = floor
+        self.tops = [j for j in range(1, self.n) if skel[j][1] == 0]
+        self.limbs = []
+        taken = set()
+        w0 = M.world_matrices(skel, pose_of([[0] * 9] + idle_row)) if limbs else None
+        for chain in limbs:
+            sub = [b for b in self.subtree(chain[0]) if b not in taken]
+            if not sub:
+                continue
+            taken |= set(sub)
+            # the knee: the inner joint with the sharpest bend at idle (the IK's middle joint)
+            def bend(k):
+                a, b, c = (w0[chain[0]][1], w0[chain[k]][1], w0[chain[-1]][1])
+                u, v = _unit([x - y for x, y in zip(a, b)]), _unit([x - y for x, y in zip(c, b)])
+                return sum(x * y for x, y in zip(u, v))   # cos of the angle at the joint: larger = more bent
+            knee = max(range(1, len(chain) - 1), key=bend) if len(chain) >= 3 else None
+            vend = None
+            if len(chain) == 2 and chain[1] in self.pts:
+                # a two-bone leg (upper leg, then a lower leg with the paw on it): a knee IK whose foot is the paw's
+                # lowest point at idle (swung about the hip, a hanging leg moved 50-80 units for a lift of 10: Tapirmon)
+                r1, t1 = w0[chain[1]]
+                vp = max(self.pts[chain[1]], key=lambda q: sum(r1[1][k] * q[k] for k in range(3)) + t1[1])
+                pv_ = self.end_point(w0, chain, vp)
+                l1_, l2_ = math.dist(w0[chain[0]][1], t1), math.dist(t1, pv_)
+                drop = [x - y for x, y in zip(pv_, w0[chain[0]][1])]
+                # only a leg that hangs (its paw well below its hip) with a real lower leg; a flipper lying flat
+                # (Gomamon's) swings instead
+                if l2_ >= 0.4 * l1_ and drop[1] > 0.7 * math.sqrt(drop[0] ** 2 + drop[2] ** 2):
+                    vend, knee = vp, 1
+            pa = w0[chain[0]][1]
+            pc = self.end_point(w0, chain, vend)
+            pole = [b - (x + y) / 2 for b, x, y in zip(w0[chain[knee]][1], pa, pc)] if knee else [0.0, 0.0, -1.0]
+            # the knee folds no tighter than KNEE_MIN degrees (or 70 % of its idle angle): folded flat, the IK
+            # solution swung the shin round between frames (Triceramon's run); what is left lifts the body
+            fold = math.radians(KNEE_MIN)
+            if knee:
+                u = _unit([x - y for x, y in zip(pa, w0[chain[knee]][1])])
+                v = _unit([x - y for x, y in zip(pc, w0[chain[knee]][1])])
+                fold = min(fold, 0.7 * math.acos(max(-1.0, min(1.0, sum(x * y for x, y in zip(u, v))))))
+            # the knee's hinge: its idle fold axis in the frame of the knee bone's parent (the way it bends)
+            hinge = None
+            if knee:
+                kb = chain[knee]
+                u0 = [x - y for x, y in zip(pa, w0[kb][1])]
+                v0 = [x - y for x, y in zip(pc, w0[kb][1])]
+                n0 = _unit([u0[1] * v0[2] - u0[2] * v0[1], u0[2] * v0[0] - u0[0] * v0[2], u0[0] * v0[1] - u0[1] * v0[0]])
+                rp = _orth(w0[skel[kb][1]][0])
+                hinge = [sum(rp[k][i] * n0[k] for k in range(3)) for i in range(3)]
+                dn0 = _unit([x - y for x, y in zip(pc, pa)])
+                side_v = [n0[1] * dn0[2] - n0[2] * dn0[1], n0[2] * dn0[0] - n0[0] * dn0[2], n0[0] * dn0[1] - n0[1] * dn0[0]]
+                side = 1.0 if sum(x * y for x, y in zip(side_v, pole)) >= 0 else -1.0
+            self.limbs.append({"chain": chain, "parts": [b for b in sub if b in self.pts], "knee": knee,
+                               "pole": pole, "fold": fold, "hinge": hinge, "side": side if knee else 1.0, "vend": vend})
+        self.body = [j for j in self.pts if j not in taken]
+
+    @staticmethod
+    def end_point(w, chain, vend):
+        """The limb's foot: its last joint, or for a two-bone leg the paw's point vend (in the last bone's frame)."""
+        if vend is None:
+            return list(w[chain[-1]][1])
+        r, t = w[chain[-1]]
+        return [sum(r[i][k] * vend[k] for k in range(3)) + t[i] for i in range(3)]
+
+    def subtree(self, b):
+        out, todo = [], [b]
+        while todo:
+            x = todo.pop()
+            out.append(x)
+            todo += self.kids[x]
+        return out
+
+    def world(self, row):
+        return M.world_matrices(self.skel, pose_of([[0] * 9] + row))
+
+    def gap(self, row_a, row_b):
+        """The largest distance between the same mesh point in two frames."""
+        wa, wb = self.world(row_a), self.world(row_b)
+        best = 0.0
+        for j, pts in self.pts.items():
+            (ra, ta), (rb, tb) = wa[j], wb[j]
+            for q in pts:
+                pa_ = [ra[i][0] * q[0] + ra[i][1] * q[1] + ra[i][2] * q[2] + ta[i] for i in range(3)]
+                pb_ = [rb[i][0] * q[0] + rb[i][1] * q[1] + rb[i][2] * q[2] + tb[i] for i in range(3)]
+                best = max(best, math.dist(pa_, pb_))
+        return best
+
+    def low(self, row, parts=None, w=None, root=None):
+        """The lowest point (largest y) of the parts in this frame, with the root's turn and height (root: (3x3, y))."""
+        w = w or self.world(row)
+        rr, ry = root if root else (None, 0.0)
+        best = -1e9
+        for j in (self.pts if parts is None else parts):
+            r, t = w[j]
+            if rr is None:
+                ya, ty = r[1], t[1]
+            else:   # world y: row 1 of the root's turn applied to the body point, plus the root's height
+                ya = [sum(rr[1][k] * r[k][c] for k in range(3)) for c in range(3)]
+                ty = sum(rr[1][k] * t[k] for k in range(3))
+            for v in self.pts[j]:
+                y = ya[0] * v[0] + ya[1] * v[1] + ya[2] * v[2] + ty
+                if y > best:
+                    best = y
+        return best + ry
+
+    def turn(self, row, w, j, d):
+        """Bone j (and everything under it) turned by the world rotation d about its own origin."""
+        q = _orth(w[self.skel[j][1]][0])
+        new = _mul(_mul(_mul(_tr(q), d), q), M.rot_matrix(*row[j - 1][3:6]))
+        row[j - 1][3:6] = _near_angles(A.decompose_f(new, (0, 0, 0))[3:6], row[j - 1][3:6])
+
+    def limb_dir(self, row, limb):
+        """The limb's bend direction in this frame, unnormalised (its length says how sure it is): the knee's side
+        of the hip-foot line for a two-bone IK, or the hinge axis (horizontal, at right angles to where the limb's
+        parts lie from its root) for a one- or two-bone limb."""
+        w = self.world(row)
+        chain, knee = limb["chain"], limb["knee"]
+        pa = w[chain[0]][1]
+        if knee is not None:
+            pb, pc = w[chain[knee]][1], w[chain[-1]][1]
+            return [x - (y + z) / 2 for x, y, z in zip(pb, pa, pc)]
+        pts = [[r[i][0] * v[0] + r[i][1] * v[1] + r[i][2] * v[2] + t[i] for i in range(3)]
+               for j in limb["parts"] for r, t in (w[j],) for v in self.pts[j]]
+        c = [sum(p[i] for p in pts) / len(pts) - pa[i] for i in range(3)]
+        rh = [c[0], 0.0, c[2]]
+        return [rh[1] * _UP[2] - rh[2] * _UP[1], rh[2] * _UP[0] - rh[0] * _UP[2], rh[0] * _UP[1] - rh[1] * _UP[0]]
+
+    def knee_axes(self, frames, limb, n, loop):
+        """Per frame, the knee's fold axis in its parent bone's frame: the knee's own plane (hip-to-knee x
+        knee-to-foot) where it is clearly bent, carried forward and backward through the frames where it is nearly
+        straight (there the plane is noise and flipped Raidramon's hocks and Triceramon's shins between frames), its
+        sign kept continuous; a leg straight throughout folds about its idle hinge."""
+        chain, kb = limb["chain"], limb["chain"][limb["knee"]]
+        own, wt = [], []
+        for f in range(n):
+            w = self.world(frames[f])
+            pa, pb, pc = w[chain[0]][1], w[kb][1], self.end_point(w, chain, limb["vend"])
+            u = [x - y for x, y in zip(pa, pb)]
+            v = [x - y for x, y in zip(pc, pb)]
+            cr = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+            sin0 = math.sqrt(sum(x * x for x in cr)) / max(1e-9, math.dist(pa, pb) * math.dist(pb, pc))
+            rp = _orth(w[self.skel[kb][1]][0])
+            nl = _unit([sum(rp[k][i] * cr[k] for k in range(3)) for i in range(3)])
+            own.append(nl)
+            wt.append(_smooth((sin0 - 0.15) / 0.35))
+        start = max(range(n), key=lambda f: wt[f])
+        if wt[start] <= 0:
+            return [list(limb["hinge"])] * n
+
+        def sweep(order):
+            ref, out = list(own[start]), {}
+            for f in order:
+                nf = own[f] if sum(x * y for x, y in zip(own[f], ref)) >= 0 else [-x for x in own[f]]
+                ref = _unit([wt[f] * x + (1 - wt[f]) * y for x, y in zip(nf, ref)])
+                out[f] = ref
+            return out
+        if loop:   # around the cycle twice from the clearest frame (the second lap is kept)
+            fwd = sweep([(start + i) % n for i in range(2 * n)])
+            bwd = sweep([(start - i) % n for i in range(2 * n)])
+        else:
+            fwd = sweep(list(range(start, -1, -1)) + list(range(n)))
+            bwd = sweep(list(range(start, n)) + list(range(n - 1, -1, -1)))
+        out = []
+        for f in range(n):
+            a_, b_ = fwd[f], bwd[f]
+            if sum(x * y for x, y in zip(a_, b_)) < 0:
+                b_ = [-x for x in b_]
+            out.append(_unit([x + y for x, y in zip(a_, b_)]))
+        return out
+
+    def lift_limb(self, row, limb, dy, root, bend, ref=None):
+        """In place: the limb's lowest point raised by dy (DW1 units) in the world. bend: the (smoothed) limb_dir."""
+        chain, knee = limb["chain"], limb["knee"]
+        up = [0.0, -dy, 0.0]
+        if root is not None:   # the lift in the body's frame (the root may be tipped)
+            up = [sum(root[0][k][i] * up[k] for k in range(3)) for i in range(3)]
+        w = self.world(row)
+        if knee is not None:
+            # the knee folds about `bend` (its fold axis in the knee's parent bone's frame, made coherent over time by
+            # run) until hip and foot are as far apart as the target needs, then the hip swings the foot onto the
+            # target (shortest arc); the foot keeps its world turn
+            a, b, c = chain[0], chain[knee], chain[-1]
+            keep = _orth(w[c][0])
+            pa, pb, pc = w[a][1], w[b][1], self.end_point(w, chain, limb["vend"])
+            l1, l2 = math.dist(pa, pb), math.dist(pb, pc)
+            fold = math.sqrt(l1 * l1 + l2 * l2 - 2 * l1 * l2 * math.cos(limb["fold"]))
+            pf = [x - y for x, y in zip(pc, pa)]
+
+            def reach_ok(k):   # the foot raised by k of the lift: still out of the folded leg's reach, swing modest
+                t = [x + k * u_ for x, u_ in zip(pf, up)]
+                cs = sum(x * y for x, y in zip(_unit(pf), _unit(t)))
+                return math.sqrt(sum(x * x for x in t)) >= fold * 1.02 and cs >= math.cos(math.radians(SWING_IK))
+            kk = 1.0
+            if not reach_ok(1.0):   # a lift the leg cannot make (short legs, a foot near the hip) is left to the body
+                lo_k, hi_k = 0.0, 1.0
+                for _ in range(12):
+                    mid = (lo_k + hi_k) / 2
+                    lo_k, hi_k = (mid, hi_k) if reach_ok(mid) else (lo_k, mid)
+                kk = lo_k
+            tgt = [x + kk * u_ for x, u_ in zip(pc, up)]
+            want = max(min(math.dist(pa, tgt), (l1 + l2) * 0.999), fold, abs(l1 - l2) * 1.001 + 1e-6)
+            u = [x - y for x, y in zip(pa, pb)]
+            v = [x - y for x, y in zip(pc, pb)]
+            rp = _orth(w[self.skel[b][1]][0])
+            nrm = _unit([sum(rp[i][k] * bend[k] for k in range(3)) for i in range(3)])
+
+            def apart(phi):   # hip-foot distance with the shin turned phi about the fold axis
+                r = _axis_angle(nrm, phi)
+                return math.dist(u, [sum(r[i][k] * v[k] for k in range(3)) for i in range(3)])
+            # the turn about the axis that brings hip and foot `want` apart, searched both ways (5-degree steps, then
+            # bisection): a negative turn folds the knee the way the axis says (through a straight leg if the knee
+            # bends the other way now); that way is kept unless the other is more than FOLD_MARGIN degrees shorter
+            # (a small lift on a knee bent the other way otherwise folded it right round: Kiwimon's hit, 140 degrees)
+            d0 = apart(0.0)
+
+            def solve(sgn):
+                lo_p, prev = 0.0, d0
+                best = (abs(d0 - want), 0.0)
+                for step in range(1, 37):
+                    phi = sgn * math.radians(5 * step)
+                    cur = apart(phi)
+                    best = min(best, (abs(cur - want), phi))
+                    if (cur - want) * (prev - want) <= 0:
+                        hi = phi
+                        for _ in range(14):
+                            mid = (lo_p + hi) / 2
+                            if (apart(mid) - want) * (apart(lo_p) - want) <= 0:
+                                hi = mid
+                            else:
+                                lo_p = mid
+                        return hi, True
+                    lo_p, prev = phi, cur
+                return best[1], False
+            def attempt(phi):   # the frame with the knee turned phi and the hip swung onto the target
+                trial = [list(v_) for v_ in row]
+                wt = w
+                if abs(phi) > 1e-6:
+                    self.turn(trial, wt, b, _axis_angle(nrm, phi))
+                    wt = self.world(trial)
+                pc2 = self.end_point(wt, chain, limb["vend"])
+                self.turn(trial, wt, a, _rot_between([x - y for x, y in zip(pc2, pa)], [x - y for x, y in zip(tgt, pa)]))
+                return trial
+            if abs(want - d0) < 1e-6:
+                cands = [attempt(0.0)]
+            else:
+                sols = [solve(-1.0), solve(1.0)]
+                good = [ph for ph, ok in sols if ok] or [min(sols, key=lambda t_: abs(apart(t_[0]) - want))[0]]
+                cands = [attempt(ph) for ph in good]
+            # of the two ways to fold, the one whose hip and knee turns are nearest those of the frame before (as
+            # corrected; the source's own where the lift starts): no knee or elbow flips sides between frames (a
+            # knee position alone did not tell them apart on Floramon's short forearm)
+            refr = ref if ref is not None else row
+
+            def turn_gap(t_):
+                g = 0.0
+                for j in (a, b):
+                    ra_, rb_ = M.rot_matrix(*t_[j - 1][3:6]), M.rot_matrix(*refr[j - 1][3:6])
+                    tr_ = sum(ra_[i][k] * rb_[i][k] for i in range(3) for k in range(3))
+                    g += math.acos(max(-1.0, min(1.0, (tr_ - 1) / 2)))
+                return g
+            row[:] = min(cands, key=turn_gap)
+            w = self.world(row)
+            if limb["vend"] is None:   # the foot keeps its world turn (a paw on the lower leg turns with it)
+                self.turn(row, w, c, _mul(keep, _tr(_orth(w[c][0]))))
+            return
+        # one bone: the limb swings up about its root, on the (smoothed) hinge axis, where it lies well off the
+        # vertical (a hanging part would swing far for a small lift: the body lifts it instead)
+        if math.sqrt(sum(x * x for x in bend)) < 1e-6:
+            return
+        pts = [[r[i][0] * q[0] + r[i][1] * q[1] + r[i][2] * q[2] + t[i] for i in range(3)]
+               for j in limb["parts"] for r, t in (w[j],) for q in self.pts[j]]
+        cen = [sum(q[i] for q in pts) / len(pts) - w[chain[0]][1][i] for i in range(3)]
+        if math.sqrt(cen[0] ** 2 + cen[2] ** 2) < 0.6 * abs(cen[1]):
+            return
+        k = _unit(bend)
+        base = [list(v) for v in row]
+        want = self.low(row, limb["parts"], w) - dy
+        lo_a, hi_a = 0.0, math.radians(SWING_MAX)
+        for _ in range(12):   # the smallest swing that gets the lowest point up by dy (bisection)
+            mid = (lo_a + hi_a) / 2
+            trial = [list(v) for v in base]
+            self.turn(trial, w, chain[0], _axis_angle(k, mid))
+            if self.low(trial, limb["parts"]) <= want:
+                hi_a = mid
+            else:
+                lo_a = mid
+        self.turn(row, w, chain[0], _axis_angle(k, hi_a))
+
+    def run(self, frames, loop, roots=None, clear=FLOOR_CLEAR, pin_start=True, pin_end=True, smooth=(2, 2)):
+        """In place. roots: per frame (the root's turn 3x3, its height) or None. A loop's frames are treated as a
+        cycle (a closed loop's last frame is put back to its first). smooth: smooth_need's (reach, blur)."""
+        n_all = len(frames)
+        closed = loop and n_all > 2 and max(abs(x - y) for b0, b1 in zip(frames[0], frames[-1])
+                                            for x, y in zip(b0, b1)) < 1.0
+        n = n_all - 1 if closed else n_all
+        roots = roots or [None] * n_all
+        lim = self.floor + clear
+
+        def need_of(parts):
+            raw = [max(0.0, self.low(frames[f], parts, root=roots[f]) - lim) for f in range(n)]
+            sm = smooth_need(raw, loop, *smooth)
+            if loop and pin_start and raw[0] <= 0:   # a loop that starts on the home pose keeps its first frame
+                for d_ in range(min(3, n)):
+                    for g in {d_, (n - d_) % n}:
+                        sm[g] = raw[g] + (sm[g] - raw[g]) * _smooth(d_ / 3)
+            if not loop:   # a first / last frame on the floor stays as it was (the idle the game switches from / to)
+                k = 3
+                for f in range(min(k, n)):
+                    if pin_start and raw[0] <= 0:
+                        sm[f] = raw[f] + (sm[f] - raw[f]) * _smooth(f / k)
+                    if pin_end and raw[n - 1] <= 0:
+                        g = n - 1 - f
+                        sm[g] = raw[g] + (sm[g] - raw[g]) * _smooth(f / k)
+            return sm
+
+        def lift_body(need):
+            for f in range(n):
+                if need[f] > 1e-3:
+                    s = roots[f][0][1][1] if roots[f] else 1.0
+                    for j in self.tops:
+                        frames[f][j - 1][7] -= need[f] / max(0.3, s)
+
+        moved = False
+        need = need_of(self.body)
+        if max(need, default=0) > 1e-3:
+            lift_body(need)
+            moved = True
+        for limb in self.limbs:
+            need = need_of(limb["parts"])
+            if max(need, default=0) <= 0.05:
+                continue
+            # the bend side / hinge axis per frame, summed over +-3 frames (each weighted by its own length) with a
+            # little of the idle's: a nearly straight leg's knee side, or a hanging limb's axis, no longer flips
+            raw = [self.limb_dir(frames[f], limb) for f in range(n)]
+            base = limb["pole"] if limb["knee"] is not None else [0.0, 0.0, 0.0]
+            idx = (lambda i: i % n) if loop else (lambda i: min(n - 1, max(0, i)))
+            bends = [[sum(raw[idx(f + k)][i] for k in range(-3, 4)) / 7 + 0.05 * base[i] for i in range(3)]
+                     for f in range(n)]
+            if limb["knee"] is not None:
+                bends = self.knee_axes(frames, limb, n, loop)
+            # frames in order (a loop from its least lifted frame, once round), each knee placed near the one before
+            order = list(range(n)) if not loop else [(min(range(n), key=lambda g: need[g]) + i) % n for i in range(n)]
+            kb_ = limb["chain"][limb["knee"]] if limb["knee"] is not None else None
+            ref = None   # the frame before, as corrected (None where it was not lifted)
+            for f in order:
+                if need[f] > 0.05:
+                    self.lift_limb(frames[f], limb, need[f], roots[f], bends[f], ref)
+                    moved = True
+                    ref = [list(v_) for v_ in frames[f]]
+                else:
+                    ref = None
+        need = need_of(None)
+        if max(need, default=0) > 1e-3:
+            lift_body(need)
+            moved = True
+        if moved:
+            A.unwrap_euler(frames)
+            if closed:
+                frames[-1] = [list(b) for b in frames[0]]
+        return moved
+
+
+def _near_angles(rot, prev):
+    """Euler angles (DW1 units) as the solution and whole turns nearest prev (R = Rx Ry Rz has two solutions)."""
+    half = A.TURN / 2
+    best = None
+    for cand in (list(rot), [rot[0] + half, half - rot[1], rot[2] + half]):
+        un = [v - round((v - p) / A.TURN) * A.TURN for v, p in zip(cand, prev)]
+        d = sum(abs(v - p) for v, p in zip(un, prev))
+        if best is None or d < best[0]:
+            best = (d, un)
+    return best[1]
+
+
 def template_height(tmmd, tskel, tbones):
     """Top of the template's bind pose above the ground (DW1 y is down)."""
     w = M.world_matrices(tskel, M.bind_pose(tmmd.anim.anims[tmmd.anim.table[0]], tbones))
@@ -1201,6 +1754,10 @@ def main():
     max_mmd = opt_take(a, "--max-mmd")
     max_bones = opt_take(a, "--max-bones")
     recolour = opt_take(a, "--recolour")
+    mouth_cfg = json.loads(opt_take(a, "--mouth") or "null")   # species.json "mouth" (species_mouth.py)
+    # --slot-tol 0x1c=3,...: that slot's encoder tolerance times N on top of the build's step (species.json "slot_tol":
+    # room in the PS1 budget from a slot nobody would notice)
+    slot_tol = {int(k, 0): float(v) for k, v in (x.split("=") for x in (opt_take(a, "--slot-tol") or "").split(",") if x)}
     techs_override = opt_take(a, "--techs")
     anchor_spec = [x.split("@") for x in (opt_take(a, "--anchor-bones") or "").split(",") if x]
     anchor_extra = {int(x[0], 0) for x in anchor_spec}
@@ -1389,6 +1946,7 @@ def main():
     # tech slots: new slot first_tech+i plays the template's tech at list position pos ("last" = its finisher);
     # the patcher writes DIGIMON_DATA.moves = [template moves[pos] ...], so the slot <-> tech pairing matches
     first_tech = int(moveset["tech_first_slot"], 0)
+    mouth = MO.resolve(mouth_cfg, final_skel, first_tech) if mouth_cfg else None
     tmpl_tech_slots = [s for s in range(first_tech, len(tmmd.anim.table)) if tmmd.anim.table[s] is not None]
     special, tmoves = template_techs(dw1, tmpl)
     if len(tmoves) != len(tmpl_tech_slots):
@@ -1416,6 +1974,11 @@ def main():
                              and j != len(techs) - 1), None)
                 if twin is not None:
                     tech_pos[i] = tech_pos[twin]
+        # "tech_positions_by_dw2": {species: {tech index: template position}}: a timing source pinned (WarGreymon's
+        # Terra Force slots kept Power Crane's and Giga Destroyer's sound cues and timing when spliced in; a rebuild
+        # would have twinned them to his first tech's)
+        for i_s, p in moveset.get("tech_positions_by_dw2", {}).get(key, {}).items():
+            tech_pos[int(i_s)] = int(p)
     else:
         tech_pos = resolve_tech_positions(moveset["techs"], special, tmoves)
         techs = [tmoves[p] for p in tech_pos]
@@ -1608,17 +2171,350 @@ def main():
 
     lie_windows = {}
 
+    # --- round-1 animation fixes (2026-11-16), DW2 species only (moveset "slots_dw2", "ease_dw2", "tech_ease_dw2",
+    # "complex_loop_back_dw2"; the glTF species keep their path)
+    mesh_pts = {j: [[c / A.SCALE for c in v] for v in model.bones[o]["verts"]] for j, (o, _) in enumerate(skel)
+                if o >= 0 and model.bones[o]["verts"]}
+
+    def lowest(frame):
+        """Lowest point (largest y: DW1 y is down) of the mesh in a pose (real bones 1..n-1), root left out."""
+        w = M.world_matrices(skel, pose_of([[0] * 9] + frame))
+        return max(max(r[1][0] * v[0] + r[1][1] * v[1] + r[1][2] * v[2] for v in mesh_pts[j]) + w[j][1][1]
+                   for j, (r, _) in ((j, w[j]) for j in mesh_pts))
+
+    def ground_clamp(frames, floor, pin=False):
+        """In place: a frame whose mesh reaches under `floor` (y down) is lifted (its root-level bones) to rest on it:
+        a body lying on the ground, not half in it. pin (a get-up, "rise:N"): its first frame is the faint's last pose
+        and its last the battle stance, both already on the floor, so each keeps its own need (none) and the smoothed
+        lift eases in / out over PIN_TICKS (it spilled from the rising ticks onto the first frame: the get-ups
+        started 14-78 units above the faint's end and floated down, and ended up to 7 above the stance)."""
+        need = [max(0.0, lowest(fr) - floor) for fr in frames]
+        # a smooth lift (each frame's need widened over 2 frames each side, then averaged): one rest height, few keys
+        wide = [max(need[max(0, f - 2):f + 3]) for f in range(len(need))]
+        lift = [sum(wide[max(0, f - 2):f + 3]) / len(wide[max(0, f - 2):f + 3]) for f in range(len(wide))]
+        if pin:   # the lift is never under the need, so the eased frames stay on (not in) the floor
+            for f in range(min(PIN_TICKS, len(lift))):
+                for g in {f, len(lift) - 1 - f}:
+                    lift[g] = need[g] + (lift[g] - need[g]) * _smooth(f / PIN_TICKS)
+        for fr, dy in zip(frames, lift):
+            if dy > 0:
+                for j in range(1, n_bones):
+                    if skel[j][1] == 0:
+                        fr[j - 1][7] -= dy
+
+    def drop_window(ctx, source_blob, fc):
+        """(t0, t1): the ticks where the template slot's body comes down (its mean joint height passing 10 % and 90 %
+        of its drop), as lie_down measures it."""
+        sim = A.play(source_blob, ctx["bones"], ticks=fc, keep_root=False)
+        worlds = [M.world_matrices(ctx["skeleton"], pose_of([[0] * 9] + fr)) for fr in sim]
+        hs = [sum(-p[1] for _, p in w[1:]) / (len(w) - 1) for w in worlds]
+        top = max(-p[1] for _, p in worlds[0]) or 1
+        drop = hs[0] - min(hs)
+        if drop > 0.05 * top:
+            t0 = next(i for i, h in enumerate(hs) if hs[0] - h > 0.1 * drop)
+            t1 = next(i for i, h in enumerate(hs) if hs[0] - h >= 0.9 * drop)
+        else:
+            t0, t1 = round(0.35 * fc), round(0.7 * fc)
+        t1 = min(max(t1, t0 + 8), fc - 4)
+        t0 = max(0, min(t0, t1 - 4))
+        return t0, t1
+
+    def fall_down(dw2_anim, ctx, source_blob, fc, home_frames):
+        """A "fall:N" slot (the faint, 0x2B): the battle stance until the template's body starts coming down, then
+        DW2 anim N (22: knocked to the ground, which ends lying) over the template's drop, eased in from the stance,
+        then its last pose held. DW2 anim 100 (lying, as before) started on the ground: a snap from the stance."""
+        t0, t1 = drop_window(ctx, source_blob, fc)
+        src_frames = track(dw2_anim)[0]
+        # at least DW2's own pace where the template's length allows (a fast drop flung wings and limbs a pose a tick)
+        n_w = max(t1 - t0 + 1, min(round(len(src_frames) / DW2_RATE), fc - t0 - 2))
+        clip = A.resample(src_frames, n_w, False)
+        clip = [[list(b) for b in fr] for fr in clip]
+        ease_from(clip, home_frames[t0 % len(home_frames)], max(2, round(0.45 * n_w)))
+        out = [[list(b) for b in home_frames[f % len(home_frames)]] for f in range(t0)] + clip
+        out += [[list(b) for b in clip[-1]] for _ in range(fc - len(out))]
+        A.unwrap_euler(out)
+        lie_windows[f"fall:{dw2_anim}"] = [t0, t0 + n_w - 1, fc]
+        return out
+
+    def rise_up(dw2_anim, fc, start_pose, home):
+        """A "rise:N" slot (get up / revive, 0x2C): DW2 anim N (90: getting back up, from lying to standing) over the
+        template's length, starting from the faint's last pose and ending exactly in the battle stance (the death
+        scene holds its first frame; a beaten enemy runs off after it). Was the victory cheer (DW2 10). At least DW2's
+        own pace (the template's get-up is often shorter: WarGreymon's 45 DW2 frames in 21 jumped a pose a tick)."""
+        src_frames = track(dw2_anim)[0]
+        fc = max(fc, round(len(src_frames) / DW2_RATE))
+        out = [[list(b) for b in fr] for fr in A.resample(src_frames, fc, False)]
+        if start_pose is not None:
+            ease_from(out, start_pose, max(2, min(6, fc // 5)))
+        ease_to(out, home, fc - 1 - max(3, min(8, fc // 4)))
+        return out
+
+    def rise_crouch(fc, start_pose, home, idle_row):
+        """A "rise:crouch" get-up (0x2C): from the faint's last pose the body swings up (each bone along its shortest
+        turn: from lying on the back, a sit-up) into a crouch (the battle stance lowered by a third of its hip height and
+        tipped forward 20 degrees, the legs folded onto the floor by the floor pass), held a moment, then straightens
+        into the battle stance, which the last frame is. Flamedramon's DW2 get-up (90) is a kip-up, a leap with a flip
+        (the user dislikes backflips)."""
+        fp = floor_pass_of(idle_row)
+        crouch = [list(b) for b in home]
+        w0 = fp.world(crouch)
+        hip = -min(w0[j][1][1] for j in fp.tops)
+        q_ = _axis_angle([1.0, 0.0, 0.0], math.radians(20))
+        for j in fp.tops:
+            r_ = M.rot_matrix(*crouch[j - 1][3:6])
+            crouch[j - 1][3:6] = _near_angles(A.decompose_f(_mul(q_, r_), (0, 0, 0))[3:6], crouch[j - 1][3:6])
+            crouch[j - 1][6:9] = [sum(q_[i][k] * crouch[j - 1][6 + k] for k in range(3)) for i in range(3)]
+            crouch[j - 1][7] += hip / 3
+        one = [crouch]
+        fp.run(one, False, pin_start=False, pin_end=False)
+        crouch = one[0]
+        if start_pose is None:
+            start_pose = crouch
+        k1, k2 = max(3, round(0.5 * fc)), max(5, round(0.62 * fc))   # up into the crouch; held; then standing
+        out, prev = [], [list(b[3:6]) for b in start_pose]
+        for f in range(fc):
+            if f <= k1:
+                a_, b_, x = start_pose, crouch, f / k1
+            elif f <= k2:
+                a_, b_, x = crouch, crouch, 1.0
+            else:
+                a_, b_, x = crouch, home, (f - k2) / max(1, fc - 1 - k2)
+            wgt = _smooth(x)
+            row = [_pose_between(p0, p1, wgt, pr) for p0, p1, pr in zip(a_, b_, prev)]
+            prev = [r[3:6] for r in row]
+            out.append(row)
+        A.unwrap_euler(out)
+        return out
+
+    def strike_tick(frames):
+        """(strike, release) of a clip: its fastest moment (summed joint travel) before its last 15 %, and the tick
+        of its biggest single joint step in its second half (a DW2 cast throws its arm out late and ends there)."""
+        js = [[t for _, t in M.world_matrices(skel, pose_of([[0] * 9] + fr))] for fr in frames]
+        steps = [[0.0] * len(js[0])] + [[sum((a - b) ** 2 for a, b in zip(p1, p0)) ** 0.5 for p1, p0 in zip(js[f], js[f - 1])]
+                                        for f in range(1, len(js))]
+        sp = [sum(st) for st in steps]
+        upto = max(2, int(len(sp) * 0.85))
+        strike = max(range(upto), key=sp.__getitem__)
+        release = max(range(len(sp) // 2, len(sp)), key=lambda f: max(steps[f]))
+        return strike, release
+
+    hits_path = Path(proposal_path).with_name("tech_hits.json") if proposal_path else None
+    tech_hits = {int(k, 16): v for k, v in json.loads(hits_path.read_text(encoding="utf-8")).items()
+                 if not k.startswith("_")} if hits_path and hits_path.exists() else {}
+    fix_log = {}
+    # MOVE_DATA ranges (1: melee, the attacker's body lands the hit), dw12 techs from new_techs.json
+    _src = dw1_evo_data.us_only((Path(dw1) / "src/main/item.c").read_text(encoding="utf-8"))
+    _body = _src[_src.index("Move MOVE_DATA["):]
+    _body = _body[_body.index("{") + 1:_body.index("\n};")]
+    tech_range = {i: int(v[4], 16) for i, v in enumerate(re.findall(r"0x[0-9a-fA-F]+", r) for r in re.findall(r"\{([^{}]*)\}", _body))}
+    _nt = Path(proposal_path).with_name("new_techs.json") if proposal_path else None
+    if _nt and _nt.exists():
+        tech_range.update({t["id"]: t["stats"].get("range", 2) for t in json.loads(_nt.read_text(encoding="utf-8")).get("techs", [])
+                           if "stats" in t})
+
+    # --- round-2 floor pass (moveset "floor_dw2": {"skip": [species], "slots_off": {species: [slots]}}; FloorPass)
+    floor_cfg = moveset.get("floor_dw2") if not glb else None
+    if floor_cfg and key in floor_cfg.get("skip", []):
+        floor_cfg = None
+    floor_off = {int(x, 0) for x in (floor_cfg or {}).get("slots_off", {}).get(key, [])}
+    if floor_cfg and key not in floor_cfg.get("loco", []):   # walks and runs only for the listed species
+        floor_off |= {int(x, 0) for x in floor_cfg.get("loco_slots", [])}
+    # "techs_by_dw2": {species: [tech slots]}: these technique slots get the floor pass too (always, not only past
+    # the template's own sink; techs have none by default): Veemon's 0x2F / 0x35 put a hand / a foot 36 / 47 under
+    floor_techs = {int(x, 0) for x in (floor_cfg or {}).get("techs_by_dw2", {}).get(key, [])}
+    floor_state, floor_cache = {}, {}
+
+    def fp_top(fp):
+        """The idle's height (its top above the origin; y is down)."""
+        if "h" not in floor_state:
+            w_i = fp.world(fp.idle_row)
+            floor_state["h"] = max(-(sum(w_i[j][0][1][k] * q[k] for k in range(3)) + w_i[j][1][1])
+                                   for j in fp.pts for q in fp.pts[j])
+        return floor_state["h"]
+
+    def floor_pass_of(idle_row):
+        """The species' FloorPass (made once, from the idle's first frame: the floor is its lowest point)."""
+        if "pass" not in floor_state:
+            limbs = [c for c, _ in limb_pairs["legs"]] + [c for c, _ in limb_pairs["arms"]]
+            fp = FloorPass(skel, mesh_pts, limbs, 0.0, idle_row)
+            fp.floor = max(0.0, fp.low(idle_row))   # the idle's own lowest point (some sit low)
+            fp.idle_row = idle_row
+            floor_state["pass"] = fp
+        return floor_state["pass"]
+
+    def rest_down(ctx, source_blob, fc, idle_frames, opts):
+        """A "rest" sleep (0x09): the idle until the template's own sleep starts going down, then over a window of at
+        least 40 % of the slot the body settles onto the floor (a hovering body is set down on it), the head droops
+        (opts "droop", degrees) and the body tips forward a little (opts "pitch"), then held; the floor pass folds the
+        legs under it afterwards. DW2's lying pose ended belly-up for Gizamon and Gomamon (Gomamon stood up on the way,
+        Gizamon's slot is 21 ticks): no lying pose blended into, no turn over."""
+        fp = floor_pass_of(idle_frames[0])
+        t0, t1 = drop_window(ctx, source_blob, fc)
+        t1 = min(fc - 6, max(t1, t0 + round(opts.get("span", 0.4) * fc)))
+        t0 = max(0, min(t0, t1 - 6))
+        rest = [list(b) for b in idle_frames[min(t0, len(idle_frames) - 1)]]
+        low_all = fp.low(rest)
+        low_body = fp.low(rest, fp.body) if fp.body else low_all
+        hover = fp.floor - low_all
+        w0 = fp.world(rest)
+        top = max(-(sum(w0[j][0][1][k] * q[k] for k in range(3)) + w0[j][1][1]) for j in fp.pts for q in fp.pts[j])
+        drop = hover if hover > 0.05 * top else max(0.0, (fp.floor - low_body) * opts.get("sink", 0.85))
+        if opts.get("pitch"):   # the body tips forward (nose down) about its lowest point's height
+            q_ = _axis_angle([1.0, 0.0, 0.0], math.radians(opts["pitch"]))
+            for j in fp.tops:
+                r_ = M.rot_matrix(*rest[j - 1][3:6])
+                rest[j - 1][3:6] = _near_angles(A.decompose_f(_mul(q_, r_), (0, 0, 0))[3:6], rest[j - 1][3:6])
+                rest[j - 1][6:9] = [sum(q_[i][k] * rest[j - 1][6 + k] for k in range(3)) for i in range(3)]
+        for j in fp.tops:
+            rest[j - 1][7] += drop
+        if n_head and opts.get("droop", 25):
+            w1 = fp.world(rest)
+            fp.turn(rest, w1, n_head, _axis_angle([1.0, 0.0, 0.0], math.radians(opts.get("droop", 25))))
+        out, prev = [], None
+        for f in range(fc):
+            base = idle_frames[min(f, t0) % len(idle_frames)]
+            x = min(1.0, max(0.0, (f - t0) / (t1 - t0)))
+            wgt = x * x * (3 - 2 * x)
+            prev = prev or [b0[3:6] for b0 in base]
+            row2 = []
+            for j, (b0, p_) in enumerate(zip(base, rest)):
+                rot = _slerp_angles(b0[3:6], p_[3:6], wgt, prev[j]) if wgt > 0 else list(b0[3:6])
+                prev[j] = rot
+                row2.append([a0 + (a1 - a0) * wgt for a0, a1 in zip(b0[:3], p_[:3])] + rot
+                            + [a0 + (a1 - a0) * wgt for a0, a1 in zip(b0[6:9], p_[6:9])])
+            out.append(row2)
+        lie_windows["rest"] = [t0, t1, fc, round(drop)]
+        return out
+
+    def gait_walk(fc, opts, idle_frames):
+        """A "gait" walk (0x02-0x04, 0x23, 0x24, 0x1b; the template's length, root motion and footsteps): the idle cycle
+        with each limb rowing fore and aft about the vertical (opts "amp" degrees), lifted on the way forward ("lift"
+        degrees), left and right in turn ("sync"=1: together), "strokes" strokes a loop; a limb on the body's middle
+        line (a tail) wags up and down ("tail" degrees); the body rises a little with each stroke ("bob", share of
+        height). Gomamon on Penguinmon's waddle glided with nearly still flippers (audit 2026-11-15)."""
+        fp = floor_pass_of(idle_frames[0])
+        base = A.resample([[list(b) for b in fr] for fr in idle_frames], fc, True)
+        w0 = fp.world(idle_frames[0])
+        top = max(-(sum(w0[j][0][1][k] * q[k] for k in range(3)) + w0[j][1][1]) for j in fp.pts for q in fp.pts[j])
+        strokes, sync = opts.get("strokes", 1.0), opts.get("sync", 0.0)
+        amp, lift, tail = (math.radians(opts.get(k_, d_)) for k_, d_ in (("amp", 25), ("lift", 20), ("tail", 15)))
+        bob = opts.get("bob", 0.03) * top
+
+        def centre(w, limb):
+            pts = [[r[i][0] * q[0] + r[i][1] * q[1] + r[i][2] * q[2] + t[i] for i in range(3)]
+                   for j in limb["parts"] for r, t in (w[j],) for q in fp.pts[j]]
+            return [sum(q[i] for q in pts) / len(pts) for i in range(3)]
+        body_z = sum(w0[j][1][2] for j in fp.body) / max(1, len(fp.body))
+        plan = []
+        for limb in fp.limbs:
+            r0, c0 = w0[limb["chain"][0]][1], centre(w0, limb)
+            d = [x - y for x, y in zip(c0, r0)]
+            mid = abs(c0[0]) < 0.25 * max(1e-6, math.sqrt(sum(x * x for x in d))) and abs(r0[0]) < 0.25 * top
+            side = 1.0 if c0[0] >= 0 else -1.0
+            front = c0[2] < body_z
+            ph = (0.0 if side > 0 else math.pi) if not sync else 0.0
+            if not front:
+                ph += math.pi
+            plan.append((limb, mid, side, ph))
+        out = []
+        for f in range(fc):
+            phi = 2 * math.pi * strokes * f / max(1, fc - 1)
+            row = [list(b) for b in base[f]]
+            for limb, mid, side, ph in plan:
+                a_ = limb["chain"][0]
+                w = fp.world(row)
+                if mid:
+                    fp.turn(row, w, a_, _axis_angle([1.0, 0.0, 0.0], tail * math.sin(phi + ph)))
+                    continue
+                fp.turn(row, w, a_, _axis_angle([0.0, 1.0, 0.0], side * amp * math.cos(phi + ph)))
+                up_ = max(0.0, -math.sin(phi + ph))
+                if up_ > 0:
+                    w = fp.world(row)
+                    c1, r1 = centre(w, limb), w[a_][1]
+                    dh = [c1[0] - r1[0], 0.0, c1[2] - r1[2]]
+                    k_ = _unit([dh[1] * _UP[2] - dh[2] * _UP[1], dh[2] * _UP[0] - dh[0] * _UP[2], dh[0] * _UP[1] - dh[1] * _UP[0]])
+                    fp.turn(row, w, a_, _axis_angle(k_, lift * up_ * up_ * (3 - 2 * up_)))
+            rise = bob * (1 - math.cos(2 * phi)) / 2 if not sync else bob * (1 - math.cos(phi)) / 2
+            for j in fp.tops:
+                row[j - 1][7] -= rise
+            out.append(row)
+        A.unwrap_euler(out)
+        out[-1] = [list(b) for b in out[0]]
+        return out
+
+    def floor_roots(slot, source_blob, ctx, n_frames, root_track, root_records, output_frames, fc):
+        """Per frame (the root's turn, its height in the world) as the game moves the entity (the checker's model):
+        None when the slot has no root motion."""
+        if root_track is not None:
+            vals = [list(r) for r in root_track[:n_frames]]
+        elif root_records and output_frames == fc:
+            vals = [list(v[0]) for v in A.play(source_blob, ctx["bones"], ticks=n_frames, keep_root=True)]
+        else:
+            return None
+        if len(vals) < n_frames:
+            vals += [vals[-1]] * (n_frames - len(vals))
+        if all(abs(v[3]) + abs(v[4]) + abs(v[5]) < 1e-6 and abs(v[7] - vals[0][7]) < 1e-6 for v in vals):
+            return None
+        out, y = [], 0.0
+        for f, v in enumerate(vals):
+            re = _orth(M.rot_matrix(*v[3:6]))
+            step = [a - b for a, b in zip(v[6:9], vals[f - 1][6:9])] if f else [0.0, 0.0, 0.0]
+            y += sum(re[1][k] * step[k] for k in range(3))
+            out.append((re, y))
+        return out
+
+    tsink_cache = {}
+
+    def template_sink(ctx, blob, ticks):
+        """(how far the template's own slot reaches under the floor, the template's idle height): DW1 units, its mesh,
+        root motion included, as the checker measures it."""
+        k = (id(ctx), blob, ticks)
+        if k not in tsink_cache:
+            if "floor_tpl" not in ctx:
+                tsk, tm = ctx["skeleton"], ctx["mmd"].tmd
+                pts = {}
+                for j, (o, _) in enumerate(tsk):
+                    if 0 <= o < len(tm.objects) and tm.objects[o]["nv"]:
+                        ob = tm.objects[o]
+                        pts[j] = [list(struct.unpack_from("<3h", tm.vpool, (ob["v_index"] + i) * 8)) for i in range(ob["nv"])]
+                ctx["floor_tpl"] = FloorPass(tsk, pts, [], 0.0, None)
+            tfp = ctx["floor_tpl"]
+            if "floor_h" not in ctx:   # the template's idle height (its top above the origin)
+                i0 = [list(b_) for b_ in A.play(ctx["mmd"].anim.anims[ctx["mmd"].anim.table[0]], ctx["bones"], ticks=1)[0]]
+                w_t = tfp.world(i0)
+                ctx["floor_h"] = max(-(sum(w_t[j][0][1][q] * v_[q] for q in range(3)) + w_t[j][1][1])
+                                     for j in tfp.pts for v_ in tfp.pts[j])
+            sim = A.play(blob, ctx["bones"], ticks=ticks, keep_root=True)
+            vals = [list(v[0]) for v in sim]
+            low, y = -1e9, 0.0
+            for f, v in enumerate(sim):
+                re = _orth(M.rot_matrix(*vals[f][3:6]))
+                step = [a_ - b_ for a_, b_ in zip(vals[f][6:9], vals[f - 1][6:9])] if f else [0.0, 0.0, 0.0]
+                y += sum(re[1][q] * step[q] for q in range(3))
+                low = max(low, tfp.low([list(b_) for b_ in v[1:]], root=(re, y)))
+            tsink_cache[k] = (max(0.0, low), ctx["floor_h"])
+        return tsink_cache[k]
+
     def build_anims(factor, tech_factor):
         blobs, index_of, table, report = [], {}, [], {"loop": 0, "oneshot": 0, "complex": 0}
         worst = {"rot": 0, "loc": 0, "scale": 0}
         idle = None
         idle_frames = None   # the built idle's frames (real bone order), for "lie:N" slots
-        for slot in range(first_tech + len(tech_pos)):
+        battle_frames = None   # the built battle stance 0x21 (real bone order): home of the battle slots' eases
+        fall_last = None   # the faint's last pose (real bone order): where the get-up starts
+        mouth_memo = {}   # pre-mouth frames -> the mouth class of the first slot that played them
+        # a --slot-same slot may also follow the last tech slot (one more table entry, no blob): Diaboromon's
+        # unused copy of Dark Shot left by the 11-18 Dynamite Kick shift (DIAB 0x3B = 0x3A, DIAX 0x3C = 0x3B)
+        for slot in range(max([first_tech + len(tech_pos)] + [s + 1 for s in slot_same])):
             if slot in slot_same:   # one blob for both slots (WarGreymon's finisher plays his Terra Force)
                 table.append(table[slot_same[slot]])
                 continue
-            for k in A.TOL:   # precision: tech animations give way first, idle/walk/care keep `factor`
-                A.TOL[k] = base_tol[k] * (tech_factor if slot >= first_tech else factor)
+            if slot >= first_tech + len(tech_pos):
+                sys.exit(f"--slot-same: slot {slot:#04x} lies past the last tech slot "
+                         f"({first_tech + len(tech_pos) - 1:#04x}) without a --slot-same of its own")
+            for k in A.TOL:   # precision: tech animations give way first, idle/walk/care keep `factor`; --slot-tol
+                # (species.json "slot_tol") coarser still for slots hardly anyone sees (Veemon's curling aim)
+                A.TOL[k] = base_tol[k] * (tech_factor if slot >= first_tech else factor) * slot_tol.get(slot, 1.0)
             if slot >= first_tech:
                 ctx = anim_context(tmpl)
                 ti = tmmd.anim.table[first_tech + tech_pos[slot - first_tech]]
@@ -1629,6 +2525,8 @@ def main():
                     src = "template"
             else:
                 src = moveset["slots"].get(f"{slot:#04x}", moveset["default"])
+                if not glb:   # DW2 species only ("slots_dw2"): the faint and the get-up from DW2's own clips
+                    src = moveset.get("slots_dw2", {}).get(f"{slot:#04x}", src)
                 # per-species override ("slots_by_dw2": {dw2 id: {slot: source}}), e.g. a DW2 clip instead of the template
                 src = moveset.get("slots_by_dw2", {}).get(key, {}).get(f"{slot:#04x}", src)
                 donor = slot_donors.get(slot, tmpl) if src == "template" else tmpl
@@ -1644,10 +2542,14 @@ def main():
             kind = classify(ta, fc)
             report[kind] += 1
             if slot in slot_frames:   # a baked animation in place of this slot's (WarGreymon's own walks, idles...)
-                blob, baked_frames = slot_frames_blob(slot_frames[slot], n_final, final_skel, ta, fc)
+                blob, baked_frames = slot_frames_blob(slot_frames[slot], n_final, final_skel, ta, fc, mouth=mouth, slot=slot)
+                if mouth is not None:
+                    fix_log.setdefault(f"{slot:#04x}", {})["mouth"] = MO.LAST
                 if slot == 0:   # the idle's first frame, in the real bone order (the size data below)
                     idle = [baked_frames[0][final_of[i] - 1] for i in range(1, n_real)]
                     idle_frames = [[fr[final_of[i] - 1] for i in range(1, n_real)] for fr in baked_frames]
+                if slot == 0x21:   # the battle stance, for the battle slots' eases
+                    battle_frames = [[list(fr[final_of[i] - 1]) for i in range(1, n_real)] for fr in baked_frames]
                 if slot < first_tech:
                     err = A.max_error(blob, baked_frames, n_final)
                     for k in worst:
@@ -1668,7 +2570,8 @@ def main():
             # pose: Infermon's happy gesture, unhappy mood, training and scold loops, Diaboromon's unhappy gesture
             # stood frozen; user playtest): looping where the template loops forever, else once; no root motion
             own_clip = glb and isinstance(src, int) and kind == "complex" and slot < first_tech
-            static = src == "static" or (kind == "complex" and not retarget_complex and not own_clip)
+            fall_rise = isinstance(src, str) and src.split(":")[0] in ("fall", "rise")
+            static = src == "static" or (kind == "complex" and not retarget_complex and not own_clip and not fall_rise)
             root_records, extra_ops = template_parts(ta)
             root_track, output_frames = None, fc
             if own_clip:
@@ -1725,6 +2628,44 @@ def main():
                                 for i, visited in enumerate(timeline):
                                     if visited == source_frame:
                                         extra_ops_c.append((i + 1, (op[0], (op[1] & 0xF000) | (i + 1), *op[2:])))
+                    elif retarget_complex_loop and not glb and moveset.get("complex_loop_back_dw2") and loop_section(ta):
+                        # A template's forever loop with an intro (0x13 unhappy, 0x17 / 0x18 script loops, 0x19
+                        # flagged scold): most move into a pose (frames 1..Ls-1) and hold it (a 1-2 tick loop), so the
+                        # whole stream looped from frame 1 started each cycle from the held pose and the gesture
+                        # tipped further every cycle (the game keeps the pose at the loop jump, anim.c): Veemon
+                        # tumbled (2026-11-15, in game). close_loop's ramp cancelled the move instead (nearly still).
+                        # Now: the intro and one cycle of the template's loop (at least its own length), then an eased
+                        # return to the first frame, so every cycle plays the gesture and ends where it began.
+                        # A loop from frame 1 (no intro) keeps just its cycle, which the template closes.
+                        ls_, le_ = loop_section(ta)
+                        period, cyc0 = max(1, le_ - ls_), max(0, ls_ - 1)
+                        n_t = period + 1 if cyc0 == 0 else max(fc, cyc0 + period + 1, cyc0 + 7)
+                        n_back = 0 if cyc0 == 0 else max(6, min(12, round(0.8 * cyc0)))
+                        tgt_c, source_sim, timeline = retarget(
+                            source_blob, ctx["bones"], ctx["skeleton"], ctx["idle_w"], skel, n_idle_w, n_idle_local,
+                            anim_mapping, ctx["ratio"], ctx["hub"], ctx["feet"], n_t,
+                            hop, return_source=True, fit_stride=fit_stride)
+                        tgt_c = [[list(b) for b in fr] for fr in tgt_c]
+                        root_track_c = [list(frame[0]) for frame in source_sim]
+                        if n_back:
+                            back_to_start(tgt_c, n_back)
+                            r_last, r_first, prev = root_track_c[-1], root_track_c[0], list(root_track_c[-1][3:6])
+                            for k in range(1, n_back + 1):   # the root turns and steps back too: no travel a cycle
+                                w = _smooth(k / n_back)
+                                root_track_c.append(_pose_between(r_last, r_first, w, prev))
+                                prev = root_track_c[-1][3:6]
+                        output_frames_c = len(tgt_c)
+                        root_records_c = []
+                        extra_ops_c, seen = [], set()
+                        for op in ta["ops"]:
+                            if op[0] == "sound":
+                                source_frame = op[1] & 0x0FFF
+                                for i, visited in enumerate(timeline):
+                                    if visited == source_frame and (source_frame, op[2]) not in seen:
+                                        seen.add((source_frame, op[2]))
+                                        extra_ops_c.append((i + 1, (op[0], (op[1] & 0xF000) | (i + 1), *op[2:])))
+                        fix_log[f"{slot:#04x}"] = {"loop": "there_and_back" if n_back else "cycle", "intro": cyc0,
+                                                   "period": period, "ticks": n_t, "back": n_back}
                     else:
                         tgt_c = retarget(source_blob, ctx["bones"], ctx["skeleton"], ctx["idle_w"], skel,
                                          n_idle_w, n_idle_local, anim_mapping, ctx["ratio"], ctx["hub"],
@@ -1747,8 +2688,31 @@ def main():
                                                   "head_vs_template": round(head_ratio, 2) if head_ratio else None}
                 retarget_cache[slot] = result
                 tgt, output_frames, root_track, root_records, extra_ops = result
+            elif isinstance(src, str) and src.split("/")[0] == "gait":
+                # "gait[/amp=A][/lift=L][/tail=T][/bob=B][/strokes=N][/sync=1]": gait_walk (template root and sounds)
+                opts = {k_: float(v_) for k_, v_ in (o_.split("=") for o_ in src.split("/")[1:])}
+                tgt = gait_walk(fc, opts, idle_frames)
+                fix_log[f"{slot:#04x}"] = {"gait": opts}
+            elif isinstance(src, str) and src.split("/")[0] == "rest":
+                # "rest[/droop=D][/pitch=P][/sink=S][/span=W]": rest_down
+                opts = {k_: float(v_) for k_, v_ in (o_.split("=") for o_ in src.split("/")[1:])}
+                tgt = rest_down(ctx, source_blob, fc, idle_frames, opts)
             elif isinstance(src, str) and src.startswith("lie:"):
                 tgt = lie_down(int(src[4:]), ctx, source_blob, fc, idle_frames)
+            elif fall_rise:
+                home_frames = battle_frames or idle_frames
+                floor = max(2.0, lowest(idle_frames[0]))
+                if src.startswith("fall:"):
+                    tgt = fall_down(int(src[5:]), ctx, source_blob, fc, home_frames)
+                else:
+                    if src == "rise:crouch":
+                        tgt = rise_crouch(fc, fall_last, home_frames[0], idle_frames[0])
+                    else:
+                        tgt = rise_up(int(src[5:]), fc, fall_last, home_frames[0])
+                    if len(tgt) != fc:   # at DW2's pace: longer than the template's, so its root keys go (in place)
+                        output_frames, root_records = len(tgt), []
+                ground_clamp(tgt, floor, pin=src.startswith("rise:"))
+                fix_log[f"{slot:#04x}"] = {"source": src, "floor": round(floor, 1), "frames": len(tgt)}
             else:
                 trk, _ = track(0 if src in ("static", "template") else src)
                 if glb and slot >= first_tech and kind != "loop" and isinstance(src, int) and src in clips:
@@ -1890,14 +2854,96 @@ def main():
             if added and not static:
                 extra_ops = list(extra_ops) + [(f, ("sound", 0x4000 | f, int(v, 0))) for f, v in added]
             looped = kind == "loop" or (kind == "complex" and retarget_complex_loop)
+            if not glb and not static and slot != 0x21 and idle_frames is not None:
+                # eases into / out of the home pose (the idle in the field, the battle stance 0x21 in battle): a DW2
+                # clip starts and ends where DW2 has it, so the game snapped from the idle into the praise cheer
+                # (0x0B, also the victory 0x2A) and from every tech's last pose back to the stance
+                home = (battle_frames if slot >= 0x21 and battle_frames else idle_frames)[0]
+                ease = moveset.get("ease_dw2", {}).get(f"{slot:#04x}")
+                tech_ease = moveset.get("tech_ease_dw2") if slot >= first_tech and kind != "loop" else None
+                # "ease_template_dw2": {species: [slots]}: a retargeted template slot eased too (Apemon's victory:
+                # Ogremon's club-raising cheer, which ends in Ogremon's stance)
+                own_src = isinstance(src, int) or f"{slot:#04x}" in moveset.get("ease_template_dw2", {}).get(key, [])
+                if (ease and own_src) or tech_ease:
+                    tgt = [[list(b) for b in fr] for fr in tgt]   # not the cached retarget's frames
+                    n = len(tgt)
+                if ease and own_src:
+                    ease_from(tgt, home, ease[0])
+                    ease_to(tgt, home, n - 1 - ease[1])
+                    fix_log[f"{slot:#04x}"] = {"ease": ease}
+                elif tech_ease:
+                    # after the strike (the clip's fastest moment) and the measured hit (tech_hits.json), the frame
+                    # count kept: the effect script times the damage, the battle waits for the end
+                    k = slot - first_tech
+                    strike, release = strike_tick(tgt)
+                    hit = tech_hits.get(techs[k]) if k < len(techs) else None
+                    if k < len(techs) and tech_range.get(techs[k], 2) != 1:
+                        hit = None   # a projectile lands after the cast is over: only a melee hit holds the pose
+                    k_out = max(4, min(tech_ease["out"], round(0.3 * n)))
+                    start = max(n - 1 - k_out, strike + 2, release + 1, hit or 0)
+                    start = min(start, n - 4)
+                    k_in = min(tech_ease["in"], strike - 2)
+                    if k_in >= 2:
+                        ease_from(tgt, home, k_in, linear=tech_ease.get("linear", False))
+                    ease_to(tgt, home, start, linear=tech_ease.get("linear", False))
+                    fix_log[f"{slot:#04x}"] = {"strike": strike, "release": release, "hit": hit, "ease_in": max(0, k_in),
+                                               "ease_out_from": start, "frames": n}
             if looped and not static:
                 # a forever loop must end where it starts (A.close_loop): retargeted condition and training loops
                 # (0x13 unhappy, 0x17-0x19) drifted 25-370 units a cycle, as the game plays them until the mood changes
                 A.close_loop(tgt)
+            if floor_cfg and not static and slot not in (0, 0x21) and (slot < first_tech or slot in floor_techs) \
+                    and slot not in floor_off and idle_frames is not None:
+                # nothing under the floor (FloorPass): the same result for every tolerance step, so made once
+                if slot not in floor_cache:
+                    fp = floor_pass_of(idle_frames[0])
+                    work = [[list(b) for b in fr] for fr in tgt]
+                    roots = floor_roots(slot, source_blob, ctx, len(work), root_track, root_records, output_frames, fc)
+                    before = max(fp.low(fr, root=r) for fr, r in zip(work, roots or [None] * len(work)))
+                    # "vs_template": only where it sinks deeper than the template's own slot does (scaled, with the
+                    # checker's margin): retail Tyrannomon's hits sink 177 too, and every byte counts in the PS1 budget
+                    deep = True
+                    if floor_cfg.get("vs_template") and slot not in {int(x, 0) for x in floor_cfg.get("always", [])} \
+                            and slot not in floor_techs:
+                        fp_top(fp)
+                        # the species template's own slot (as the checker compares; not a donor's), scaled by height
+                        tctx = anim_context(tmpl)
+                        ti_t = tmmd.anim.table[slot] if slot < len(tmmd.anim.table) else None
+                        if ti_t is not None:
+                            t_sink, t_h = template_sink(tctx, tmmd.anim.anims[ti_t], len(work))
+                            deep = before > t_sink * floor_state["h"] / t_h + max(8.0, 0.03 * floor_state["h"])
+                    # a first / last frame is kept as it was only where it is the home pose the game switches from /
+                    # to (a sleep's or a hit's lying end is not: its lift faded out over the last ticks, a 143-degree turn)
+                    home_row = (battle_frames if slot >= 0x21 and battle_frames else idle_frames)[0]
+                    # a get-up ("rise:N") starts on the faint's last pose, which the game switches from: kept too
+                    rise = fall_rise and src.startswith("rise:")
+                    # an opted-in tech (fast motion) lifts tick by tick (TECH_FLOOR_SMOOTH)
+                    moved = fp.run(work, looped, roots, smooth=TECH_FLOOR_SMOOTH if slot in floor_techs else (2, 2),
+                                   pin_start=rise or fp.gap(work[0], home_row) < 0.05 * fp_top(fp),
+                                   pin_end=fp.gap(work[-1], home_row) < 0.05 * fp_top(fp)) if deep else False
+                    after = max(fp.low(fr, root=r) for fr, r in zip(work, roots or [None] * len(work)))
+                    floor_cache[slot] = (work, [round(before - fp.floor), round(after - fp.floor)]) if moved else None
+                if floor_cache[slot] is not None:
+                    tgt = [[list(b) for b in fr] for fr in floor_cache[slot][0]]
+                    # under the floor before / after (units below the idle's lowest point)
+                    fix_log.setdefault(f"{slot:#04x}", {})["floor_pass"] = floor_cache[slot][1]
             real_first = tgt[0]
             if slot == 0:
                 idle_frames = [[list(b) for b in fr] for fr in tgt]
+            if slot == 0x21:
+                battle_frames = [[list(b) for b in fr] for fr in tgt]
+            if slot == 0x2B:
+                fall_last = [list(b) for b in tgt[-1]]
             tgt = finalize(tgt)
+            if mouth is not None:   # the jaw by what the Digimon does in this slot (species_mouth.py)
+                own_clip_src = (isinstance(src, int) or fall_rise) and not static
+                # a slot playing the same frames as an earlier one (the template's sad and scold, its condition loops
+                # and the stun...) takes that one's mouth class: they stay one stored animation
+                same = hash((static, looped, own_clip_src, tuple(round(v, 2) for fr in tgt for b in fr for v in b)))
+                fix_log.setdefault(f"{slot:#04x}", {})["mouth"] = MO.apply(
+                    tgt, mouth, slot, extra_ops, looped and not static, own=own_clip_src, final_skel=final_skel,
+                    cls=mouth_memo.setdefault(same, MO.classify(mouth, slot)),
+                    existing_ok=own_clip_src or (src == "template" and not static and bool(mouth.get("template_jaw"))))
             has_scale = any(abs(v - 4096) > A.TOL["scale"] for fr in tgt for b in fr for v in b[:3])
             if static:
                 first = [[int(round(v)) for v in b] for b in tgt[0]]
@@ -1918,6 +2964,21 @@ def main():
                 index_of[blob] = len(blobs)
                 blobs.append(blob)
             table.append(index_of[blob])
+        if not glb:
+            # "share_dw2": {slot: other}: where the template plays one animation in both slots (DW1's get-up 0x15 is
+            # its 0x2C on most bodies), the slot plays the other's build too (one blob; the get-up from the faint)
+            for x_s, y_s in moveset.get("share_dw2", {}).items():
+                x, y = int(x_s, 0), int(y_s, 0)
+                tt = tmmd.anim.table
+                if (max(x, y) < len(table) and table[y] is not None and table[x] is not None
+                        and x not in slot_frames and y not in slot_frames and tt[x] is not None and tt[x] == tt[y]):
+                    table[x] = table[y]
+                    fix_log[f"{x:#04x}"] = {"shares": f"{y:#04x}"}
+            used = sorted({t for t in table if t is not None})
+            if len(used) < len(blobs):
+                renum = {old: new for new, old in enumerate(used)}
+                blobs = [blobs[i] for i in used]
+                table = [None if t is None else renum[t] for t in table]
         for slot, pose_file in held:   # held poses last: the other slots keep their bytes and table entries
             if slot >= len(table) or table[slot] is not None:
                 sys.exit(f"--held-pose: slot {slot:#04x} is not an empty slot of this species")
@@ -1971,7 +3032,7 @@ def main():
     (out / f"{stem}.TIM").write_bytes(T.build_alltim_slot(tim))
     meta = {"stem": stem, "name": row[1], "dw2_id": did, "template": tmpl, "bone_count": n_final, "skeleton": final_skel,
             "tech_anchors": [{"bone": k, "parent": parent} for k, parent, _ in anchors],
-            "retarget_choice": mapping_choice, "lie_windows": lie_windows,
+            "retarget_choice": mapping_choice, "lie_windows": lie_windows, "anim_fixes": fix_log,
             "height": height, "radius": radius, "mmd_size": len(data), "anim_slots": sum(1 for x in table if x is not None),
             "unique_anims": len(blobs), "palettes": len(clut_rows), "tolerance_factor": factor,
             "tech_tolerance_factor": tech_factor, "techs": techs, "tech_dw2": tech_dw2,
@@ -1979,6 +3040,8 @@ def main():
             "condition_fx": [0, -(height + 24), 0, 0],
             "retarget_map": mapping, "retarget_complex_map": scold_mapping,
             "retarget_limbs": limb_pairs}  # status bubble: SVECTOR offset on bone 0 (pad = bone), above the head
+    if mouth is not None:   # the resolved jaw record (species_slot_splice.py gives spliced frames files the same mouth)
+        meta["mouth"] = mouth
     if held:
         meta["held_poses"] = {f"{slot:#04x}": p.name for slot, p in held}
     if baked:

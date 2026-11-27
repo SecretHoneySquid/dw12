@@ -45,6 +45,11 @@
 #    "daily_pstats": [208]   pstats the game counts up once a day, as 0x1C-0x1F (g9_patch_sources.py)
 #    "battle_party_reset": true   START_BATTLE clears the set party (pstat 0xFA) when the battle is lost or fled: the
 #               script that set it never runs on to clear it, and a later wild battle would read the stale party
+#    "screen_art": [{"screen": 7, "map": "<dw1_map folder>"}]   (2026-11-25, the Drill Tunnel sign) a retail screen's
+#               picture (.TFS tiles) and map images (the TIMs in its .MAP) from an edited dw1_map folder, its setup,
+#               objects, NPCs, exits and collision kept from the disc; the folder's art.json "base" must be the sha1 of
+#               the retail .MAP + .TFS it was made from. Its .MAP and .TFS go at the container's end (no other file
+#               moves) and their file table rows are repointed. Not for a screen another row rebuilds.
 # A new screen can also be "copy": 49 (a retail screen's map under the new name) with "exits": {"0": [239, 1]} and
 # "npc_types": {"0": 191} changed, or with "npcs": [...] (all its NPC records replaced: map_kitbash.copy_npcs specs,
 # e.g. {"from": 2, "slot": 0, "at": [x, y], "rotation": 2048, "stay": false, "set": {"script": 6}}), "coll_values":
@@ -61,6 +66,7 @@
 # name> is that script's id (an override's name is SCREEN<n>), and $SCRIPT and $SCREEN its own id and screen,
 # and '#lift SCRIPT SECTION PREFIX' copies a retail section (dw1_script_lift.py).
 # Its section 0x100 is the screen's map head (g9_patch_sources.py makes runMapHeadScript call it).
+import hashlib
 import json
 import re
 import struct
@@ -480,6 +486,25 @@ def main():
     if 0 in rewritten:   # the map heads (read whole by readFile through the file table)
         built["MAPHEAD.SCN"] = rewritten[0]
         repoint.append("MAPHEAD.SCN")
+    for sa in reg.get("screen_art", []):   # retail screens' pictures redrawn (after all else: no other file moves)
+        n = sa["screen"]
+        e = entries[n]
+        stem = f"MAP/MAP{n // 15 + 1}/{e['name']}"
+        keys = [f"{e['name']}.MAP", f"{e['name']}.TFS"]
+        if any(k in built for k in keys) or any(v["screen"] == n for v in variants):
+            sys.exit(f"screen_art: screen {n} ({e['name']}) is rebuilt or has variants by another registry row")
+        rmp, rtfs = M.read_file(disc, files, stem + ".MAP"), M.read_file(disc, files, stem + ".TFS")
+        d = ROOT / sa["map"]
+        info = json.loads((d / "art.json").read_text(encoding="utf-8"))
+        if info.get("base") != hashlib.sha1(rmp + rtfs).hexdigest():
+            sys.exit(f"screen_art {d} was made from other files than the retail {e['name']}: remake it")
+        screen, images, bg, coll = M.decode_map(rmp, rtfs)
+        _, aimages, abg, _ = M.read_dir(d)
+        if abg[:2] != bg[:2] or {k: len(v) for k, v in aimages.items()} != {k: len(v) for k, v in images.items()}:
+            sys.exit(f"screen_art {d}: its picture or map images differ in size from the retail {e['name']}'s")
+        built[keys[0]], built[keys[1]] = M.encode_map(screen, aimages, abg, coll)
+        repoint += keys
+        print(f"screen art: screen {n} ({e['name']}) picture and map images from {sa['map']}")
 
     box, where = bytearray(), {}
     for key, data in built.items():

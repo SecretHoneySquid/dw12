@@ -76,43 +76,6 @@
    "gains_from": 17
   },
   {
-   "type": 183,
-   "name": "Gizamon",
-   "level": "Rookie",
-   "specialties": [
-    "Ice",
-    "Air"
-   ],
-   "template": 4,
-   "req": {
-    "from": "Tsunomon",
-    "highest": [
-     "hp",
-     "offense",
-     "speed"
-    ],
-    "care": ">=0",
-    "weight": 25
-   },
-   "to": [
-    "Dolphmon",
-    "Seadramon",
-    "Coelamon",
-    "Whamon"
-   ],
-   "techs": [
-    "0x13",
-    "0x12",
-    "0x14",
-    "0x10",
-    "0x15",
-    "0x0c",
-    "0x0a",
-    "0x42"
-   ],
-   "gains_from": 4
-  },
-  {
    "type": 186,
    "name": "Gomamon",
    "level": "Rookie",
@@ -148,151 +111,6 @@
     "0x5f"
    ],
    "gains_from": 57
-  },
-  {
-   "type": 187,
-   "name": "Candlemon",
-   "level": "Rookie",
-   "specialties": [
-    "Fire",
-    "Air"
-   ],
-   "template": 45,
-   "req": {
-    "from": "Dorimon",
-    "highest": [
-     "mp",
-     "brain"
-    ],
-    "care": ">=0",
-    "weight": 15
-   },
-   "to": [
-    "Meramon",
-    "Flamedramon",
-    "Bakemon"
-   ],
-   "techs": [
-    "0x02",
-    "0x05",
-    "0x0a",
-    "0x0d",
-    "0x09",
-    "0x0e",
-    "0x0f",
-    "0x46"
-   ],
-   "gains_from": 45
-  },
-  {
-   "type": 188,
-   "name": "Floramon",
-   "level": "Rookie",
-   "specialties": [
-    "Earth",
-    "Ice"
-   ],
-   "template": 46,
-   "req": {
-    "from": "Tanemon",
-    "highest": [
-     "mp",
-     "speed",
-     "brain"
-    ],
-    "care": ">=0",
-    "weight": 5
-   },
-   "to": [
-    "Kiwimon",
-    "Vegiemon",
-    "Ninjamon",
-    "Whamon"
-   ],
-   "techs": [
-    "0x25",
-    "0x24",
-    "0x20",
-    "0x22",
-    "0x17",
-    "0x14",
-    "0x15",
-    "0x62"
-   ],
-   "gains_from": 46
-  },
-  {
-   "type": 189,
-   "name": "Crabmon",
-   "level": "Rookie",
-   "specialties": [
-    "Ice",
-    "Earth"
-   ],
-   "template": 4,
-   "req": {
-    "from": "Tsunomon",
-    "highest": [
-     "mp",
-     "defense",
-     "brain"
-    ],
-    "care": ">=0",
-    "weight": 25
-   },
-   "to": [
-    "Shellmon",
-    "Coelamon",
-    "Dolphmon",
-    "Whamon"
-   ],
-   "techs": [
-    "0x14",
-    "0x13",
-    "0x10",
-    "0x15",
-    "0x12",
-    "0x21",
-    "0x23",
-    "0x42"
-   ],
-   "gains_from": 4
-  },
-  {
-   "type": 192,
-   "name": "Tapirmon",
-   "level": "Rookie",
-   "specialties": [
-    "Air",
-    "Battle"
-   ],
-   "template": 18,
-   "req": {
-    "from": "Tsunomon",
-    "highest": [
-     "offense",
-     "speed",
-     "brain"
-    ],
-    "care": ">=0",
-    "weight": 5
-   },
-   "to": [
-    "Apemon",
-    "Bakemon",
-    "Unimon"
-   ],
-   "techs": [
-    "0x2c",
-    "0x2d",
-    "0x29",
-    "0x0c",
-    "0x0b",
-    "0x0a",
-    "0x0d",
-    "0x65"
-   ],
-   "gains_from": 18
   },
   {
    "type": 195,
@@ -331,42 +149,6 @@
     "0x47"
    ],
    "gains_from": 31
-  },
-  {
-   "type": 196,
-   "name": "Mushroomon",
-   "level": "Rookie",
-   "specialties": [
-    "Earth",
-    "Ice"
-   ],
-   "template": 46,
-   "req": {
-    "from": "Tanemon",
-    "highest": [
-     "hp",
-     "offense",
-     "defense"
-    ],
-    "care": ">=0",
-    "weight": 5
-   },
-   "to": [
-    "Vegiemon",
-    "Kiwimon",
-    "Bakemon"
-   ],
-   "techs": [
-    "0x25",
-    "0x24",
-    "0x22",
-    "0x20",
-    "0x17",
-    "0x14",
-    "0x15",
-    "0x62"
-   ],
-   "gains_from": 46
   },
   {
    "type": 180,
@@ -501,46 +283,6 @@
     "0x40"
    ],
    "gains_from": 22
-  },
-  {
-   "type": 190,
-   "name": "Kiwimon",
-   "level": "Champion",
-   "specialties": [
-    "Air",
-    "Earth"
-   ],
-   "template": 50,
-   "req": {
-    "stats": {
-     "mp": 1000,
-     "speed": 100
-    },
-    "care": ">=3",
-    "weight": 30,
-    "bonus": {
-     "happiness": 50,
-     "techs": 28
-    }
-   },
-   "to": [
-    "Phoenixmon",
-    "Piximon"
-   ],
-   "techs": [
-    "0x2c",
-    "0x28",
-    "0x2a",
-    "0x0c",
-    "0x0b",
-    "0x0a",
-    "0x0d",
-    "0x09",
-    "0x0e",
-    "0x0f",
-    "0x61"
-   ],
-   "gains_from": 50
   },
   {
    "type": 193,
@@ -688,7 +430,7 @@
      "speed": 500,
      "brain": 300
     },
-    "care": "<=3",
+    "care": "<=8",
     "weight": 30,
     "bonus": {
      "battles": ">=50",
@@ -794,7 +536,6 @@
    "template": 16,
    "req": {},
    "to": [
-    "Candlemon",
     "Veemon",
     "Gazimon"
    ],
@@ -802,7 +543,7 @@
     "0x76"
    ],
    "gains_from": 16,
-   "_note": "G8: Dodomon's In-Training (it replaced DemiMeramon, 2026-10-14). Its Rookies all sit at weight 15, so the highest stat alone picks one: MP/Brains Candlemon, Offense/Speed Veemon, HP/Defense Gazimon"
+   "_note": "G8: Dodomon's In-Training (it replaced DemiMeramon, 2026-10-14). Its Rookies all sit at weight 15, so the highest stat alone picks one: Offense/Speed Veemon, HP/Defense Gazimon (Candlemon, the MP/Brains one, retired 2026-11-27: an MP- or Brains-led Dorimon becomes Veemon at weight 10-20 and waits outside it)"
   },
   {
    "type": 201,
@@ -942,7 +683,6 @@
    "to": [],
    "techs": [
     "0x2b",
-    "0x30",
     "0x2e",
     "0x2d",
     "0x2f",
@@ -964,7 +704,8 @@
     "speed": 500,
     "brain": 600
    },
-   "_note": "G10 (user design 2026-10-16): a closed line from the secret egg (a Numemon that loses its last life, 20 %); only from Infermon; every condition required (flag 0x20); unhappy = happiness below 0, the red face (flag 0x02). Specialties and techs: SkullGreymon's, its template since the playtest fixes (placeholders); gains proposed"
+   "_note": "G10 (user design 2026-10-16): a closed line from the secret egg (a Numemon that loses its last life, 20 %); only from Infermon; every condition required (flag 0x20); unhappy = happiness below 0, the red face (flag 0x02). Specialties and techs: SkullGreymon's, its template since the playtest fixes (placeholders); gains proposed",
+   "_techs": "2026-11-18: Dynamite Kick (0x30) taken off (the user: 'i dont think he should be able to kick'); species.json DIAB _techs"
   },
   {
    "type": 210,
@@ -983,22 +724,144 @@
    ],
    "gains_from": 1,
    "_note": "The Diaboromon line's Fresh (the user's restage, 2026-11-10 / 11-12): hatches from the G10 secret egg (a Numemon that loses its last life, 20 %), grows into Tsumemon at 6 hours (getFreshEvolutionTarget, g10_line_patch_sources.py). Specialty and tech: Botamon's (placeholders)"
+  },
+  {
+   "type": 207,
+   "name": "MetalGarurumon",
+   "level": "Ultimate",
+   "specialties": [
+    "Ice",
+    "Battle"
+   ],
+   "template": 22,
+   "req": {
+    "stats": {
+     "mp": 5000,
+     "defense": 500,
+     "speed": 600
+    },
+    "care": "<=3",
+    "weight": 50,
+    "bonus": {
+     "battles": ">=50",
+     "discipline": 95
+    }
+   },
+   "to": [],
+   "techs": [
+    "0x11",
+    "0x10",
+    "0x2f",
+    "0x2e",
+    "0x12",
+    "0x13",
+    "0x2a",
+    "0x40"
+   ],
+   "gains": {
+    "hp": 4000,
+    "mp": 5000,
+    "offense": 600,
+    "defense": 500,
+    "speed": 700,
+    "brain": 400
+   },
+   "_note": "2026-11-27 (the user approved: Garurumon -> MetalGarurumon, Angemon -> Seraphimon, Airdramon -> Magnadramon; was a Mega Cup opponent only since 2026-10-31): a raisable Mega like WarGreymon. Level, specialties and techs as species.json's (the built animation slots play techs[i] at 0x2E + i). Requirements on WarGreymon's pattern (three stats of the line, care <= 3, a weight of its own, 50 battles or discipline 95), gains the same total as WarGreymon's: approved by the user (round 2, 2026-11-27: 'yes to rest'). work/out/species_routes_20261127/notes_ak.md"
+  },
+  {
+   "type": 208,
+   "name": "Seraphimon",
+   "level": "Ultimate",
+   "specialties": [
+    "Air",
+    "Battle"
+   ],
+   "template": 20,
+   "req": {
+    "stats": {
+     "mp": 5000,
+     "defense": 500,
+     "brain": 600
+    },
+    "care": "<=3",
+    "weight": 40,
+    "bonus": {
+     "battles": ">=50",
+     "discipline": 95
+    }
+   },
+   "to": [],
+   "techs": [
+    "0x0b",
+    "0x0f",
+    "0x09",
+    "0x0e",
+    "0x2d",
+    "0x0d",
+    "0x2c",
+    "0x52"
+   ],
+   "gains": {
+    "hp": 4000,
+    "mp": 5000,
+    "offense": 500,
+    "defense": 600,
+    "speed": 400,
+    "brain": 700
+   },
+   "_note": "2026-11-27 (the user approved: Garurumon -> MetalGarurumon, Angemon -> Seraphimon, Airdramon -> Magnadramon; was a Mega Cup opponent only since 2026-10-31): a raisable Mega like WarGreymon. Level, specialties and techs as species.json's (the built animation slots play techs[i] at 0x2E + i). Requirements on WarGreymon's pattern (three stats of the line, care <= 3, a weight of its own, 50 battles or discipline 95), gains the same total as WarGreymon's: approved by the user (round 2, 2026-11-27: 'yes to rest'). work/out/species_routes_20261127/notes_ak.md"
+  },
+  {
+   "type": 209,
+   "name": "Magnadramon",
+   "level": "Ultimate",
+   "specialties": [
+    "Mech",
+    "Ice"
+   ],
+   "template": 54,
+   "req": {
+    "stats": {
+     "mp": 5000,
+     "speed": 500,
+     "brain": 600
+    },
+    "care": "<=3",
+    "weight": 45,
+    "bonus": {
+     "battles": ">=50",
+     "discipline": 95
+    }
+   },
+   "to": [],
+   "techs": [
+    "0x1d",
+    "0x19",
+    "0x1c",
+    "0x11",
+    "0x1b",
+    "0x10",
+    "0x2e",
+    "0x4e"
+   ],
+   "gains": {
+    "hp": 4000,
+    "mp": 5000,
+    "offense": 500,
+    "defense": 500,
+    "speed": 600,
+    "brain": 600
+   },
+   "_note": "2026-11-27 (the user approved: Garurumon -> MetalGarurumon, Angemon -> Seraphimon, Airdramon -> Magnadramon; was a Mega Cup opponent only since 2026-10-31): a raisable Mega like WarGreymon. Level, specialties and techs as species.json's (the built animation slots play techs[i] at 0x2E + i). Requirements on WarGreymon's pattern (three stats of the line, care <= 3, a weight of its own, 50 battles or discipline 95), gains the same total as WarGreymon's: approved by the user (round 2, 2026-11-27: 'yes to rest'). work/out/species_routes_20261127/notes_ak.md"
   }
  ],
  "existing": {
   "add_to": {
    "Tsunomon": [
-    "Gomamon",
-    "Tapirmon",
-    "Gizamon",
-    "Crabmon"
+    "Gomamon"
    ],
    "Tokomon": [
     "DemiDevimon"
-   ],
-   "Tanemon": [
-    "Floramon",
-    "Mushroomon"
    ],
    "Monochromon": [
     "Triceramon"
@@ -1010,10 +873,20 @@
     "SaberLeomon"
    ],
    "Garurumon": [
-    "SaberLeomon"
+    "SaberLeomon",
+    "MetalGarurumon"
    ],
    "Greymon": [
     "WarGreymon"
+   ],
+   "Centarumon": [
+    "SaberLeomon"
+   ],
+   "Angemon": [
+    "Seraphimon"
+   ],
+   "Airdramon": [
+    "Magnadramon"
    ]
   },
   "requirements": {
@@ -1077,6 +950,270 @@
    "gains_from": 16,
    "_note": "G8: its Rookies all sit at weight 15, so the highest stat alone picks one: MP/Brains Candlemon, Offense/Speed Veemon, HP/Defense Gazimon",
    "_retired": "2026-10-14: replaced by Dorimon as Dodomon's In-Training (DemiMeramon is a Fresh)"
+  },
+  {
+   "type": 189,
+   "name": "Crabmon",
+   "level": "Rookie",
+   "specialties": [
+    "Ice",
+    "Earth"
+   ],
+   "template": 4,
+   "req": {
+    "from": "Tsunomon",
+    "highest": [
+     "mp",
+     "defense",
+     "brain"
+    ],
+    "care": ">=0",
+    "weight": 25
+   },
+   "to": [
+    "Shellmon",
+    "Coelamon",
+    "Dolphmon",
+    "Whamon"
+   ],
+   "techs": [
+    "0x14",
+    "0x13",
+    "0x10",
+    "0x15",
+    "0x12",
+    "0x21",
+    "0x23",
+    "0x42"
+   ],
+   "gains_from": 4,
+   "_retired": "2026-11-19 (the user: 'honestly, just remove crabmon entirely'): off Tsunomon's list and every Champion's sources. His band (weight 20-30, MP / Defense / Brains highest) now goes to Penguinmon by DW1's own rule (care + from-Tsunomon bonus + highest stat = 3 points, the tie with Gizamon goes to the earlier target): the same three stats, Ice / Earth like him, Shellmon and Whamon among his targets. Shellmon, Coelamon, Dolphmon and Whamon keep other sources (evo_aim 100 %). Type 189 stays as a hidden stub (species.json CRAB) so no type renumbers. work/out/crab_removal_20261119/notes_r.md"
+  },
+  {
+   "type": 183,
+   "name": "Gizamon",
+   "level": "Rookie",
+   "specialties": [
+    "Ice",
+    "Air"
+   ],
+   "template": 4,
+   "req": {
+    "from": "Tsunomon",
+    "highest": [
+     "hp",
+     "offense",
+     "speed"
+    ],
+    "care": ">=0",
+    "weight": 25
+   },
+   "to": [
+    "Dolphmon",
+    "Seadramon",
+    "Coelamon",
+    "Whamon"
+   ],
+   "techs": [
+    "0x13",
+    "0x12",
+    "0x14",
+    "0x10",
+    "0x15",
+    "0x0c",
+    "0x0a",
+    "0x42"
+   ],
+   "gains_from": 4,
+   "_retired": "2026-11-27 (the user: remove Kiwimon, Gizamon, Tapirmon, Mushroomon and Candlemon; keep Dolphmon and Raidramon): Tsunomon's heavy HP / Offense / Speed band (weight 20-30) now goes to Elecmon (the same three stats). Type 183 stays as a hidden stub (species.json \"retired_to\" 4: a saved one loads as that). work/out/species_routes_20261127/notes_ak.md"
+  },
+  {
+   "type": 187,
+   "name": "Candlemon",
+   "level": "Rookie",
+   "specialties": [
+    "Fire",
+    "Air"
+   ],
+   "template": 45,
+   "req": {
+    "from": "Dorimon",
+    "highest": [
+     "mp",
+     "brain"
+    ],
+    "care": ">=0",
+    "weight": 15
+   },
+   "to": [
+    "Meramon",
+    "Flamedramon",
+    "Bakemon"
+   ],
+   "techs": [
+    "0x02",
+    "0x05",
+    "0x0a",
+    "0x0d",
+    "0x09",
+    "0x0e",
+    "0x0f",
+    "0x46"
+   ],
+   "gains_from": 45,
+   "_retired": "2026-11-27 (the user: remove Kiwimon, Gizamon, Tapirmon, Mushroomon and Candlemon; keep Dolphmon and Raidramon): Dorimon's MP / Brains band goes to Veemon at weight 10-20 (the first target, 3 points); outside 10-20 an MP- or Brains-led Dorimon waits (no Rookie scores 3) until its weight or lead stat changes. Type 187 stays as a hidden stub (species.json \"retired_to\" 45: a saved one loads as that). work/out/species_routes_20261127/notes_ak.md"
+  },
+  {
+   "type": 192,
+   "name": "Tapirmon",
+   "level": "Rookie",
+   "specialties": [
+    "Air",
+    "Battle"
+   ],
+   "template": 18,
+   "req": {
+    "from": "Tsunomon",
+    "highest": [
+     "offense",
+     "speed",
+     "brain"
+    ],
+    "care": ">=0",
+    "weight": 5
+   },
+   "to": [
+    "Apemon",
+    "Bakemon",
+    "Unimon"
+   ],
+   "techs": [
+    "0x2c",
+    "0x2d",
+    "0x29",
+    "0x0c",
+    "0x0b",
+    "0x0a",
+    "0x0d",
+    "0x65"
+   ],
+   "gains_from": 18,
+   "_retired": "2026-11-27 (the user: remove Kiwimon, Gizamon, Tapirmon, Mushroomon and Candlemon; keep Dolphmon and Raidramon): Tsunomon's light Offense / Speed / Brains band (weight 1-10) now goes to Elecmon (Offense, Speed) and Penguinmon (Brains). Type 192 stays as a hidden stub (species.json \"retired_to\" 18: a saved one loads as that). work/out/species_routes_20261127/notes_ak.md"
+  },
+  {
+   "type": 196,
+   "name": "Mushroomon",
+   "level": "Rookie",
+   "specialties": [
+    "Earth",
+    "Ice"
+   ],
+   "template": 46,
+   "req": {
+    "from": "Tanemon",
+    "highest": [
+     "hp",
+     "offense",
+     "defense"
+    ],
+    "care": ">=0",
+    "weight": 5
+   },
+   "to": [
+    "Vegiemon",
+    "Kiwimon",
+    "Bakemon"
+   ],
+   "techs": [
+    "0x25",
+    "0x24",
+    "0x22",
+    "0x20",
+    "0x17",
+    "0x14",
+    "0x15",
+    "0x62"
+   ],
+   "gains_from": 46,
+   "_retired": "2026-11-27 (the user: remove Kiwimon, Gizamon, Tapirmon, Mushroomon and Candlemon; keep Dolphmon and Raidramon): Tanemon's light band (weight 1-10): HP / Defense now go to Betamon, Offense to Floramon; Offense at weight 21+ waits again as in retail (no Rookie scores 3). Type 196 stays as a hidden stub (species.json \"retired_to\" 46: a saved one loads as that). work/out/species_routes_20261127/notes_ak.md"
+  },
+  {
+   "type": 190,
+   "name": "Kiwimon",
+   "level": "Champion",
+   "specialties": [
+    "Air",
+    "Earth"
+   ],
+   "template": 50,
+   "req": {
+    "stats": {
+     "mp": 1000,
+     "speed": 100
+    },
+    "care": ">=3",
+    "weight": 30,
+    "bonus": {
+     "happiness": 50,
+     "techs": 28
+    }
+   },
+   "to": [
+    "Phoenixmon",
+    "Piximon"
+   ],
+   "techs": [
+    "0x2c",
+    "0x28",
+    "0x2a",
+    "0x0c",
+    "0x0b",
+    "0x0a",
+    "0x0d",
+    "0x09",
+    "0x0e",
+    "0x0f",
+    "0x61"
+   ],
+   "gains_from": 50,
+   "_retired": "2026-11-27 (the user: remove Kiwimon, Gizamon, Tapirmon, Mushroomon and Candlemon; keep Dolphmon and Raidramon): off Floramon's targets; Phoenixmon and Piximon keep their other sources. Type 190 stays as a hidden stub (species.json \"retired_to\" 50: a saved one loads as that). work/out/species_routes_20261127/notes_ak.md"
+  },
+  {
+   "type": 188,
+   "name": "Floramon",
+   "level": "Rookie",
+   "specialties": [
+    "Earth",
+    "Ice"
+   ],
+   "template": 46,
+   "req": {
+    "from": "Tanemon",
+    "highest": [
+     "mp",
+     "speed",
+     "brain"
+    ],
+    "care": ">=0",
+    "weight": 5
+   },
+   "to": [
+    "Vegiemon",
+    "Ninjamon",
+    "Whamon"
+   ],
+   "techs": [
+    "0x25",
+    "0x24",
+    "0x20",
+    "0x22",
+    "0x17",
+    "0x14",
+    "0x15",
+    "0x62"
+   ],
+   "gains_from": 46,
+   "_retired": "2026-11-27, round 2 (the user: 'remove floramon'): Tanemon keeps Palmon and Betamon; Floramon's light MP / Speed / Brains band (weight 1-10) goes to Palmon, its Offense band waits again as in retail; Vegiemon, Ninjamon and Whamon keep other sources. Type 188 stays as a hidden stub (species.json \"retired_to\" 46: a saved one loads as its template). work/out/species_routes_20261127/notes_ak.md"
   }
  ]
 }

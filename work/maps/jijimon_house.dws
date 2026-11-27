@@ -8,6 +8,9 @@
 ; only when the house is entered by its door: the lost-life and rescue scenes arrive at exit 1 (DOOA / MURD
 ; setDeathMap) and need him (sections 0x47-0x49 in script 212), so pstat 0xD1 (the arrival exit, written by G9's
 ; runMapHeadScript) == 1 keeps him there. The same in his bigger house (jijimon_house2.dws).
+; Gabumon (the user, 2026-11-22): from his recruitment (217) until the meadow opens (60 / 717 / 790) he stands at
+; Jijimon's left (record 4: the registry's copy of record 0, talk 9) and watches the Tamer; house_head() and
+; house_talk() of work/tools/library_dws.py, which checks they are here word for word; his lines are GABUDAY's.
 
 section 0x100                       ; map head, as MAPHEAD.SCN section 0xDA
     SET_SCRIPT $SCRIPT $SCREEN
@@ -23,6 +26,13 @@ section 0x100                       ; map head, as MAPHEAD.SCN section 0xDA
 @jiji_away_set:
     SET_DIGIMON 0x1E 1 0
     SET_DIGIMON 0x01 2 0
+    ; Gabumon (work/tools/library_dws.py house_head): from his recruitment (217) until the meadow opens,
+    ; at Jijimon's left (record 4: the registry's npc_copies, talk 9, watching the Tamer)
+    IF trigger(217) else @gabu_no
+    IF pstat[0x01] >= 60 or trigger(717) or trigger(790) then @gabu_no
+    LOAD_DIGIMON 0x8B
+    SET_DIGIMON 0x8B 4 0
+@gabu_no:
     END_SECTION
 
 ; (the edits below match by shape, not by English or offsets: the dialogue rewrite changes both)
@@ -44,3 +54,8 @@ section 0x100                       ; map head, as MAPHEAD.SCN section 0xDA
 #sub ~(section 0x55\n)(    IF !trigger\(94\) else (@h_L_\w+)\n)~\1    IF trigger(797) and !trigger(789) and pstat[0xD1] != 1 then \3\n\2~
 ; Tokomon / Keramon while Jijimon is away (before the lines above, which match the same section start)
 #sub ~(section 0x6\n)~\1    IF trigger(797) and !trigger(789) else @toko_away_no\n    IF !trigger(56) and !trigger(96) and pstat[0x12] < 10 then @toko_away_no\n    SET_DIALOG_OWNER 0x06\n    TEXT "Jijimon is gone. He packed|his things and ran."\n    TEXT "He knew what was coming.|The old ones always know."\n    END_SECTION 0x00\n@toko_away_no:\n~
+
+; Gabumon's talk (from his recruitment until the meadow opens; the lines are GABUDAY's, caller 1)
+section 0x9                         ; Gabumon (work/tools/library_dws.py house_talk): GABUDAY, caller 1
+    SET_PSTAT 0xEA 0x01
+    JUMP_TO_FILE $ID_GABUDAY 0x100

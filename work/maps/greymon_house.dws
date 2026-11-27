@@ -57,7 +57,7 @@ section 0x54                        ; the Cross tile in front of MetalGreymon
     SET_DIALOG_OWNER 0x07
     TEXT "Would you like me to|upgrade {010a}{0600}{0101}?"
     SET_DIALOG_OWNER 0xFF
-    SELECT @yes @no "Yes|No"
+    SELECT @yes @no cancel @no "Yes|No"
 @no:
     SET_DIALOG_OWNER 0x07
     TEXT "Come back any time."
